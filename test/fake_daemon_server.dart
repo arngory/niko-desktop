@@ -89,11 +89,42 @@ class FakeDaemonServer {
   int _open = 0;
   int port = 0;
 
-  Future<void> serve([int onPort = 0]) async {
-    final server = Server.create(services: [_Desktop(this), _Started(this), _Managed(this), _NoNiko()]);
-    await server.serve(address: '127.0.0.1', port: onPort);
-    _server = server;
-    port = server.port!;
+  /// How many times the package's own late-data error was put down; see [serve].
+  int lateData = 0;
+
+  /// The server runs in a zone of its own for one error of package:grpc (5.2.0): each connection has a sink that
+  /// its handlers tell of every frame they read, and the package closes it as soon as the connection takes no new
+  /// streams (a GOAWAY from the client, a closed socket), while a call's frames read before may still be on their way
+  /// to their handler, so ServerHandler adds to the closed sink and the StateError lands in the zone the server was
+  /// started in: the test's, failing it. The window's channel does just that when it shuts down or gives up a
+  /// connection in the middle of a call (a test's tearDown during a relink; seen on Windows). That call is left
+  /// unanswered, as the link it was for is let go already. Only that error is put down: a StateError "Cannot add
+  /// event after closing" thrown from package:grpc/src/server/handler.dart; anything else goes on to the test.
+  Future<void> serve([int onPort = 0]) {
+    final served = Completer<void>();
+    Zone.current.fork(specification: ZoneSpecification(handleUncaughtError: (self, parent, zone, error, stack) {
+      if (_lateData(error, stack)) {
+        lateData++;
+        return;
+      }
+      parent.handleUncaughtError(zone, error, stack);
+    })).run(() {
+      final server = Server.create(services: [_Desktop(this), _Started(this), _Managed(this), _NoNiko()]);
+      server.serve(address: '127.0.0.1', port: onPort).then((_) {
+        _server = server;
+        port = server.port!;
+        served.complete();
+      }, onError: served.completeError);
+    });
+    // the completer is the test's: the server's zone is an error zone of its own, its futures' errors never cross
+    return served.future;
+  }
+
+  static bool _lateData(Object error, StackTrace stack) {
+    if (error is! StateError || error.message != 'Cannot add event after closing') return false;
+    // the frames where it was thrown: the first trace of a chain, before the async gaps the test's zone records
+    final thrown = stack.toString().split('===== asynchronous gap').first;
+    return thrown.contains('package:grpc/src/server/handler.dart');
   }
 
   /// The daemon gone. Its streams end first and their ends reach the clients: the package's Server.shutdown cuts
