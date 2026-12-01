@@ -2,6 +2,9 @@
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>
 
+#include <algorithm>
+#include <string>
+
 #include "flutter_window.h"
 #include "utils.h"
 
@@ -23,9 +26,18 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     CreateAndAttachConsole();
   }
 
+  std::vector<std::string> command_line_arguments =
+      GetCommandLineArguments();
+
   // Keep a single window per user session; a second launch raises the first.
+  // `--check-daemon` shows no window and must answer itself: it runs beside a
+  // window that is open, never handing off to it (lib/daemon/release.dart).
+  const bool check_daemon =
+      std::find(command_line_arguments.begin(), command_line_arguments.end(),
+                "--check-daemon") != command_line_arguments.end();
   HANDLE instance_mutex =
-      ::CreateMutexW(nullptr, FALSE, kSingleInstanceMutex);
+      check_daemon ? nullptr
+                   : ::CreateMutexW(nullptr, FALSE, kSingleInstanceMutex);
   if (instance_mutex != nullptr && ::GetLastError() == ERROR_ALREADY_EXISTS) {
     HWND existing = ::FindWindowW(Win32Window::kWindowClassName, nullptr);
     if (existing != nullptr) {
@@ -43,9 +55,6 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
 
   flutter::DartProject project(L"data");
-
-  std::vector<std::string> command_line_arguments =
-      GetCommandLineArguments();
 
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
 

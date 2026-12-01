@@ -193,8 +193,9 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -q
-          # xvfb: the release window's check against the daemon (below) runs on a virtual screen
-          sudo apt-get install -y -q clang cmake ninja-build pkg-config libgtk-3-dev xvfb > /dev/null
+          # xvfb: the release window's check against the daemon (below) runs on a virtual screen; dbus: beside an open
+          # window, in a session bus of its own (dbus-run-session)
+          sudo apt-get install -y -q clang cmake ninja-build pkg-config libgtk-3-dev xvfb dbus > /dev/null
 
       - name: Dependencies, as locked
         working-directory: niko-desktop
@@ -411,10 +412,24 @@ jobs:
             Get-Content $out, $err | Write-Host
             return $process.ExitCode
           }
+          # the answer itself, not only the exit code: a launch that handed off to an open window said nothing
+          function Expect-Answer($name) {
+            $said = Get-Content "$env:RUNNER_TEMP\check-$name.out" -Raw
+            if ($said -notmatch 'Niko .*, API \d+, store schema [1-9]') { throw "no answer of the daemon ($name): '$said'" }
+          }
           if ((Check-Daemon "$install\niko.exe" 'installed') -ne 0) { throw 'the release window does not reach the service' }
-          # the window's own words on stdout, when Windows gives a window's process one
-          $said = Get-Content "$env:RUNNER_TEMP\check-installed.out" -Raw
-          if ($said -and $said -notmatch 'Niko .*, API \d+, store schema [1-9]') { throw "unexpected answer: $said" }
+          Expect-Answer 'installed'
+          # beside an open window: --check-daemon is not one instance with it, and answers itself
+          $window = Start-Process -FilePath "$install\niko.exe" -PassThru
+          Start-Sleep -Seconds 8
+          if ($window.HasExited) { throw "the window did not stay open: exit $($window.ExitCode)" }
+          try {
+            if ((Check-Daemon "$install\niko.exe" 'beside') -ne 0) { throw 'beside an open window, the check fails' }
+            Expect-Answer 'beside'
+            if ($window.HasExited) { throw 'the open window ended' }
+          } finally {
+            Stop-Process -Id $window.Id -Force -ErrorAction SilentlyContinue
+          }
           $elsewhere = Join-Path $env:RUNNER_TEMP 'niko-elsewhere'
           Copy-Item -Recurse $install $elsewhere
           if ((Check-Daemon "$elsewhere\niko.exe" 'elsewhere') -eq 0) { throw 'a window outside the installation reached the service' }
@@ -446,6 +461,23 @@ jobs:
           [ "$status" -eq 0 ] || { echo "::error::the release window does not reach nikod ($status)"; cat "$RUNNER_TEMP/check.err"; cat "$RUNNER_TEMP/nikod-root.log"; exit 1; }
           # a store schema: the daemon named this user by the socket's credentials (--check-daemon fails without it)
           grep -Eq 'Niko .*, API [0-9]+, store schema [1-9]' "$RUNNER_TEMP/check.out" || { cat "$RUNNER_TEMP/check.err"; exit 1; }
+          # beside an open window, in one D-Bus session and on one screen: --check-daemon is not the window's
+          # GApplication instance (which would take its activation and leave it to exit 0 without a word), and answers
+          # itself
+          dbus-run-session -- xvfb-run -a bash -c '
+            "$WINDOW_OUT/niko" > "$RUNNER_TEMP/window.log" 2>&1 &
+            window=$!
+            sleep 8
+            kill -0 "$window" 2> /dev/null || { echo "::error::the window did not stay open"; cat "$RUNNER_TEMP/window.log"; exit 1; }
+            status=0
+            timeout 120 "$WINDOW_OUT/niko" --check-daemon > "$RUNNER_TEMP/check-beside.out" 2> "$RUNNER_TEMP/check-beside.err" || status=$?
+            alive=0; kill -0 "$window" 2> /dev/null || alive=1
+            kill "$window" 2> /dev/null || true
+            cat "$RUNNER_TEMP/check-beside.out"
+            [ "$status" -eq 0 ] && [ "$alive" -eq 0 ] &&
+              grep -Eq "Niko .*, API [0-9]+, store schema [1-9]" "$RUNNER_TEMP/check-beside.out" ||
+              { echo "::error::beside an open window ($status, window gone: $alive)"; cat "$RUNNER_TEMP/check-beside.err"; exit 1; }
+          '
 
       - name: nikod as root, stopped
         if: ${{ always() && runner.os == 'Linux' }}

@@ -51,12 +51,16 @@ class _FakeWorker {
   var taken = 0;
   var refused = 0;
 
+  /// The worker's end of each connection, in their order.
+  final sockets = <Socket>[];
+
   Future<void> start() async {
     _listener = await ServerSocket.bind(InternetAddress(path, type: InternetAddressType.unix), 0);
     _listener.listen(_serve);
   }
 
   void _serve(Socket socket) {
+    sockets.add(socket);
     final incoming = StreamController<List<int>>();
     final buffer = BytesBuilder(copy: false);
     var phase = 0;
@@ -112,6 +116,15 @@ class _FakeWorker {
   }
 }
 
+/// Waits for [condition] with real time.
+Future<void> until(bool Function() condition, String what) async {
+  final deadline = DateTime.now().add(const Duration(seconds: 10));
+  while (!condition()) {
+    if (DateTime.now().isAfter(deadline)) fail('timed out waiting for $what');
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+  }
+}
+
 GrpcDaemon _daemon(String path, Uint8List secret) => GrpcDaemon(
   ClientTransportConnectorChannel(
     WorkerConnector(() async => RunningWorker(path, secret)),
@@ -154,6 +167,32 @@ void main() {
       expect(worker.refused, 0);
     } finally {
       await daemon.close();
+      await worker.close();
+    }
+  });
+
+  test('each connection ends its own: an old one closing leaves the newer one standing', () async {
+    // package:grpc opens a new connection while an old one lives on and reads done after each connect
+    final secret = _bytes(32);
+    final worker = _FakeWorker('${folder.path}${Platform.pathSeparator}w.sock', secret);
+    await worker.start();
+    final connector = WorkerConnector(() async => RunningWorker(worker.path, secret));
+    try {
+      await connector.connect();
+      final firstDone = connector.done;
+      await connector.connect();
+      final secondDone = connector.done;
+      var secondEnded = false;
+      unawaited(secondDone.then((_) => secondEnded = true));
+      await until(() => worker.sockets.length == 2, 'two connections at the worker');
+      worker.sockets.first.destroy();
+      await firstDone.timeout(const Duration(seconds: 5));
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect(secondEnded, isFalse, reason: 'the old connection ended the newer one\'s done');
+      worker.sockets.last.destroy();
+      await secondDone.timeout(const Duration(seconds: 5));
+    } finally {
+      await connector.shutdown();
       await worker.close();
     }
   });
