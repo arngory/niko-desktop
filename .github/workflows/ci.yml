@@ -104,6 +104,10 @@ jobs:
           (cd "$GITHUB_WORKSPACE/niko/libcore" && GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath \
             -ldflags="-s -w -checklinkname=0 -X libcore/nikoservice.Version=$NIKO_VERSION" -tags="$TAGS" \
             -o "$out_root/linux-amd64/nikod" ./cmd/nikod)
+          # nikoctl, nikod's command line for Linux without the window (arngory/niko#191): no tags, it only talks to the
+          # daemon; it ships in the Linux window's archive beside the window
+          (cd "$GITHUB_WORKSPACE/niko/libcore" && GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath \
+            -ldflags="-s -w -checklinkname=0" -o "$out_root/linux-amd64/nikoctl" ./cmd/nikoctl)
           # port knocking is in the core: a profile of a raycontrol node needs it to reach the node; and naive
           for daemon in boxdd nikod; do
             go version -m "$out_root/windows-amd64/$daemon.exe" > /dev/null
@@ -351,6 +355,9 @@ jobs:
           else
             flutter build linux --release --dart-define="NIKO_WINDOW_VERSION=$window_version"
             out=build/linux/x64/release/bundle
+            # nikoctl beside the window: Linux without a desktop talks to nikod with it
+            install -m 0755 "$RUNNER_TEMP/daemon/linux-amd64/nikoctl" "$out/nikoctl"
+            "$out/nikoctl" --help > /dev/null || { echo "::error::nikoctl in the bundle does not run"; exit 1; }
           fi
           ls -la "$out"
           du -sh "$out"
