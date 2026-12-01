@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:fixnum/fixnum.dart';
 import 'package:grpc/grpc.dart';
+import 'package:grpc/service_api.dart' as api;
 import 'package:protobuf/well_known_types/google/protobuf/empty.pb.dart';
 
 import '../gen/daemon/managed_service.pbgrpc.dart';
@@ -844,6 +846,14 @@ class GrpcDaemon implements Daemon {
       _managed = ManagedServiceClient(_channel),
       _niko = niko.NikoServiceClient(_channel);
 
+  /// A daemon's socket on Linux (lib/daemon/release.dart).
+  factory GrpcDaemon.socket(String path) => GrpcDaemon(
+    ClientChannel(
+      InternetAddress(path, type: InternetAddressType.unix),
+      options: const ChannelOptions(credentials: ChannelCredentials.insecure(), connectTimeout: Duration(seconds: 3)),
+    ),
+  );
+
   /// The development link: plain TCP to 127.0.0.1, which [DevEndpoint] alone can name.
   factory GrpcDaemon.dev(DevEndpoint endpoint) => GrpcDaemon(
     ClientChannel(
@@ -853,7 +863,8 @@ class GrpcDaemon implements Daemon {
     ),
   );
 
-  final ClientChannel _channel;
+  // a channel over TCP or a socket, or over the worker's connector (lib/daemon/release.dart)
+  final api.ClientChannel _channel;
   final DesktopServiceClient _desktop;
   final StartedServiceClient _started;
   final ManagedServiceClient _managed;
