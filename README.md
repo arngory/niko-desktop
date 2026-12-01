@@ -27,6 +27,14 @@ The pictures are the widget tests' goldens (`test/goldens/`), the window as it i
 - The window pins Niko by commit in [`.github/niko.env`](.github/niko.env). A change that touches both is a pull
   request to Niko first, then one here that moves the pin to Niko's new commit.
 
+## How a release finds the daemon
+
+A build without `NIKO_DEV` talks only to `nikod` installed as a service, never over TCP (`lib/daemon/release.dart`):
+on Linux its socket, `/run/niko/niko.sock`; on Windows its pipe through the worker,
+`<installation>\resources\daemon\niko-daemon.exe` beside `<installation>\niko.exe`, reached over AF_UNIX after a
+handshake on a secret the window gives it. `niko --check-daemon` says whether the window reaches it, without a window
+(CI runs it against the service on Windows and Linux). README.ru.md has the details.
+
 ## Building and testing against a Niko checkout
 
 The tools and tests take Niko from `../niko` (a clone of arngory/niko beside this one, at the commit

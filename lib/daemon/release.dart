@@ -1,0 +1,316 @@
+// How a build without NIKO_DEV reaches the daemon (Niko's docs/design/desktop-stage3.md §6, «Транспорт окна в
+// релизе»): never over TCP.
+//
+// - Linux: the service's socket, nikod's own (/run/niko/niko.sock, every user's): the daemon names the caller by the
+//   socket's credentials (SO_PEERCRED).
+// - Windows: the service's pipe through the worker (the owner's decision 8, AF_UNIX between the window and the worker).
+//   The window starts `<its folder>\resources\daemon\niko-daemon.exe worker --daemon-relay-unix-socket <path>
+//   --parent-pid <its PID>`, writes it a secret on stdin and reaches it over AF_UNIX in a folder of the user's. Every
+//   connection begins with a handshake in which both sides show they know the secret, before any byte of HTTP/2: a
+//   socket some other process put where the window looks learns nothing, and the window learns it is not its worker's.
+//   The worker takes connections from the window's PID alone and relays them to the daemon's pipe; the daemon checks
+//   the worker and the window by their signature and the installed layout (the core's fork:
+//   experimental/boxdd/worker_unix_relay_windows.go, peer_windows.go).
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:crypto/crypto.dart';
+import 'package:grpc/grpc.dart';
+import 'package:http2/transport.dart' as http2;
+
+import 'daemon.dart';
+
+/// nikod's socket on Linux (its Names.Socket; nikoctl's defaultSocket).
+const linuxSocket = '/run/niko/niko.sock';
+
+/// The daemon of a release, by this system's way to it; null where there is none.
+GrpcDaemon? releaseDaemon() {
+  if (Platform.isLinux) return GrpcDaemon.socket(linuxSocket);
+  if (Platform.isWindows) {
+    final worker = WindowsWorker.installed(Platform.resolvedExecutable, Platform.environment);
+    if (worker == null) return null;
+    return GrpcDaemon(
+      ClientTransportConnectorChannel(
+        WorkerConnector(worker.ensure),
+        options: const ChannelOptions(
+          credentials: ChannelCredentials.insecure(),
+          connectTimeout: Duration(seconds: 10),
+        ),
+      ),
+    );
+  }
+  return null;
+}
+
+/// `niko --check-daemon`: whether this build reaches the daemon, and as whom it is taken (NikoService answers only a
+/// caller the daemon named). 0 when it does; the daemon's words on [out], the failure on [err].
+Future<int> checkDaemon(Daemon? daemon, IOSink out, IOSink err) async {
+  if (daemon == null) {
+    err.writeln('no way to the daemon on this system');
+    return 1;
+  }
+  try {
+    final version = await daemon.version().timeout(const Duration(seconds: 30));
+    final info = await daemon.nikoInfo().timeout(const Duration(seconds: 30));
+    out.writeln('daemon $version, Niko ${info.nikoVersion}, API ${info.api}, store schema ${info.storeSchema}');
+    // NikoService has a store only for a caller the daemon named
+    if (info.storeSchema == 0) {
+      err.writeln('the daemon did not name this caller: it has no store for it');
+      return 1;
+    }
+    return 0;
+  } catch (error) {
+    err.writeln('the daemon cannot be reached: ${daemonError(error)}');
+    return 1;
+  } finally {
+    await daemon.close().timeout(const Duration(seconds: 5), onTimeout: () {});
+  }
+}
+
+const _secretSize = 32;
+const _nonceSize = 32;
+const _macSize = 32;
+const _domainS2C = 'niko-worker-v1:s2c:';
+const _domainC2S = 'niko-worker-v1:c2s:';
+
+Uint8List _randomBytes(int length) {
+  final random = Random.secure();
+  return Uint8List.fromList(List<int>.generate(length, (_) => random.nextInt(256)));
+}
+
+Uint8List workerMac(List<int> secret, String domain, List<int> clientNonce, List<int> serverNonce) {
+  final input = BytesBuilder(copy: false)
+    ..add(utf8.encode(domain))
+    ..add(clientNonce)
+    ..add(serverNonce);
+  return Uint8List.fromList(Hmac(sha256, secret).convert(input.takeBytes()).bytes);
+}
+
+bool _constantTimeEquals(List<int> a, List<int> b) {
+  if (a.length != b.length) return false;
+  var difference = 0;
+  for (var i = 0; i < a.length; i++) {
+    difference |= a[i] ^ b[i];
+  }
+  return difference == 0;
+}
+
+/// A worker running: where it listens, and the secret it was given.
+class RunningWorker {
+  const RunningWorker(this.path, this.secret);
+
+  final String path;
+  final Uint8List secret;
+}
+
+/// The window's worker on Windows: started when first needed and again when it has gone.
+class WindowsWorker {
+  WindowsWorker(this.executable, this.socketFolder, {int? parentPid}) : parentPid = parentPid ?? pid;
+
+  /// The installed worker beside the window ([application]: the window's executable): its daemon's file, and a
+  /// folder for its socket in the user's local application data. Null without that folder.
+  static WindowsWorker? installed(String application, Map<String, String> environment) {
+    final local = environment['LOCALAPPDATA'] ?? '';
+    if (local.isEmpty) return null;
+    // the window's folder, by Windows' separator whatever system reads it
+    final cut = application.lastIndexOf('\\');
+    if (cut <= 0) return null;
+    final folder = application.substring(0, cut);
+    return WindowsWorker('$folder\\resources\\daemon\\niko-daemon.exe', '$local\\Niko\\run');
+  }
+
+  final String executable;
+  final String socketFolder;
+  final int parentPid;
+
+  Future<RunningWorker>? _running;
+  Process? _process;
+  var _started = 0;
+
+  /// The arguments of the worker's command line, as the daemon checks them: these and nothing more.
+  List<String> arguments(String socket) => [
+    'worker',
+    '--daemon-relay-unix-socket',
+    socket,
+    '--parent-pid',
+    '$parentPid',
+  ];
+
+  /// The worker that runs, started if none does; one that did not start is tried again at the next call.
+  Future<RunningWorker> ensure() => _running ??= _start().then(
+    (running) => running,
+    onError: (Object error, StackTrace stackTrace) {
+      _running = null;
+      Error.throwWithStackTrace(error, stackTrace);
+    },
+  );
+
+  Future<RunningWorker> _start() async {
+    final secret = _randomBytes(_secretSize);
+    final socket = '$socketFolder\\$parentPid-${_started++}.sock';
+    final process = await Process.start(executable, arguments(socket));
+    _process = process;
+    final errors = <String>[];
+    process.stderr.transform(const Utf8Decoder(allowMalformed: true)).transform(const LineSplitter()).listen((line) {
+      errors.add(line);
+      if (errors.length > 20) errors.removeAt(0);
+    });
+    final ready = Completer<String>();
+    process.stdout
+        .transform(const Utf8Decoder(allowMalformed: true))
+        .transform(const LineSplitter())
+        .listen(
+          (line) {
+            if (line.startsWith('READY ') && !ready.isCompleted) ready.complete(line.substring('READY '.length).trim());
+          },
+          onDone: () async {
+            if (ready.isCompleted) return;
+            final code = await process.exitCode.timeout(const Duration(seconds: 2), onTimeout: () => -1);
+            if (!ready.isCompleted) ready.completeError(StateError('the worker ended ($code): ${errors.join(' | ')}'));
+          },
+        );
+    unawaited(
+      process.exitCode.then((_) {
+        // gone: the next connection starts another
+        if (identical(_process, process)) {
+          _process = null;
+          _running = null;
+        }
+      }),
+    );
+    // the secret on stdin, which stays open: the worker stops when it closes, with the window
+    process.stdin.add(secret);
+    await process.stdin.flush();
+    try {
+      final path = await ready.future.timeout(const Duration(seconds: 15));
+      return RunningWorker(path, secret);
+    } catch (_) {
+      process.kill();
+      rethrow;
+    }
+  }
+
+  /// Stops the worker, if it runs.
+  void stop() {
+    _process?.kill();
+    _process = null;
+    _running = null;
+  }
+}
+
+/// gRPC over the worker's socket: each connection after the handshake (the core's fork, worker_unix_relay.go):
+/// the window's nonce; the worker's nonce and MAC; the window's MAC. Both MACs are HMAC-SHA256 of the secret over
+/// both nonces, each side's with a domain of its own.
+class WorkerConnector implements ClientTransportConnector {
+  WorkerConnector(this.worker, {this.handshakeTimeout = const Duration(seconds: 5)});
+
+  /// The worker to reach: [WindowsWorker.ensure].
+  final Future<RunningWorker> Function() worker;
+  final Duration handshakeTimeout;
+
+  Completer<void> _done = Completer<void>();
+  Socket? _socket;
+  StreamSubscription<Uint8List>? _subscription;
+  StreamController<List<int>>? _incoming;
+
+  @override
+  String get authority => 'localhost';
+
+  @override
+  Future<void> get done => _done.future;
+
+  @override
+  Future<http2.ClientTransportConnection> connect() async {
+    if (_done.isCompleted) _done = Completer<void>();
+    final done = _done;
+    final running = await worker();
+    return _handshake(
+      await Socket.connect(InternetAddress(running.path, type: InternetAddressType.unix), 0, timeout: handshakeTimeout),
+      running.secret,
+      done,
+    );
+  }
+
+  // the handshake on socket, then HTTP/2 over it
+  Future<http2.ClientTransportConnection> _handshake(Socket socket, Uint8List secret, Completer<void> done) async {
+    _socket = socket;
+    final incoming = StreamController<List<int>>();
+    _incoming = incoming;
+    final reply = Completer<Uint8List>();
+    reply.future.ignore();
+    final buffer = BytesBuilder(copy: false);
+    var shaken = false;
+    final subscription = socket.listen(
+      (chunk) {
+        if (shaken) {
+          if (!incoming.isClosed) incoming.add(chunk);
+          return;
+        }
+        buffer.add(chunk);
+        if (buffer.length >= _nonceSize + _macSize) {
+          final all = buffer.takeBytes();
+          shaken = true;
+          reply.complete(Uint8List.sublistView(all, 0, _nonceSize + _macSize));
+          // HTTP/2 the worker relays may follow the handshake in the same read
+          if (all.length > _nonceSize + _macSize && !incoming.isClosed) {
+            incoming.add(Uint8List.sublistView(all, _nonceSize + _macSize));
+          }
+        }
+      },
+      onError: (Object error, StackTrace stackTrace) {
+        if (!reply.isCompleted) {
+          reply.completeError(error, stackTrace);
+        } else if (!incoming.isClosed) {
+          incoming.addError(error, stackTrace);
+        }
+      },
+      onDone: () {
+        if (!reply.isCompleted) reply.completeError(const SocketException('the worker closed the connection'));
+        if (!incoming.isClosed) unawaited(incoming.close());
+        if (shaken && !done.isCompleted) done.complete();
+      },
+    );
+    _subscription = subscription;
+    incoming
+      ..onCancel = subscription.cancel
+      ..onPause = subscription.pause
+      ..onResume = subscription.resume;
+    try {
+      final clientNonce = _randomBytes(_nonceSize);
+      socket.add(clientNonce);
+      await socket.flush();
+      final answer = await reply.future.timeout(handshakeTimeout);
+      final serverNonce = Uint8List.sublistView(answer, 0, _nonceSize);
+      if (!_constantTimeEquals(
+        Uint8List.sublistView(answer, _nonceSize),
+        workerMac(secret, _domainS2C, clientNonce, serverNonce),
+      )) {
+        throw const SocketException('the socket is not the worker\'s: it does not know the secret');
+      }
+      socket.add(workerMac(secret, _domainC2S, clientNonce, serverNonce));
+      await socket.flush();
+    } catch (_) {
+      await subscription.cancel();
+      if (!incoming.isClosed) await incoming.close();
+      socket.destroy();
+      rethrow;
+    }
+    return http2.ClientTransportConnection.viaStreams(incoming.stream, socket);
+  }
+
+  @override
+  Future<void> shutdown() async {
+    final subscription = _subscription;
+    final incoming = _incoming;
+    _subscription = null;
+    _incoming = null;
+    if (subscription != null) unawaited(subscription.cancel());
+    if (incoming != null && !incoming.isClosed) unawaited(incoming.close());
+    _socket?.destroy();
+    _socket = null;
+    if (!_done.isCompleted) _done.complete();
+  }
+}

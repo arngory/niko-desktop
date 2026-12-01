@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'app.dart';
 import 'daemon/daemon.dart';
 import 'daemon/endpoint.dart';
+import 'daemon/release.dart';
 import 'platform/places.dart';
 import 'state/connection_controller.dart';
 import 'state/window_settings.dart';
@@ -13,8 +14,12 @@ import 'state/window_settings.dart';
 /// no way to reach a daemon over TCP at all, whatever its arguments say; a release is built without it.
 const _dev = bool.fromEnvironment('NIKO_DEV');
 
-/// `niko_desktop --daemon 127.0.0.1:<port> --config <file.json>` (development builds): the daemon started as
-/// `boxdd run --listen 127.0.0.1:<port>`, and the ready config the connect button starts.
+/// `niko --daemon 127.0.0.1:<port> --config <file.json>` (development builds): the daemon started as
+/// `nikod run --listen 127.0.0.1:<port>`, and the ready config the connect button starts. Without `--daemon`, and in
+/// a release, the daemon installed as a service, by this system's way to it (lib/daemon/release.dart).
+///
+/// `niko --check-daemon`: whether the window reaches the daemon, said on stdout or stderr and by the exit code, with no
+/// window shown.
 Future<void> main(List<String> arguments) async {
   Daemon? daemon;
   var address = '';
@@ -35,6 +40,12 @@ Future<void> main(List<String> arguments) async {
         config = File(arguments[i + 1]);
       }
     }
+  }
+  daemon ??= releaseDaemon();
+  if (arguments.contains('--check-daemon')) {
+    final code = await checkDaemon(daemon, stdout, stderr);
+    await Future.wait([stdout.flush(), stderr.flush()]).timeout(const Duration(seconds: 2), onTimeout: () => []);
+    exit(code);
   }
   final file = config;
   final controller = ConnectionController(
