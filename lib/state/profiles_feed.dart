@@ -57,6 +57,20 @@ class ProfilesFeed extends ChangeNotifier {
   bool updateFailed = false;
   Timer? _updatedTimer;
 
+  /// The group under test (D-MAIN-08, D-PROFILE-06's «Проверить группу»); 0: none runs. One test at a time, as the
+  /// daemon runs one of a user's.
+  int testingGroup = 0;
+
+  /// The running test's results, by profile, over the rows read before it: they stand until the rows are read again
+  /// after the test (the daemon's TESTS).
+  Map<int, ProfileTest> liveTests = const {};
+
+  /// Why the last test failed (a URL test of a user who does not own the service, the time ran out), while its
+  /// notice shows ([noticeFor]); null after.
+  String? testError;
+  Timer? _testErrorTimer;
+  StreamSubscription<ProfileTest>? _test;
+
   bool _shown = false;
   bool _disposed = false;
   StreamSubscription<StoreChange>? _subscription;
@@ -104,11 +118,16 @@ class ProfilesFeed extends ChangeNotifier {
         groups = await daemon.groups();
         if (!groups.any((g) => g.id == groupId)) groupId = groups.isEmpty ? 0 : groups.first.id;
       }
-      if (all || change.kind == StoreKind.profiles || change.kind == StoreKind.groups) {
+      if (all ||
+          change.kind == StoreKind.profiles ||
+          change.kind == StoreKind.groups ||
+          change.kind == StoreKind.tests) {
         // a group chosen meanwhile (a subscription's import shows its group) reads its own
         final shown = groupId;
         final read = shown == 0 ? const <ProfileRow>[] : await daemon.profiles(groupId: shown);
         if (shown == groupId) profiles = read;
+        // the rows have the test's results now
+        if (change.kind == StoreKind.tests && testingGroup == 0) liveTests = const {};
       }
       if (all || change.kind == StoreKind.nodes || change.kind == StoreKind.groups) {
         nodes = await daemon.nodes();
@@ -260,6 +279,75 @@ class ProfilesFeed extends ChangeNotifier {
     }
   }
 
+  /// The daemon's API that tests profiles (NikoService.TestProfiles).
+  static const testApi = 12;
+
+  /// The daemon tests profiles: an older one has no TestProfiles, and its rows no results.
+  bool get testable => _link.nikoApi >= testApi;
+
+  /// A profile's test: the running test's result, else its last one; null for none.
+  ProfileTest? testOf(ProfileRow row) => liveTests[row.id] ?? row.test;
+
+  /// Tests the profiles of the group shown (D-MAIN-08, D-PROFILE-06): a TCP ping, or a URL test ([url]), which the
+  /// daemon runs for its owner alone. Each result shows as it comes; the daemon keeps them with the profiles.
+  void testGroup({bool url = false}) {
+    final daemon = _link.daemon;
+    if (daemon == null || _test != null || groupId == 0 || _disposed) return;
+    testingGroup = groupId;
+    liveTests = const {};
+    _testErrorTimer?.cancel();
+    testError = null;
+    _test = daemon.testProfiles(groupId: groupId, url: url).listen(
+          (result) {
+            // a profile the daemon left out (another user's ping to a local address): its last result stands
+            if (result.status == TestStatus.untested) return;
+            liveTests = {...liveTests, result.id: result};
+            if (!_disposed) notifyListeners();
+          },
+          onError: (Object e) => _testEnded(e),
+          onDone: () => _testEnded(null),
+          cancelOnError: true,
+        );
+    notifyListeners();
+  }
+
+  /// Stops the test: the daemon ends it with the call, what was tested by then is kept.
+  void stopTest() {
+    final test = _test;
+    if (test == null) return;
+    unawaited(test.cancel());
+    _testEnded(null);
+  }
+
+  void _testEnded(Object? error) {
+    _test = null;
+    testingGroup = 0;
+    // the rows read again with what the daemon kept, then they stand alone
+    final daemon = _link.daemon;
+    if (daemon != null && !_disposed) {
+      _reading = _reading.then((_) async {
+        try {
+          final shown = groupId;
+          final read = shown == 0 ? const <ProfileRow>[] : await daemon.profiles(groupId: shown);
+          if (shown == groupId) profiles = read;
+          if (testingGroup == 0) liveTests = const {};
+        } catch (_) {
+          // the results so far stay shown; the next change reads the rows again
+        }
+        if (!_disposed) notifyListeners();
+      });
+    }
+    if (error != null) {
+      _testErrorTimer?.cancel();
+      testError = daemonError(error);
+      _testErrorTimer = Timer(noticeFor, () {
+        testError = null;
+        if (!_disposed) notifyListeners();
+      });
+    }
+    if (!_disposed) notifyListeners();
+  }
+
   void _notice(TaskResult result) {
     _updatedTimer?.cancel();
     updated = result.ok ? result.line : result.error;
@@ -372,6 +460,9 @@ class ProfilesFeed extends ChangeNotifier {
     _undoTimer?.cancel();
     _copiedTimer?.cancel();
     _updatedTimer?.cancel();
+    _testErrorTimer?.cancel();
+    unawaited(_test?.cancel());
+    _test = null;
     hide();
     super.dispose();
   }

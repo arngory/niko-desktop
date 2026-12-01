@@ -130,6 +130,16 @@ class NikoStrings {
   String profileShare(String name) => _ru ? 'Скопировать ссылку на «$name»' : 'Copy the link to “$name”';
   String linkCopied(String name) => _ru ? 'Ссылка на «$name» скопирована' : 'The link to “$name” copied';
   String profileDeleted(String name) => _ru ? 'Профиль «$name» удалён' : 'Profile “$name” deleted';
+
+  // D-MAIN-08, -12, D-PROFILE-06: the profiles' test without a connection
+  String get testAll => _ru ? 'Проверить все' : 'Test all';
+  String get testUrl => _ru ? 'URL-тест' : 'URL test';
+  String get testStop => _ru ? 'Остановить' : 'Stop';
+  String get testFailed => _ru ? 'Проверка не удалась' : 'The test failed';
+  String pingMs(int ms) => _ru ? '$ms мс' : '$ms ms';
+  String get pingNoAnswer => _ru ? 'не отвечает' : 'no answer';
+  String pingSemantics(int ms, int bars) => _ru ? 'пинг $ms мс, $bars из 3' : 'ping $ms ms, $bars of 3';
+  String pingFailedSemantics(String why) => _ru ? 'не отвечает: $why' : 'no answer: $why';
   String get undo => _ru ? 'Вернуть' : 'Undo';
   String get view => _ru ? 'Вид интерфейса' : 'Interface view';
   String get viewSimple => _ru ? 'Простой' : 'Simple';

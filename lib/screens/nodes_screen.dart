@@ -48,6 +48,7 @@ class NodesScreen extends StatelessWidget {
         return _ProfileRow(
           key: ValueKey(p.id),
           profile: p,
+          test: feed.testOf(p),
           selected: p.id == feed.selected,
           divider: i > 0,
           onPressed: () => feed.select(p.id),
@@ -109,6 +110,11 @@ class NodesScreen extends StatelessWidget {
               onUpdate: info.updating ? null : () => feed.refresh(group!.id),
             ),
           ],
+          // D-MAIN-08, D-PROFILE-06: the group's profiles tested without a connection
+          if (group != null && linked && feed.testable && feed.profiles.isNotEmpty) ...[
+            const SizedBox(height: NikoSpace.s3),
+            _TestBar(feed: feed, strings: strings),
+          ],
           const SizedBox(height: NikoSpace.s4),
           if (feed.error.isNotEmpty) ...[
             NikoBanner(icon: NikoIcons.alert, title: strings.storeUnreachable, text: feed.error, danger: true),
@@ -121,6 +127,9 @@ class NodesScreen extends StatelessWidget {
           ] else if (feed.copied case final name?) ...[
             const SizedBox(height: NikoSpace.s4),
             _Snackbar(text: strings.linkCopied(name)),
+          ] else if (feed.testError case final why?) ...[
+            const SizedBox(height: NikoSpace.s4),
+            _Snackbar(text: '${strings.testFailed}: $why'),
           ] else if (feed.updated case final line?) ...[
             const SizedBox(height: NikoSpace.s4),
             _Snackbar(
@@ -486,6 +495,7 @@ class _ProfileRow extends StatelessWidget {
   const _ProfileRow({
     super.key,
     required this.profile,
+    this.test,
     required this.selected,
     required this.divider,
     required this.onPressed,
@@ -494,6 +504,9 @@ class _ProfileRow extends StatelessWidget {
   });
 
   final ProfileRow profile;
+
+  /// Its test, the running one's or its last; null: none (D-MAIN-12)
+  final ProfileTest? test;
   final bool selected;
   final bool divider;
   final VoidCallback onPressed;
@@ -558,6 +571,8 @@ class _ProfileRow extends StatelessWidget {
       child: Row(
         children: [
           Expanded(child: body),
+          // D-MAIN-12
+          if (test case final test?) PingBadge(test: test, strings: strings),
           if (onShare != null)
             NikoIconButton(
               icon: NikoIcons.copy,
@@ -580,6 +595,98 @@ class _ProfileRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The group's test (D-MAIN-08, D-PROFILE-06): «Проверить все», a TCP ping of each server, and «URL-тест», a
+/// request through each profile, which the daemon runs for its owner alone; «Остановить» while it runs. One test at a
+/// time: another group's waits for it.
+class _TestBar extends StatelessWidget {
+  const _TestBar({required this.feed, required this.strings});
+
+  final ProfilesFeed feed;
+  final NikoStrings strings;
+
+  @override
+  Widget build(BuildContext context) {
+    if (feed.testingGroup != 0 && feed.testingGroup == feed.groupId) {
+      return Row(children: [NikoTonalButton(label: strings.testStop, onPressed: feed.stopTest)]);
+    }
+    final idle = feed.testingGroup == 0;
+    return Row(
+      children: [
+        NikoTonalButton(label: strings.testAll, onPressed: idle ? () => feed.testGroup() : null),
+        const SizedBox(width: NikoSpace.s2),
+        NikoGhostButton(label: strings.testUrl, onPressed: idle ? () => feed.testGroup(url: true) : null),
+      ],
+    );
+  }
+}
+
+/// D-MAIN-12: a profile's ping in its row, as the app's list shows it: the time in mono, in the secondary ink, with
+/// bars by it (3 under 300 ms, 2 under 800, else 1); or «не отвечает» in the danger colour, why in its label.
+class PingBadge extends StatelessWidget {
+  const PingBadge({super.key, required this.test, required this.strings});
+
+  final ProfileTest test;
+  final NikoStrings strings;
+
+  /// How many of the 3 bars a time fills.
+  static int bars(int ms) => ms < 300 ? 3 : (ms < 800 ? 2 : 1);
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = NikoTheme.of(context);
+    if (!test.available) {
+      return Semantics(
+        label: strings.pingFailedSemantics(test.error),
+        excludeSemantics: true,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: NikoSpace.s2),
+          child: Text(strings.pingNoAnswer, maxLines: 1, style: NikoType.code.style(colors.danger)),
+        ),
+      );
+    }
+    final filled = bars(test.pingMs);
+    return Semantics(
+      label: strings.pingSemantics(test.pingMs, filled),
+      excludeSemantics: true,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: NikoSpace.s2),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(strings.pingMs(test.pingMs), maxLines: 1, style: NikoType.code.style(colors.ink2)),
+            const SizedBox(width: NikoSpace.s1),
+            CustomPaint(size: const Size(13, 10), painter: _PingBars(filled, colors.ink, colors.lineStrong)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Three bars growing to the right, [filled] of them in [on], the rest in [off].
+class _PingBars extends CustomPainter {
+  _PingBars(this.filled, this.on, this.off);
+
+  final int filled;
+  final Color on;
+  final Color off;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const width = 3.0, gap = 2.0;
+    for (var i = 0; i < 3; i++) {
+      final height = size.height * (i + 2) / 4;
+      canvas.drawRect(
+        Rect.fromLTWH(i * (width + gap), size.height - height, width, height),
+        Paint()..color = i < filled ? on : off,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_PingBars old) => filled != old.filled || on != old.on || off != old.off;
 }
 
 /// m-snackbar: what was done, on surface-3, and the way back where there is one.

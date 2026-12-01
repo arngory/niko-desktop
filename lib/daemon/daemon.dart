@@ -257,7 +257,7 @@ class RouteVerdict {
 }
 
 /// What a change of the daemon's store is of (NikoService.Watch).
-enum StoreKind { other, profiles, groups, selected, settings, task, rules, ruleSets, nodes }
+enum StoreKind { other, profiles, groups, selected, settings, task, rules, ruleSets, nodes, tests }
 
 /// A change of the daemon's store (NikoService.Watch): what it is of and the ids it touched, added, changed or
 /// removed (none: all of that kind). [reset]: the first change, and one after changes were lost: all that is shown is
@@ -478,6 +478,7 @@ class ProfileRow {
     required this.type,
     required this.name,
     required this.address,
+    this.test,
   });
 
   final int id;
@@ -488,6 +489,31 @@ class ProfileRow {
   final String type;
   final String name;
   final String address;
+
+  /// Its last test (NikoService.TestProfiles, D-MAIN-12); null: never tested.
+  final ProfileTest? test;
+}
+
+/// How a profile's test went (NikoService's ProfileTest.Status, the app's ProxyEntity.status).
+enum TestStatus { untested, available, unreachable, failed }
+
+/// A profile's test (NikoService's ProfileTest, D-MAIN-08, -12): the time it answered in, or why it did not.
+class ProfileTest {
+  const ProfileTest({required this.id, required this.status, this.pingMs = 0, this.error = '', this.url = false});
+
+  final int id;
+  final TestStatus status;
+
+  /// The time, ms, when [status] is available: of the connection (TCP ping), of the answer (URL test).
+  final int pingMs;
+
+  /// Why, when unreachable or failed: the daemon's words ("timeout", "refused", "domain not found"…).
+  final String error;
+
+  /// A URL test's, not a TCP ping's.
+  final bool url;
+
+  bool get available => status == TestStatus.available;
 }
 
 /// What an input is (NikoService.Recognize): a raycontrol node's invite or package is a [node], which comes with the
@@ -787,6 +813,12 @@ abstract interface class Daemon {
   /// Updates a subscription's group (NikoService.Refresh, D-SUB-03): what the update did, or why it failed.
   Future<TaskResult> refreshSubscription(int groupId);
 
+  /// Tests profiles without a connection (NikoService.TestProfiles, D-MAIN-08, D-PROFILE-06): a group's, or those of
+  /// [ids]; a TCP ping, or a URL test ([url], the daemon's owner's alone). Each profile's result as it comes; a test
+  /// that failed or ran out of time ends with its error. Cancelling the subscription stops the test: what was tested
+  /// is kept with the profiles.
+  Stream<ProfileTest> testProfiles({int groupId = 0, List<int> ids = const [], bool url = false});
+
   /// The raycontrol nodes (NikoService.ListNodes).
   Future<List<NodeRow>> nodes();
 
@@ -876,6 +908,9 @@ class GrpcDaemon implements Daemon {
 
   // a subscription's update: a provider has two minutes to answer
   static final _tasks = CallOptions(timeout: const Duration(minutes: 3));
+
+  // the profiles' test: the daemon's own limit is 10 minutes
+  static final _tests = CallOptions(timeout: const Duration(minutes: 11));
 
   // the rule-sets' update: two minutes a list, one after another (an hour holds 30 slow ones); the daemon goes on
   // without the window
@@ -1126,6 +1161,7 @@ class GrpcDaemon implements Daemon {
             niko.Change_Kind.RULES => StoreKind.rules,
             niko.Change_Kind.RULE_SETS => StoreKind.ruleSets,
             niko.Change_Kind.NODES => StoreKind.nodes,
+            niko.Change_Kind.TESTS => StoreKind.tests,
             _ => StoreKind.other,
           },
           ids: List.unmodifiable(change.ids.map((id) => id.toInt())),
@@ -1144,9 +1180,37 @@ class GrpcDaemon implements Daemon {
           type: p.type,
           name: p.name,
           address: p.address,
+          test: p.hasTest() ? _test(p.test) : null,
         ),
       ),
     );
+  }
+
+  static ProfileTest _test(niko.ProfileTest t) => ProfileTest(
+        id: t.id.toInt(),
+        status: switch (t.status) {
+          niko.ProfileTest_Status.AVAILABLE => TestStatus.available,
+          niko.ProfileTest_Status.UNREACHABLE => TestStatus.unreachable,
+          niko.ProfileTest_Status.FAILED => TestStatus.failed,
+          _ => TestStatus.untested,
+        },
+        pingMs: t.pingMs,
+        error: t.error,
+        url: t.mode == niko.TestRequest_Mode.URL_TEST,
+      );
+
+  @override
+  Stream<ProfileTest> testProfiles({int groupId = 0, List<int> ids = const [], bool url = false}) async* {
+    final request = niko.TestRequest(
+      mode: url ? niko.TestRequest_Mode.URL_TEST : niko.TestRequest_Mode.TCP_PING,
+      groupId: Int64(groupId),
+      ids: ids.map(Int64.new),
+    );
+    // each profile's result as it comes, then the task's: a failed one is the stream's error
+    await for (final progress in _niko.testProfiles(request, options: _tests)) {
+      if (progress.hasTest()) yield _test(progress.test);
+      if (progress.done && progress.code != StatusCode.ok) throw GrpcError.custom(progress.code, progress.error);
+    }
   }
 
   @override
@@ -1190,6 +1254,7 @@ class GrpcDaemon implements Daemon {
         type: p.type,
         name: p.name,
         address: p.address,
+        test: p.hasTest() ? _test(p.test) : null,
       );
 
   @override

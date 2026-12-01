@@ -124,6 +124,9 @@ class TracedDaemon implements Daemon {
   @override
   Future<TaskResult> refreshSubscription(int groupId) => _inner.refreshSubscription(groupId);
   @override
+  Stream<ProfileTest> testProfiles({int groupId = 0, List<int> ids = const [], bool url = false}) =>
+      _inner.testProfiles(groupId: groupId, ids: ids, url: url);
+  @override
   Future<List<NodeRow>> nodes() => _inner.nodes();
   @override
   Future<TaskResult> importNode(String text, {String pin = ''}) => _inner.importNode(text, pin: pin);
