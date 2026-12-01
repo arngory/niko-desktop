@@ -189,7 +189,8 @@ class Info extends $pb.GeneratedMessage {
   /// 4: ShareProfile; 5: Connect; 6: Connect's mode, the config a computer's; 7: the computer's settings, Connect
   /// with them; 8: the programs through Niko; 9: subscriptions (Group.subscription, Refresh, their import); 10: the
   /// route rules, the Russian preset and the rule-sets (ListRules…UpdateRuleSets), their settings; 11: raycontrol
-  /// nodes (their import by invite with its PIN, ListNodes, DeleteNode, Refresh of a node, their profiles in Connect)
+  /// nodes (their import by invite with its PIN, ListNodes, DeleteNode, Refresh of a node, their profiles in Connect);
+  /// 12: the profiles' tests (TestProfiles, Profile.test)
   @$pb.TagNumber(4)
   $core.int get api => $_getIZ(3);
   @$pb.TagNumber(4)
@@ -727,6 +728,7 @@ class TaskProgress extends $pb.GeneratedMessage {
     $core.Iterable<$fixnum.Int64>? ids,
     $fixnum.Int64? groupId,
     $core.String? nodeId,
+    ProfileTest? test,
   }) {
     final result = TaskProgress._();
     if (taskId != null) result.taskId = taskId;
@@ -738,6 +740,7 @@ class TaskProgress extends $pb.GeneratedMessage {
     if (ids != null) result.ids.addAll(ids);
     if (groupId != null) result.groupId = groupId;
     if (nodeId != null) result.nodeId = nodeId;
+    if (test != null) result.test = test;
     return result;
   }
 
@@ -764,6 +767,8 @@ class TaskProgress extends $pb.GeneratedMessage {
     ..p<$fixnum.Int64>(7, _omitFieldNames ? '' : 'ids', $pb.PbFieldType.K6)
     ..aInt64(8, _omitFieldNames ? '' : 'groupId')
     ..aOS(9, _omitFieldNames ? '' : 'nodeId')
+    ..aOM<ProfileTest>(10, _omitFieldNames ? '' : 'test',
+        subBuilder: ProfileTest.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -871,6 +876,18 @@ class TaskProgress extends $pb.GeneratedMessage {
   $core.bool hasNodeId() => $_has(8);
   @$pb.TagNumber(9)
   void clearNodeId() => $_clearField(9);
+
+  /// a profile's test, a step of TestProfiles
+  @$pb.TagNumber(10)
+  ProfileTest get test => $_getN(9);
+  @$pb.TagNumber(10)
+  set test(ProfileTest value) => $_setField(10, value);
+  @$pb.TagNumber(10)
+  $core.bool hasTest() => $_has(9);
+  @$pb.TagNumber(10)
+  void clearTest() => $_clearField(10);
+  @$pb.TagNumber(10)
+  ProfileTest ensureTest() => $_ensure(9);
 }
 
 /// An invite asks for its PIN: 6 digits the user got from the node's administrator by another way.
@@ -1562,6 +1579,7 @@ class Profile extends $pb.GeneratedMessage {
     $core.String? address,
     $core.String? beanJson,
     $core.String? nodeId,
+    ProfileTest? test,
   }) {
     final result = Profile._();
     if (id != null) result.id = id;
@@ -1572,6 +1590,7 @@ class Profile extends $pb.GeneratedMessage {
     if (address != null) result.address = address;
     if (beanJson != null) result.beanJson = beanJson;
     if (nodeId != null) result.nodeId = nodeId;
+    if (test != null) result.test = test;
     return result;
   }
 
@@ -1596,6 +1615,8 @@ class Profile extends $pb.GeneratedMessage {
     ..aOS(6, _omitFieldNames ? '' : 'address')
     ..aOS(7, _omitFieldNames ? '' : 'beanJson')
     ..aOS(9, _omitFieldNames ? '' : 'nodeId')
+    ..aOM<ProfileTest>(10, _omitFieldNames ? '' : 'test',
+        subBuilder: ProfileTest.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1693,6 +1714,206 @@ class Profile extends $pb.GeneratedMessage {
   $core.bool hasNodeId() => $_has(7);
   @$pb.TagNumber(9)
   void clearNodeId() => $_clearField(9);
+
+  /// its last test (TestProfiles); none: never tested, or not since it came back
+  @$pb.TagNumber(10)
+  ProfileTest get test => $_getN(8);
+  @$pb.TagNumber(10)
+  set test(ProfileTest value) => $_setField(10, value);
+  @$pb.TagNumber(10)
+  $core.bool hasTest() => $_has(8);
+  @$pb.TagNumber(10)
+  void clearTest() => $_clearField(10);
+  @$pb.TagNumber(10)
+  ProfileTest ensureTest() => $_ensure(8);
+}
+
+class TestRequest extends $pb.GeneratedMessage {
+  factory TestRequest({
+    TestRequest_Mode? mode,
+    $fixnum.Int64? groupId,
+    $core.Iterable<$fixnum.Int64>? ids,
+  }) {
+    final result = TestRequest._();
+    if (mode != null) result.mode = mode;
+    if (groupId != null) result.groupId = groupId;
+    if (ids != null) result.ids.addAll(ids);
+    return result;
+  }
+
+  TestRequest._();
+
+  factory TestRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      TestRequest()..mergeFromBuffer(data, registry);
+  factory TestRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      TestRequest()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'TestRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'niko.v1'),
+      createEmptyInstance: TestRequest.$_createMessage)
+    ..aE<TestRequest_Mode>(1, _omitFieldNames ? '' : 'mode',
+        enumValues: TestRequest_Mode.values)
+    ..aInt64(2, _omitFieldNames ? '' : 'groupId')
+    ..p<$fixnum.Int64>(3, _omitFieldNames ? '' : 'ids', $pb.PbFieldType.K6)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  TestRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  TestRequest copyWith(void Function(TestRequest) updates) =>
+      super.copyWith((message) => updates(message as TestRequest))
+          as TestRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use TestRequest() / TestRequest.new instead')
+  static TestRequest create() => TestRequest._();
+  static $pb.GeneratedMessage $_createMessage() => TestRequest._();
+  @$core.override
+  TestRequest createEmptyInstance() => TestRequest._();
+  @$core.pragma('dart2js:noInline')
+  static TestRequest getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<TestRequest>(
+          TestRequest.$_createMessage);
+  static TestRequest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  TestRequest_Mode get mode => $_getN(0);
+  @$pb.TagNumber(1)
+  set mode(TestRequest_Mode value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasMode() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearMode() => $_clearField(1);
+
+  /// the group's profiles; 0 with no ids: every group's
+  @$pb.TagNumber(2)
+  $fixnum.Int64 get groupId => $_getI64(1);
+  @$pb.TagNumber(2)
+  set groupId($fixnum.Int64 value) => $_setInt64(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasGroupId() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearGroupId() => $_clearField(2);
+
+  /// these profiles in place of a group's; those that are not there are left out
+  @$pb.TagNumber(3)
+  $pb.PbList<$fixnum.Int64> get ids => $_getList(2);
+}
+
+/// A profile's test (the app's ProxyEntity ping, status and error).
+class ProfileTest extends $pb.GeneratedMessage {
+  factory ProfileTest({
+    $fixnum.Int64? id,
+    ProfileTest_Status? status,
+    $core.int? pingMs,
+    $core.String? error,
+    TestRequest_Mode? mode,
+  }) {
+    final result = ProfileTest._();
+    if (id != null) result.id = id;
+    if (status != null) result.status = status;
+    if (pingMs != null) result.pingMs = pingMs;
+    if (error != null) result.error = error;
+    if (mode != null) result.mode = mode;
+    return result;
+  }
+
+  ProfileTest._();
+
+  factory ProfileTest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ProfileTest()..mergeFromBuffer(data, registry);
+  factory ProfileTest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ProfileTest()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ProfileTest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'niko.v1'),
+      createEmptyInstance: ProfileTest.$_createMessage)
+    ..aInt64(1, _omitFieldNames ? '' : 'id')
+    ..aE<ProfileTest_Status>(2, _omitFieldNames ? '' : 'status',
+        enumValues: ProfileTest_Status.values)
+    ..aI(3, _omitFieldNames ? '' : 'pingMs')
+    ..aOS(4, _omitFieldNames ? '' : 'error')
+    ..aE<TestRequest_Mode>(5, _omitFieldNames ? '' : 'mode',
+        enumValues: TestRequest_Mode.values)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ProfileTest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ProfileTest copyWith(void Function(ProfileTest) updates) =>
+      super.copyWith((message) => updates(message as ProfileTest))
+          as ProfileTest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use ProfileTest() / ProfileTest.new instead')
+  static ProfileTest create() => ProfileTest._();
+  static $pb.GeneratedMessage $_createMessage() => ProfileTest._();
+  @$core.override
+  ProfileTest createEmptyInstance() => ProfileTest._();
+  @$core.pragma('dart2js:noInline')
+  static ProfileTest getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<ProfileTest>(
+          ProfileTest.$_createMessage);
+  static ProfileTest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $fixnum.Int64 get id => $_getI64(0);
+  @$pb.TagNumber(1)
+  set id($fixnum.Int64 value) => $_setInt64(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  ProfileTest_Status get status => $_getN(1);
+  @$pb.TagNumber(2)
+  set status(ProfileTest_Status value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasStatus() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearStatus() => $_clearField(2);
+
+  /// the time, ms, with AVAILABLE: of the connection (TCP_PING), of the request's answer (URL_TEST)
+  @$pb.TagNumber(3)
+  $core.int get pingMs => $_getIZ(2);
+  @$pb.TagNumber(3)
+  set pingMs($core.int value) => $_setSignedInt32(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasPingMs() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearPingMs() => $_clearField(3);
+
+  /// why, with UNREACHABLE and FAILED: "timeout", "refused", "unreachable", "domain not found", or the error's words
+  @$pb.TagNumber(4)
+  $core.String get error => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set error($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasError() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearError() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  TestRequest_Mode get mode => $_getN(4);
+  @$pb.TagNumber(5)
+  set mode(TestRequest_Mode value) => $_setField(5, value);
+  @$pb.TagNumber(5)
+  $core.bool hasMode() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearMode() => $_clearField(5);
 }
 
 class ProfileList extends $pb.GeneratedMessage {

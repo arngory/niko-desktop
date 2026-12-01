@@ -15,6 +15,19 @@ import 'package:niko_desktop/ui/fields.dart';
 
 import 'fonts.dart';
 
+/// A test of profiles the window asked (NikoService.TestProfiles): its group and mode, the results the test gives it,
+/// and whether the window stopped it.
+class TestRun {
+  TestRun(this.groupId, this.url) {
+    results = StreamController<ProfileTest>(onCancel: () => cancelled = true);
+  }
+
+  final int groupId;
+  final bool url;
+  late final StreamController<ProfileTest> results;
+  bool cancelled = false;
+}
+
 /// A daemon in memory: the test says what the core does, and reads what the window asked.
 class MemoryDaemon implements Daemon {
   final status = StreamController<ServiceState>.broadcast();
@@ -188,6 +201,15 @@ class MemoryDaemon implements Daemon {
   Future<TaskResult> refreshSubscription(int groupId) async {
     refreshed.add(groupId);
     return TaskResult(line: 'Провайдер: no difference', groupId: groupId);
+  }
+
+  /// The profiles' tests the window asked: each with a stream of its own, which the test feeds and ends.
+  final testRuns = <TestRun>[];
+  @override
+  Stream<ProfileTest> testProfiles({int groupId = 0, List<int> ids = const [], bool url = false}) {
+    final run = TestRun(groupId, url);
+    testRuns.add(run);
+    return run.results.stream;
   }
 
   /// A raycontrol node's invite: «rcinv1:» and anything, which needs the PIN 123456; its import makes the node's
@@ -1260,6 +1282,99 @@ void main() {
     expect(find.text('Офис'), findsOneWidget);
     expect(find.text('Хельсинки'), findsNothing);
     expect(radios(), [false], reason: 'the selected profile is in another group');
+  });
+
+  testWidgets('Узлы: «Проверить все» pings the group, each result in its row as it comes; the URL test refused; '
+      'a stop ends the call (D-MAIN-08, -12, D-PROFILE-06)', (tester) async {
+    await show(tester, brightness: Brightness.light, api: 12);
+    await core(tester, ServicePhase.idle);
+    daemon.groupRows = [const GroupRow(id: 1, name: '', ungrouped: true, profiles: 3)];
+    daemon.profileRows = [
+      const ProfileRow(id: 1, groupId: 1, order: 1, type: 'naive', name: 'Хельсинки', address: '203.0.113.7:443'),
+      const ProfileRow(id: 2, groupId: 1, order: 2, type: 'ss', name: 'Амстердам', address: '198.51.100.20:8443'),
+      const ProfileRow(
+        id: 3,
+        groupId: 1,
+        order: 3,
+        type: 'socks',
+        name: 'Офис',
+        address: '192.0.2.10:1080',
+        test: ProfileTest(id: 3, status: TestStatus.available, pingMs: 950),
+      ),
+    ];
+    Future<void> settle() async {
+      for (var i = 0; i < 6; i++) {
+        await tester.pump();
+      }
+    }
+
+    await tester.tap(find.text('Узлы'));
+    await settle();
+    // the last test's result read with the rows: a slow one, one bar of three
+    expect(find.text('950 мс'), findsOneWidget);
+    expect(find.bySemanticsLabel('пинг 950 мс, 1 из 3'), findsOneWidget);
+
+    await tester.tap(find.text('Проверить все'));
+    await settle();
+    expect(daemon.testRuns.single.groupId, 1);
+    expect(daemon.testRuns.single.url, isFalse);
+    expect(find.text('Остановить'), findsOneWidget);
+    expect(find.text('Проверить все'), findsNothing);
+    final run = daemon.testRuns.single;
+    run.results.add(const ProfileTest(id: 1, status: TestStatus.available, pingMs: 120));
+    await settle();
+    expect(find.text('120 мс'), findsOneWidget, reason: 'a result shows as it comes');
+    expect(find.bySemanticsLabel('пинг 120 мс, 3 из 3'), findsOneWidget);
+    run.results.add(const ProfileTest(id: 2, status: TestStatus.unreachable, error: 'refused'));
+    run.results.add(const ProfileTest(id: 3, status: TestStatus.available, pingMs: 410));
+    await settle();
+    expect(find.text('не отвечает'), findsOneWidget);
+    expect(find.bySemanticsLabel('не отвечает: refused'), findsOneWidget);
+    expect(find.text('410 мс'), findsOneWidget);
+    expect(find.text('950 мс'), findsNothing, reason: 'the running test\'s result over the row\'s last one');
+    await picture('nodes_ping_light');
+
+    // the daemon keeps them with the profiles and says TESTS; the test's end gives the button back
+    daemon.profileRows = [
+      for (final p in daemon.profileRows)
+        ProfileRow(
+          id: p.id,
+          groupId: p.groupId,
+          order: p.order,
+          type: p.type,
+          name: p.name,
+          address: p.address,
+          test: switch (p.id) {
+            1 => const ProfileTest(id: 1, status: TestStatus.available, pingMs: 120),
+            2 => const ProfileTest(id: 2, status: TestStatus.unreachable, error: 'refused'),
+            _ => const ProfileTest(id: 3, status: TestStatus.available, pingMs: 410),
+          },
+        ),
+    ];
+    daemon.storeEvents.add(const StoreChange(revision: 9, kind: StoreKind.tests, ids: [1, 2, 3]));
+    await run.results.close();
+    await settle();
+    expect(find.text('Проверить все'), findsOneWidget);
+    expect(find.text('120 мс'), findsOneWidget, reason: 'the rows read again keep the results');
+    expect(find.text('410 мс'), findsOneWidget);
+
+    // the URL test of a user who does not own the service: the daemon's words
+    await tester.tap(find.text('URL-тест'));
+    await settle();
+    expect(daemon.testRuns.last.url, isTrue);
+    daemon.testRuns.last.results.addError(GrpcError.permissionDenied("URL test needs the service's owner; TCP ping works"));
+    await settle();
+    expect(find.text("Проверка не удалась: URL test needs the service's owner; TCP ping works"), findsOneWidget);
+    expect(find.text('Проверить все'), findsOneWidget);
+
+    // a stop ends the call, which ends the daemon's test
+    await tester.tap(find.text('Проверить все'));
+    await settle();
+    await tester.tap(find.text('Остановить'));
+    await settle();
+    expect(daemon.testRuns.last.cancelled, isTrue);
+    expect(find.text('Проверить все'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
   });
 
   testWidgets('Узлы: a node by its invite, the PIN asked for; its card, its update; removed after a word', (tester) async {

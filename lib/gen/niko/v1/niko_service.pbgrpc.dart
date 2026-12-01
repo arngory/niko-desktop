@@ -324,6 +324,27 @@ class NikoServiceClient extends $grpc.Client {
         options: options);
   }
 
+  /// Tests profiles without a connection (D-MAIN-08, -12, D-PROFILE-06), as the app's group test does: a TCP ping
+  /// (TCP_PING: the time to connect to the profile's server from this computer, around the TUN while the core runs,
+  /// with no core; the profiles of no TCP server, Hysteria, TUIC, WireGuard and a custom config, are left out) or a
+  /// URL test (URL_TEST: a core of the profile's own test config, its request to the connection test's address timed
+  /// as the app times it). 5 profiles at a time, 3 s a ping and 5 s a URL test, 10 minutes in all. Each profile's
+  /// result as the task's progress (test), then the task's result: the profiles tested (ids), DEADLINE_EXCEEDED where
+  /// the time ran out. The results are kept with the profiles (Profile.test), and Watch says TESTS with their ids.
+  /// Unlike Import, the test ends with its stream, as the app's stops with its sheet: what was tested by then is
+  /// kept. Any caller the daemon verified pings; the URL test is the daemon's owner's alone (PERMISSION_DENIED): its
+  /// core runs with the daemon's rights, and a profile's own config (a custom config, its custom JSON) names files and
+  /// ports the core would open as the daemon. ABORTED where a test of the user's runs already; NOT_FOUND for no such
+  /// group; INVALID_ARGUMENT for no such mode.
+  $grpc.ResponseStream<$0.TaskProgress> testProfiles(
+    $0.TestRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createStreamingCall(
+        _$testProfiles, $async.Stream.fromIterable([request]),
+        options: options);
+  }
+
   // method descriptors
 
   static final _$getInfo = $grpc.ClientMethod<$0.GetInfoRequest, $0.Info>(
@@ -448,6 +469,11 @@ class NikoServiceClient extends $grpc.Client {
       $grpc.ClientMethod<$0.RuleSetRequest, $0.TaskProgress>(
           '/niko.v1.NikoService/UpdateRuleSets',
           ($0.RuleSetRequest value) => value.writeToBuffer(),
+          $0.TaskProgress.fromBuffer);
+  static final _$testProfiles =
+      $grpc.ClientMethod<$0.TestRequest, $0.TaskProgress>(
+          '/niko.v1.NikoService/TestProfiles',
+          ($0.TestRequest value) => value.writeToBuffer(),
           $0.TaskProgress.fromBuffer);
 }
 
@@ -659,6 +685,13 @@ abstract class NikoServiceBase extends $grpc.Service {
         false,
         true,
         ($core.List<$core.int> value) => $0.RuleSetRequest.fromBuffer(value),
+        ($0.TaskProgress value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.TestRequest, $0.TaskProgress>(
+        'TestProfiles',
+        testProfiles_Pre,
+        false,
+        true,
+        ($core.List<$core.int> value) => $0.TestRequest.fromBuffer(value),
         ($0.TaskProgress value) => value.writeToBuffer()));
   }
 
@@ -889,4 +922,12 @@ abstract class NikoServiceBase extends $grpc.Service {
 
   $async.Stream<$0.TaskProgress> updateRuleSets(
       $grpc.ServiceCall call, $0.RuleSetRequest request);
+
+  $async.Stream<$0.TaskProgress> testProfiles_Pre(
+      $grpc.ServiceCall $call, $async.Future<$0.TestRequest> $request) async* {
+    yield* testProfiles($call, await $request);
+  }
+
+  $async.Stream<$0.TaskProgress> testProfiles(
+      $grpc.ServiceCall call, $0.TestRequest request);
 }

@@ -76,6 +76,59 @@ class Group_Type extends $pb.ProtobufEnum {
   const Group_Type._(super.value, super.name);
 }
 
+class TestRequest_Mode extends $pb.ProtobufEnum {
+  /// the time to connect to the profile's server
+  static const TestRequest_Mode TCP_PING =
+      TestRequest_Mode._(0, _omitEnumNames ? '' : 'TCP_PING');
+
+  /// a request through a core of the profile's: the daemon's owner's alone
+  static const TestRequest_Mode URL_TEST =
+      TestRequest_Mode._(1, _omitEnumNames ? '' : 'URL_TEST');
+
+  static const $core.List<TestRequest_Mode> values = <TestRequest_Mode>[
+    TCP_PING,
+    URL_TEST,
+  ];
+
+  static final $core.List<TestRequest_Mode?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 1);
+  static TestRequest_Mode? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const TestRequest_Mode._(super.value, super.name);
+}
+
+class ProfileTest_Status extends $pb.ProtobufEnum {
+  static const ProfileTest_Status UNTESTED =
+      ProfileTest_Status._(0, _omitEnumNames ? '' : 'UNTESTED');
+
+  /// it answered, in ping_ms
+  static const ProfileTest_Status AVAILABLE =
+      ProfileTest_Status._(1, _omitEnumNames ? '' : 'AVAILABLE');
+
+  /// no connection: a timeout, refused, no route, no such domain; or a plugin's profile
+  static const ProfileTest_Status UNREACHABLE =
+      ProfileTest_Status._(2, _omitEnumNames ? '' : 'UNREACHABLE');
+
+  /// another error, in error
+  static const ProfileTest_Status FAILED =
+      ProfileTest_Status._(3, _omitEnumNames ? '' : 'FAILED');
+
+  static const $core.List<ProfileTest_Status> values = <ProfileTest_Status>[
+    UNTESTED,
+    AVAILABLE,
+    UNREACHABLE,
+    FAILED,
+  ];
+
+  static final $core.List<ProfileTest_Status?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 3);
+  static ProfileTest_Status? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const ProfileTest_Status._(super.value, super.name);
+}
+
 /// How the computer's traffic reaches the core (D-NAV-02).
 class ConnectRequest_Mode extends $pb.ProtobufEnum {
   /// the local proxy; the default
