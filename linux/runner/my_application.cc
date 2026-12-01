@@ -141,6 +141,16 @@ static gboolean my_application_local_command_line(GApplication* application,
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
   self->dart_entrypoint_arguments = g_strdupv(*arguments + 1);
 
+  // `--check-daemon` shows no window and must answer itself: not unique, so a
+  // window that is open does not take its activation and leave it to exit 0
+  // without asking the daemon (lib/daemon/release.dart).
+  if (g_strv_contains(*arguments + 1, "--check-daemon")) {
+    g_application_set_flags(application,
+                            static_cast<GApplicationFlags>(
+                                g_application_get_flags(application) |
+                                G_APPLICATION_NON_UNIQUE));
+  }
+
   g_autoptr(GError) error = nullptr;
   if (!g_application_register(application, nullptr, &error)) {
     g_warning("Failed to register: %s", error->message);

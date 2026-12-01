@@ -211,7 +211,9 @@ class WorkerConnector implements ClientTransportConnector {
   final Future<RunningWorker> Function() worker;
   final Duration handshakeTimeout;
 
-  Completer<void> _done = Completer<void>();
+  // the latest connection's: package:grpc opens a new connection while an old one lives on (its idle and connection
+  // timeouts), and reads [done] right after [connect]; each socket ends its own, as SocketTransportConnector's does
+  Completer<void> _done = Completer<void>()..complete();
   Socket? _socket;
   StreamSubscription<Uint8List>? _subscription;
   StreamController<List<int>>? _incoming;
@@ -224,8 +226,7 @@ class WorkerConnector implements ClientTransportConnector {
 
   @override
   Future<http2.ClientTransportConnection> connect() async {
-    if (_done.isCompleted) _done = Completer<void>();
-    final done = _done;
+    final done = _done = Completer<void>();
     final running = await worker();
     return _handshake(
       await Socket.connect(InternetAddress(running.path, type: InternetAddressType.unix), 0, timeout: handshakeTimeout),
@@ -296,6 +297,7 @@ class WorkerConnector implements ClientTransportConnector {
       await subscription.cancel();
       if (!incoming.isClosed) await incoming.close();
       socket.destroy();
+      if (!done.isCompleted) done.complete();
       rethrow;
     }
     return http2.ClientTransportConnection.viaStreams(incoming.stream, socket);
