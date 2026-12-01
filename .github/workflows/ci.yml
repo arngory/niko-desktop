@@ -191,7 +191,10 @@ jobs:
 
       - name: What Linux needs to build a window
         if: runner.os == 'Linux'
-        run: sudo apt-get update -q && sudo apt-get install -y -q clang cmake ninja-build pkg-config libgtk-3-dev > /dev/null
+        run: |
+          sudo apt-get update -q
+          # xvfb: the release window's check against the daemon (below) runs on a virtual screen
+          sudo apt-get install -y -q clang cmake ninja-build pkg-config libgtk-3-dev xvfb > /dev/null
 
       - name: Dependencies, as locked
         working-directory: niko-desktop
@@ -372,6 +375,83 @@ jobs:
             fi
           done
           echo "WINDOW_OUT=niko-desktop/$out" >> "$GITHUB_ENV"
+
+      # The release window against nikod installed as a service, as Niko lays it out (Niko's docs/design/desktop-stage3.md
+      # §6): <installation>\niko.exe and <installation>\resources\daemon\niko-daemon.exe in Program Files, both
+      # signed with one certificate (this run's own, self-signed: the daemon takes a certificate it does not trust when
+      # it is self-signed and the same on the window, the worker and itself), the service installed by the runner's
+      # administrator. The window, without NIKO_DEV, starts its worker and reaches the service's pipe through it over
+      # AF_UNIX; --check-daemon says the daemon's version and NikoService's answer to this user, or why not. The same
+      # window copied elsewhere is refused: its worker is not the installed daemon
+      - name: The release window against nikod as a service
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $install = Join-Path $env:ProgramFiles 'Niko'
+          Copy-Item -Recurse (Join-Path $env:GITHUB_WORKSPACE $env:WINDOW_OUT) $install
+          New-Item -ItemType Directory -Force "$install\resources\daemon" | Out-Null
+          Copy-Item "$env:RUNNER_TEMP\daemon\windows-amd64\nikod.exe" "$install\resources\daemon\niko-daemon.exe"
+          $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=Niko CI' `
+            -CertStoreLocation Cert:\CurrentUser\My -NotAfter (Get-Date).AddDays(1)
+          foreach ($file in "$install\niko.exe", "$install\resources\daemon\niko-daemon.exe") {
+            $signature = Set-AuthenticodeSignature -FilePath $file -Certificate $cert -HashAlgorithm SHA256
+            if (-not (Get-AuthenticodeSignature $file).SignerCertificate) { throw "not signed: $file ($($signature.StatusMessage))" }
+          }
+          & "$install\resources\daemon\niko-daemon.exe" service install
+          if ($LASTEXITCODE -ne 0) { throw "service install: exit $LASTEXITCODE" }
+          Get-Service niko-daemon | Format-List Name, DisplayName, Status
+          if ((Get-Service niko-daemon).DisplayName -ne 'Niko') { throw 'the service is not Niko' }
+          function Check-Daemon($window, $name) {
+            $out = "$env:RUNNER_TEMP\check-$name.out"
+            $err = "$env:RUNNER_TEMP\check-$name.err"
+            $process = Start-Process -FilePath $window -ArgumentList '--check-daemon' -Wait -PassThru `
+              -RedirectStandardOutput $out -RedirectStandardError $err
+            Write-Host "--- niko --check-daemon ($name): exit $($process.ExitCode)"
+            Get-Content $out, $err | Write-Host
+            return $process.ExitCode
+          }
+          if ((Check-Daemon "$install\niko.exe" 'installed') -ne 0) { throw 'the release window does not reach the service' }
+          # the window's own words on stdout, when Windows gives a window's process one
+          $said = Get-Content "$env:RUNNER_TEMP\check-installed.out" -Raw
+          if ($said -and $said -notmatch 'Niko .*, API \d+, store schema [1-9]') { throw "unexpected answer: $said" }
+          $elsewhere = Join-Path $env:RUNNER_TEMP 'niko-elsewhere'
+          Copy-Item -Recurse $install $elsewhere
+          if ((Check-Daemon "$elsewhere\niko.exe" 'elsewhere') -eq 0) { throw 'a window outside the installation reached the service' }
+
+      - name: The service, removed
+        if: ${{ always() && runner.os == 'Windows' }}
+        shell: pwsh
+        run: |
+          $daemon = Join-Path $env:ProgramFiles 'Niko\resources\daemon\niko-daemon.exe'
+          if (Test-Path $daemon) {
+            Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'niko-daemon' } -MaxEvents 20 `
+              -ErrorAction SilentlyContinue | Format-List TimeCreated, Message
+            & $daemon service uninstall
+          }
+
+      # The release window against nikod as root with Niko's names (cmd/nikod): its socket /run/niko/niko.sock, every
+      # user's; the window, without NIKO_DEV, as this user on a virtual screen
+      - name: The release window against nikod as root
+        if: runner.os == 'Linux'
+        run: |
+          daemon="$RUNNER_TEMP/daemon/linux-amd64/nikod"
+          chmod +x "$daemon"
+          sudo env -u INVOCATION_ID setsid nohup "$daemon" run -D /var/lib/niko > "$RUNNER_TEMP/nikod-root.log" 2>&1 < /dev/null &
+          for _ in $(seq 100); do [ -S /run/niko/niko.sock ] && break; sleep 0.2; done
+          [ -S /run/niko/niko.sock ] || { cat "$RUNNER_TEMP/nikod-root.log"; exit 1; }
+          status=0
+          timeout 120 xvfb-run -a "$WINDOW_OUT/niko" --check-daemon > "$RUNNER_TEMP/check.out" 2> "$RUNNER_TEMP/check.err" || status=$?
+          cat "$RUNNER_TEMP/check.out"
+          [ "$status" -eq 0 ] || { echo "::error::the release window does not reach nikod ($status)"; cat "$RUNNER_TEMP/check.err"; cat "$RUNNER_TEMP/nikod-root.log"; exit 1; }
+          # a store schema: the daemon named this user by the socket's credentials (--check-daemon fails without it)
+          grep -Eq 'Niko .*, API [0-9]+, store schema [1-9]' "$RUNNER_TEMP/check.out" || { cat "$RUNNER_TEMP/check.err"; exit 1; }
+
+      - name: nikod as root, stopped
+        if: ${{ always() && runner.os == 'Linux' }}
+        run: |
+          tail -n 40 "$RUNNER_TEMP/nikod-root.log" 2> /dev/null || true
+          sudo pkill -x nikod || true
 
       - name: The window
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0

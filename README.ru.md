@@ -81,7 +81,7 @@ Flutter, Windows сначала, Linux потом. Ядро и логика Niko
 | `lib/state/connection_controller.dart` | Состояние подключения: связь с демоном, что делает ядро, трафик |
 | `lib/state/log_feed.dart`, `connections_feed.dart` | Журнал и соединения: читают демон, пока открыт экран |
 | `lib/state/stun_tool.dart` | Проверка NAT: шаги STUN-теста демона и итог |
-| `lib/daemon/` | Клиент демона (gRPC) и адрес для режима разработки |
+| `lib/daemon/` | Клиент демона (gRPC), путь к службе в релизе (`release.dart`) и адрес для режима разработки |
 | `lib/gen/` | API демона на Dart. **Сгенерирован** из proto форка ядра и `shared/proto` Niko (`tool/gen_proto.sh`) |
 | `lib/l10n/strings.dart` | Тексты, русский и английский. Временно здесь: переедут в общий слой с текстами Android |
 | `test/` | Тесты; `test/goldens/` — снимки экрана в состояниях |
@@ -89,10 +89,28 @@ Flutter, Windows сначала, Linux потом. Ядро и логика Niko
 
 Material не используется: компоненты свои, на слое `widgets`. Так окно легче, и выглядит как макет, а не как Android.
 
+## Как релиз находит демон
+
+Без `NIKO_DEV` окно ходит только к `nikod`, установленному службой, и никогда по TCP (`lib/daemon/release.dart`;
+Niko, `docs/design/desktop-stage3.md` §6):
+
+- **Linux** — сокет службы `/run/niko/niko.sock` (`sudo nikod run -D /var/lib/niko`): демон узнаёт вызывающего по
+  учётным данным сокета;
+- **Windows** — канал службы `\\.\pipe\ProtectedPrefix\Administrators\niko` через worker. Раскладка установки:
+  `<каталог>\niko.exe` (окно) и `<каталог>\resources\daemon\niko-daemon.exe` (служба `niko-daemon`, она же worker),
+  оба подписаны одним сертификатом. Окно запускает `niko-daemon.exe worker --daemon-relay-unix-socket <путь>
+  --parent-pid <свой PID>`, пишет ему секрет в stdin и ходит к нему по AF_UNIX (сокет — в `%LOCALAPPDATA%\Niko\run`).
+  Каждое соединение начинается с обмена, в котором обе стороны показывают знание секрета (HMAC-SHA256 по обоим
+  nonce); worker берёт соединения только от PID окна и пересылает их в канал службы, а служба проверяет worker и
+  окно по подписи и раскладке.
+
+`niko --check-daemon` — проверка без окна: версия демона и ответ `NikoService` этому пользователю (код 0) или
+причина отказа (код 1). Так CI проверяет релизную сборку против службы на Windows и Linux.
+
 ## Режим разработки
 
-`boxdd run --listen 127.0.0.1:<порт>` — это gRPC по TCP **без какой-либо проверки клиента**: любой процесс машины,
-дошедший до порта, управляет ядром. Поэтому:
+`nikod run --listen 127.0.0.1:<порт>` — это gRPC по TCP **без какой-либо проверки клиента**: любой процесс машины,
+дошедший до порта, управляет ядром. Поэтому (кроме `127.0.0.1` и `::1` демон и сам ничего не слушает):
 
 - демон в этом режиме запускает только `tool/dev.dart`, и только на `127.0.0.1`;
 - окно собирается со связью по TCP только с `--dart-define=NIKO_DEV=true`. Без него кода этой связи в сборке нет,
@@ -125,6 +143,8 @@ tool/gen_proto.sh --check [<checkout форка ядра>]
 `--desktop <этот checkout>`), как в шаге «Generated files are current» у `ci.yml`.
 
 - `test/daemon_link_test.dart` — клиент и состояние против поддельного демона по настоящему gRPC на `127.0.0.1`.
+- `test/release_transport_test.dart` — путь релиза к worker'у: обмен с секретом против поддельного worker'а на
+  AF_UNIX, отказ сокету без секрета, запуск worker'а с секретом в stdin, `--check-daemon`.
 - `test/main_screen_test.dart` — экран в состояниях, клавиатура, подписи для диктора, узкое окно; снимки
   сравниваются с `test/goldens/` (на Linux; обновить — `flutter test --update-goldens`).
 - `test/real_daemon_test.dart` — настоящий `nikod`: запуск конфига, запрос через его прокси, счётчики трафика,
