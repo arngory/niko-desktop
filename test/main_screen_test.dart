@@ -1326,6 +1326,10 @@ void main() {
     expect(find.text('120 мс'), findsOneWidget, reason: 'a result shows as it comes');
     expect(find.bySemanticsLabel('пинг 120 мс, 3 из 3'), findsOneWidget);
     run.results.add(const ProfileTest(id: 2, status: TestStatus.unreachable, error: 'refused'));
+    // one the daemon left out first: the row's last result stands until its real one
+    run.results.add(const ProfileTest(id: 3, status: TestStatus.untested, error: 'a local address'));
+    await settle();
+    expect(find.text('950 мс'), findsOneWidget, reason: 'a profile left out keeps its last result');
     run.results.add(const ProfileTest(id: 3, status: TestStatus.available, pingMs: 410));
     await settle();
     expect(find.text('не отвечает'), findsOneWidget);

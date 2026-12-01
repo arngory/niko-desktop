@@ -299,6 +299,8 @@ class ProfilesFeed extends ChangeNotifier {
     testError = null;
     _test = daemon.testProfiles(groupId: groupId, url: url).listen(
           (result) {
+            // a profile the daemon left out (another user's ping to a local address): its last result stands
+            if (result.status == TestStatus.untested) return;
             liveTests = {...liveTests, result.id: result};
             if (!_disposed) notifyListeners();
           },

@@ -99,6 +99,7 @@ class TestRequest_Mode extends $pb.ProtobufEnum {
 }
 
 class ProfileTest_Status extends $pb.ProtobufEnum {
+  /// not tested: a step of a test that left it out (why in error), its last result kept
   static const ProfileTest_Status UNTESTED =
       ProfileTest_Status._(0, _omitEnumNames ? '' : 'UNTESTED');
 
