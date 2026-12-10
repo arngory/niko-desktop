@@ -107,12 +107,14 @@ class Info extends $pb.GeneratedMessage {
     $core.String? coreVersion,
     $core.int? storeSchema,
     $core.int? api,
+    Connection? connection,
   }) {
     final result = Info._();
     if (nikoVersion != null) result.nikoVersion = nikoVersion;
     if (coreVersion != null) result.coreVersion = coreVersion;
     if (storeSchema != null) result.storeSchema = storeSchema;
     if (api != null) result.api = api;
+    if (connection != null) result.connection = connection;
     return result;
   }
 
@@ -133,6 +135,8 @@ class Info extends $pb.GeneratedMessage {
     ..aOS(2, _omitFieldNames ? '' : 'coreVersion')
     ..aI(3, _omitFieldNames ? '' : 'storeSchema')
     ..aI(4, _omitFieldNames ? '' : 'api')
+    ..aOM<Connection>(5, _omitFieldNames ? '' : 'connection',
+        subBuilder: Connection.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -190,7 +194,8 @@ class Info extends $pb.GeneratedMessage {
   /// with them; 8: the programs through Niko; 9: subscriptions (Group.subscription, Refresh, their import); 10: the
   /// route rules, the Russian preset and the rule-sets (ListRules…UpdateRuleSets), their settings; 11: raycontrol
   /// nodes (their import by invite with its PIN, ListNodes, DeleteNode, Refresh of a node, their profiles in Connect);
-  /// 12: the profiles' tests (TestProfiles, Profile.test)
+  /// 12: the profiles' tests (TestProfiles, Profile.test); 13: Ping, the setting icmp_through_node; 14: Trace, Ping's
+  /// ttl; 15: the local forwards (the setting forwards)
   @$pb.TagNumber(4)
   $core.int get api => $_getIZ(3);
   @$pb.TagNumber(4)
@@ -199,6 +204,1566 @@ class Info extends $pb.GeneratedMessage {
   $core.bool hasApi() => $_has(3);
   @$pb.TagNumber(4)
   void clearApi() => $_clearField(4);
+
+  /// what the core runs for the caller (1.69.2). Set by every daemon that knows it, whatever runs or does not: absent
+  /// from an older daemon alone, which tells nothing of it (no number of api: the field's presence says it)
+  @$pb.TagNumber(5)
+  Connection get connection => $_getN(4);
+  @$pb.TagNumber(5)
+  set connection(Connection value) => $_setField(5, value);
+  @$pb.TagNumber(5)
+  $core.bool hasConnection() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearConnection() => $_clearField(5);
+  @$pb.TagNumber(5)
+  Connection ensureConnection() => $_ensure(4);
+}
+
+/// What the core runs for the caller. The selected profile (GetSelected) is the one Connect takes by default, not
+/// the one connected: a Connect that fails leaves the core as this says, and the selection where it was.
+class Connection extends $pb.GeneratedMessage {
+  factory Connection({
+    $core.bool? running,
+    $fixnum.Int64? profileId,
+    $core.String? name,
+    $core.String? mode,
+  }) {
+    final result = Connection._();
+    if (running != null) result.running = running;
+    if (profileId != null) result.profileId = profileId;
+    if (name != null) result.name = name;
+    if (mode != null) result.mode = mode;
+    return result;
+  }
+
+  Connection._();
+
+  factory Connection.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      Connection()..mergeFromBuffer(data, registry);
+  factory Connection.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      Connection()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'Connection',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'niko.v1'),
+      createEmptyInstance: Connection.$_createMessage)
+    ..aOB(1, _omitFieldNames ? '' : 'running')
+    ..aInt64(2, _omitFieldNames ? '' : 'profileId')
+    ..aOS(3, _omitFieldNames ? '' : 'name')
+    ..aOS(4, _omitFieldNames ? '' : 'mode')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  Connection clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  Connection copyWith(void Function(Connection) updates) =>
+      super.copyWith((message) => updates(message as Connection)) as Connection;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use Connection() / Connection.new instead')
+  static Connection create() => Connection._();
+  static $pb.GeneratedMessage $_createMessage() => Connection._();
+  @$core.override
+  Connection createEmptyInstance() => Connection._();
+  @$core.pragma('dart2js:noInline')
+  static Connection getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<Connection>(Connection.$_createMessage);
+  static Connection? _defaultInstance;
+
+  /// the core runs (StartedService's STARTED), whoever's it is
+  @$pb.TagNumber(1)
+  $core.bool get running => $_getBF(0);
+  @$pb.TagNumber(1)
+  set running($core.bool value) => $_setBool(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasRunning() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearRunning() => $_clearField(1);
+
+  /// the caller's profile whose config the core runs: the one the last Connect that succeeded started, also after
+  /// the daemon started it again by itself. 0 where the core does not run, runs a config started without a profile
+  /// (DesktopService.StartService), or is another user's
+  @$pb.TagNumber(2)
+  $fixnum.Int64 get profileId => $_getI64(1);
+  @$pb.TagNumber(2)
+  set profileId($fixnum.Int64 value) => $_setInt64(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasProfileId() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearProfileId() => $_clearField(2);
+
+  /// that profile's name when it was connected (the profile may be renamed or deleted since)
+  @$pb.TagNumber(3)
+  $core.String get name => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set name($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasName() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearName() => $_clearField(3);
+
+  /// proxy or vpn: the mode it was connected in, which the settings' service_mode may not be any more
+  @$pb.TagNumber(4)
+  $core.String get mode => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set mode($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasMode() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearMode() => $_clearField(4);
+}
+
+class PingRequest extends $pb.GeneratedMessage {
+  factory PingRequest({
+    $core.String? host,
+    $core.int? count,
+    $core.int? intervalMs,
+    $core.int? size,
+    $core.int? timeoutMs,
+    $core.int? ttl,
+  }) {
+    final result = PingRequest._();
+    if (host != null) result.host = host;
+    if (count != null) result.count = count;
+    if (intervalMs != null) result.intervalMs = intervalMs;
+    if (size != null) result.size = size;
+    if (timeoutMs != null) result.timeoutMs = timeoutMs;
+    if (ttl != null) result.ttl = ttl;
+    return result;
+  }
+
+  PingRequest._();
+
+  factory PingRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      PingRequest()..mergeFromBuffer(data, registry);
+  factory PingRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      PingRequest()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'PingRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'niko.v1'),
+      createEmptyInstance: PingRequest.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'host')
+    ..aI(2, _omitFieldNames ? '' : 'count', fieldType: $pb.PbFieldType.OU3)
+    ..aI(3, _omitFieldNames ? '' : 'intervalMs', fieldType: $pb.PbFieldType.OU3)
+    ..aI(4, _omitFieldNames ? '' : 'size', fieldType: $pb.PbFieldType.OU3)
+    ..aI(5, _omitFieldNames ? '' : 'timeoutMs', fieldType: $pb.PbFieldType.OU3)
+    ..aI(6, _omitFieldNames ? '' : 'ttl', fieldType: $pb.PbFieldType.OU3)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PingRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PingRequest copyWith(void Function(PingRequest) updates) =>
+      super.copyWith((message) => updates(message as PingRequest))
+          as PingRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use PingRequest() / PingRequest.new instead')
+  static PingRequest create() => PingRequest._();
+  static $pb.GeneratedMessage $_createMessage() => PingRequest._();
+  @$core.override
+  PingRequest createEmptyInstance() => PingRequest._();
+  @$core.pragma('dart2js:noInline')
+  static PingRequest getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<PingRequest>(
+          PingRequest.$_createMessage);
+  static PingRequest? _defaultInstance;
+
+  /// an address, or a name the core's DNS resolves
+  @$pb.TagNumber(1)
+  $core.String get host => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set host($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasHost() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearHost() => $_clearField(1);
+
+  /// how many echo requests: 4 where 0, 1000 at most
+  @$pb.TagNumber(2)
+  $core.int get count => $_getIZ(1);
+  @$pb.TagNumber(2)
+  set count($core.int value) => $_setUnsignedInt32(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasCount() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearCount() => $_clearField(2);
+
+  /// between two requests, in milliseconds: 1000 where 0, from 100 (a raycontrol node takes 30 echoes a second of a
+  /// user) to 60000
+  @$pb.TagNumber(3)
+  $core.int get intervalMs => $_getIZ(2);
+  @$pb.TagNumber(3)
+  set intervalMs($core.int value) => $_setUnsignedInt32(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasIntervalMs() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearIntervalMs() => $_clearField(3);
+
+  /// the echo's data, in bytes: 56 where not given, 65000 at most. The requests say "don't fragment": a naive node
+  /// carries 1452 at most and answers a longer echo with too big at 1480 (IPv4) or 1500 (IPv6)
+  @$pb.TagNumber(4)
+  $core.int get size => $_getIZ(3);
+  @$pb.TagNumber(4)
+  set size($core.int value) => $_setUnsignedInt32(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasSize() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearSize() => $_clearField(4);
+
+  /// how long an answer is waited for, in milliseconds: 5000 where 0, from 100 to 60000. A naive node forgets an echo
+  /// after 5 s: a later answer never comes
+  @$pb.TagNumber(5)
+  $core.int get timeoutMs => $_getIZ(4);
+  @$pb.TagNumber(5)
+  set timeoutMs($core.int value) => $_setUnsignedInt32(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasTimeoutMs() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearTimeoutMs() => $_clearField(5);
+
+  /// the requests' IP TTL or hop limit: 64 where 0, 255 at most. A router where it ends answers "time exceeded". A
+  /// naive node sends with 1 to 64 (icmp-v1 §3): more is refused there, as the node would send with 64
+  @$pb.TagNumber(6)
+  $core.int get ttl => $_getIZ(5);
+  @$pb.TagNumber(6)
+  set ttl($core.int value) => $_setUnsignedInt32(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasTtl() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearTtl() => $_clearField(6);
+}
+
+/// One of start, probe and summary.
+class PingReply extends $pb.GeneratedMessage {
+  factory PingReply({
+    PingStart? start,
+    PingProbe? probe,
+    PingSummary? summary,
+  }) {
+    final result = PingReply._();
+    if (start != null) result.start = start;
+    if (probe != null) result.probe = probe;
+    if (summary != null) result.summary = summary;
+    return result;
+  }
+
+  PingReply._();
+
+  factory PingReply.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      PingReply()..mergeFromBuffer(data, registry);
+  factory PingReply.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      PingReply()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'PingReply',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'niko.v1'),
+      createEmptyInstance: PingReply.$_createMessage)
+    ..aOM<PingStart>(1, _omitFieldNames ? '' : 'start',
+        subBuilder: PingStart.$_createMessage)
+    ..aOM<PingProbe>(2, _omitFieldNames ? '' : 'probe',
+        subBuilder: PingProbe.$_createMessage)
+    ..aOM<PingSummary>(3, _omitFieldNames ? '' : 'summary',
+        subBuilder: PingSummary.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PingReply clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PingReply copyWith(void Function(PingReply) updates) =>
+      super.copyWith((message) => updates(message as PingReply)) as PingReply;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use PingReply() / PingReply.new instead')
+  static PingReply create() => PingReply._();
+  static $pb.GeneratedMessage $_createMessage() => PingReply._();
+  @$core.override
+  PingReply createEmptyInstance() => PingReply._();
+  @$core.pragma('dart2js:noInline')
+  static PingReply getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<PingReply>(PingReply.$_createMessage);
+  static PingReply? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  PingStart get start => $_getN(0);
+  @$pb.TagNumber(1)
+  set start(PingStart value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasStart() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearStart() => $_clearField(1);
+  @$pb.TagNumber(1)
+  PingStart ensureStart() => $_ensure(0);
+
+  @$pb.TagNumber(2)
+  PingProbe get probe => $_getN(1);
+  @$pb.TagNumber(2)
+  set probe(PingProbe value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasProbe() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearProbe() => $_clearField(2);
+  @$pb.TagNumber(2)
+  PingProbe ensureProbe() => $_ensure(1);
+
+  @$pb.TagNumber(3)
+  PingSummary get summary => $_getN(2);
+  @$pb.TagNumber(3)
+  set summary(PingSummary value) => $_setField(3, value);
+  @$pb.TagNumber(3)
+  $core.bool hasSummary() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearSummary() => $_clearField(3);
+  @$pb.TagNumber(3)
+  PingSummary ensureSummary() => $_ensure(2);
+}
+
+/// What is pinged, before the first probe.
+class PingStart extends $pb.GeneratedMessage {
+  factory PingStart({
+    $core.String? address,
+    $core.String? outbound,
+    $core.String? outboundType,
+    $core.int? size,
+    $core.int? ttl,
+  }) {
+    final result = PingStart._();
+    if (address != null) result.address = address;
+    if (outbound != null) result.outbound = outbound;
+    if (outboundType != null) result.outboundType = outboundType;
+    if (size != null) result.size = size;
+    if (ttl != null) result.ttl = ttl;
+    return result;
+  }
+
+  PingStart._();
+
+  factory PingStart.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      PingStart()..mergeFromBuffer(data, registry);
+  factory PingStart.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      PingStart()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'PingStart',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'niko.v1'),
+      createEmptyInstance: PingStart.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'address')
+    ..aOS(2, _omitFieldNames ? '' : 'outbound')
+    ..aOS(3, _omitFieldNames ? '' : 'outboundType')
+    ..aI(4, _omitFieldNames ? '' : 'size', fieldType: $pb.PbFieldType.OU3)
+    ..aI(5, _omitFieldNames ? '' : 'ttl', fieldType: $pb.PbFieldType.OU3)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PingStart clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PingStart copyWith(void Function(PingStart) updates) =>
+      super.copyWith((message) => updates(message as PingStart)) as PingStart;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use PingStart() / PingStart.new instead')
+  static PingStart create() => PingStart._();
+  static $pb.GeneratedMessage $_createMessage() => PingStart._();
+  @$core.override
+  PingStart createEmptyInstance() => PingStart._();
+  @$core.pragma('dart2js:noInline')
+  static PingStart getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<PingStart>(PingStart.$_createMessage);
+  static PingStart? _defaultInstance;
+
+  /// the address the requests go to: the host, or what the core's DNS answered for it
+  @$pb.TagNumber(1)
+  $core.String get address => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set address($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasAddress() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearAddress() => $_clearField(1);
+
+  /// the outbound whose port takes them: its tag and type
+  @$pb.TagNumber(2)
+  $core.String get outbound => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set outbound($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasOutbound() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearOutbound() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get outboundType => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set outboundType($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasOutboundType() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearOutboundType() => $_clearField(3);
+
+  /// the echo's data, in bytes
+  @$pb.TagNumber(4)
+  $core.int get size => $_getIZ(3);
+  @$pb.TagNumber(4)
+  set size($core.int value) => $_setUnsignedInt32(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasSize() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearSize() => $_clearField(4);
+
+  /// the requests' IP TTL or hop limit
+  @$pb.TagNumber(5)
+  $core.int get ttl => $_getIZ(4);
+  @$pb.TagNumber(5)
+  set ttl($core.int value) => $_setUnsignedInt32(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasTtl() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearTtl() => $_clearField(5);
+}
+
+class PingProbe extends $pb.GeneratedMessage {
+  factory PingProbe({
+    $core.int? seq,
+    PingProbe_Outcome? outcome,
+    $core.String? from,
+    $fixnum.Int64? rttUs,
+    $core.int? bytes,
+    $core.int? code,
+    $core.int? mtu,
+  }) {
+    final result = PingProbe._();
+    if (seq != null) result.seq = seq;
+    if (outcome != null) result.outcome = outcome;
+    if (from != null) result.from = from;
+    if (rttUs != null) result.rttUs = rttUs;
+    if (bytes != null) result.bytes = bytes;
+    if (code != null) result.code = code;
+    if (mtu != null) result.mtu = mtu;
+    return result;
+  }
+
+  PingProbe._();
+
+  factory PingProbe.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      PingProbe()..mergeFromBuffer(data, registry);
+  factory PingProbe.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      PingProbe()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'PingProbe',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'niko.v1'),
+      createEmptyInstance: PingProbe.$_createMessage)
+    ..aI(1, _omitFieldNames ? '' : 'seq', fieldType: $pb.PbFieldType.OU3)
+    ..aE<PingProbe_Outcome>(2, _omitFieldNames ? '' : 'outcome',
+        enumValues: PingProbe_Outcome.values)
+    ..aOS(3, _omitFieldNames ? '' : 'from')
+    ..aInt64(4, _omitFieldNames ? '' : 'rttUs')
+    ..aI(5, _omitFieldNames ? '' : 'bytes', fieldType: $pb.PbFieldType.OU3)
+    ..aI(6, _omitFieldNames ? '' : 'code', fieldType: $pb.PbFieldType.OU3)
+    ..aI(7, _omitFieldNames ? '' : 'mtu', fieldType: $pb.PbFieldType.OU3)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PingProbe clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PingProbe copyWith(void Function(PingProbe) updates) =>
+      super.copyWith((message) => updates(message as PingProbe)) as PingProbe;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use PingProbe() / PingProbe.new instead')
+  static PingProbe create() => PingProbe._();
+  static $pb.GeneratedMessage $_createMessage() => PingProbe._();
+  @$core.override
+  PingProbe createEmptyInstance() => PingProbe._();
+  @$core.pragma('dart2js:noInline')
+  static PingProbe getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<PingProbe>(PingProbe.$_createMessage);
+  static PingProbe? _defaultInstance;
+
+  /// from 1
+  @$pb.TagNumber(1)
+  $core.int get seq => $_getIZ(0);
+  @$pb.TagNumber(1)
+  set seq($core.int value) => $_setUnsignedInt32(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasSeq() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearSeq() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  PingProbe_Outcome get outcome => $_getN(1);
+  @$pb.TagNumber(2)
+  set outcome(PingProbe_Outcome value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasOutcome() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearOutcome() => $_clearField(2);
+
+  /// who answered: the destination, or the router that sent the error
+  @$pb.TagNumber(3)
+  $core.String get from => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set from($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasFrom() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearFrom() => $_clearField(3);
+
+  /// from the request handed to the port to its answer, in microseconds
+  @$pb.TagNumber(4)
+  $fixnum.Int64 get rttUs => $_getI64(3);
+  @$pb.TagNumber(4)
+  set rttUs($fixnum.Int64 value) => $_setInt64(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasRttUs() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearRttUs() => $_clearField(4);
+
+  /// a reply's ICMP message, in bytes: its data and the 8 of its header
+  @$pb.TagNumber(5)
+  $core.int get bytes => $_getIZ(4);
+  @$pb.TagNumber(5)
+  set bytes($core.int value) => $_setUnsignedInt32(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasBytes() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearBytes() => $_clearField(5);
+
+  /// an error's ICMP code
+  @$pb.TagNumber(6)
+  $core.int get code => $_getIZ(5);
+  @$pb.TagNumber(6)
+  set code($core.int value) => $_setUnsignedInt32(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasCode() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearCode() => $_clearField(6);
+
+  /// TOO_BIG: the largest IP packet that passes, 0 where the router said none
+  @$pb.TagNumber(7)
+  $core.int get mtu => $_getIZ(6);
+  @$pb.TagNumber(7)
+  set mtu($core.int value) => $_setUnsignedInt32(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasMtu() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearMtu() => $_clearField(7);
+}
+
+class PingSummary extends $pb.GeneratedMessage {
+  factory PingSummary({
+    $core.int? sent,
+    $core.int? received,
+    $core.int? errors,
+    $fixnum.Int64? rttMinUs,
+    $fixnum.Int64? rttAvgUs,
+    $fixnum.Int64? rttMaxUs,
+    $fixnum.Int64? rttMdevUs,
+  }) {
+    final result = PingSummary._();
+    if (sent != null) result.sent = sent;
+    if (received != null) result.received = received;
+    if (errors != null) result.errors = errors;
+    if (rttMinUs != null) result.rttMinUs = rttMinUs;
+    if (rttAvgUs != null) result.rttAvgUs = rttAvgUs;
+    if (rttMaxUs != null) result.rttMaxUs = rttMaxUs;
+    if (rttMdevUs != null) result.rttMdevUs = rttMdevUs;
+    return result;
+  }
+
+  PingSummary._();
+
+  factory PingSummary.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      PingSummary()..mergeFromBuffer(data, registry);
+  factory PingSummary.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      PingSummary()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'PingSummary',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'niko.v1'),
+      createEmptyInstance: PingSummary.$_createMessage)
+    ..aI(1, _omitFieldNames ? '' : 'sent', fieldType: $pb.PbFieldType.OU3)
+    ..aI(2, _omitFieldNames ? '' : 'received', fieldType: $pb.PbFieldType.OU3)
+    ..aI(3, _omitFieldNames ? '' : 'errors', fieldType: $pb.PbFieldType.OU3)
+    ..aInt64(4, _omitFieldNames ? '' : 'rttMinUs')
+    ..aInt64(5, _omitFieldNames ? '' : 'rttAvgUs')
+    ..aInt64(6, _omitFieldNames ? '' : 'rttMaxUs')
+    ..aInt64(7, _omitFieldNames ? '' : 'rttMdevUs')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PingSummary clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PingSummary copyWith(void Function(PingSummary) updates) =>
+      super.copyWith((message) => updates(message as PingSummary))
+          as PingSummary;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use PingSummary() / PingSummary.new instead')
+  static PingSummary create() => PingSummary._();
+  static $pb.GeneratedMessage $_createMessage() => PingSummary._();
+  @$core.override
+  PingSummary createEmptyInstance() => PingSummary._();
+  @$core.pragma('dart2js:noInline')
+  static PingSummary getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<PingSummary>(
+          PingSummary.$_createMessage);
+  static PingSummary? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.int get sent => $_getIZ(0);
+  @$pb.TagNumber(1)
+  set sent($core.int value) => $_setUnsignedInt32(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasSent() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearSent() => $_clearField(1);
+
+  /// echo replies
+  @$pb.TagNumber(2)
+  $core.int get received => $_getIZ(1);
+  @$pb.TagNumber(2)
+  set received($core.int value) => $_setUnsignedInt32(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasReceived() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearReceived() => $_clearField(2);
+
+  /// the probes answered with an error (UNREACHABLE, TIME_EXCEEDED, TOO_BIG): lost too
+  @$pb.TagNumber(3)
+  $core.int get errors => $_getIZ(2);
+  @$pb.TagNumber(3)
+  set errors($core.int value) => $_setUnsignedInt32(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasErrors() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearErrors() => $_clearField(3);
+
+  /// the replies' round trips, in microseconds: 0 where none came
+  @$pb.TagNumber(4)
+  $fixnum.Int64 get rttMinUs => $_getI64(3);
+  @$pb.TagNumber(4)
+  set rttMinUs($fixnum.Int64 value) => $_setInt64(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasRttMinUs() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearRttMinUs() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $fixnum.Int64 get rttAvgUs => $_getI64(4);
+  @$pb.TagNumber(5)
+  set rttAvgUs($fixnum.Int64 value) => $_setInt64(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasRttAvgUs() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearRttAvgUs() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $fixnum.Int64 get rttMaxUs => $_getI64(5);
+  @$pb.TagNumber(6)
+  set rttMaxUs($fixnum.Int64 value) => $_setInt64(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasRttMaxUs() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearRttMaxUs() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  $fixnum.Int64 get rttMdevUs => $_getI64(6);
+  @$pb.TagNumber(7)
+  set rttMdevUs($fixnum.Int64 value) => $_setInt64(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasRttMdevUs() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearRttMdevUs() => $_clearField(7);
+}
+
+class TraceRequest extends $pb.GeneratedMessage {
+  factory TraceRequest({
+    $core.String? host,
+    $core.int? maxHops,
+    $core.int? cycles,
+    $core.int? intervalMs,
+    $core.int? size,
+    $core.int? timeoutMs,
+    $core.int? rate,
+  }) {
+    final result = TraceRequest._();
+    if (host != null) result.host = host;
+    if (maxHops != null) result.maxHops = maxHops;
+    if (cycles != null) result.cycles = cycles;
+    if (intervalMs != null) result.intervalMs = intervalMs;
+    if (size != null) result.size = size;
+    if (timeoutMs != null) result.timeoutMs = timeoutMs;
+    if (rate != null) result.rate = rate;
+    return result;
+  }
+
+  TraceRequest._();
+
+  factory TraceRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      TraceRequest()..mergeFromBuffer(data, registry);
+  factory TraceRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      TraceRequest()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'TraceRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'niko.v1'),
+      createEmptyInstance: TraceRequest.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'host')
+    ..aI(2, _omitFieldNames ? '' : 'maxHops', fieldType: $pb.PbFieldType.OU3)
+    ..aI(3, _omitFieldNames ? '' : 'cycles', fieldType: $pb.PbFieldType.OU3)
+    ..aI(4, _omitFieldNames ? '' : 'intervalMs', fieldType: $pb.PbFieldType.OU3)
+    ..aI(5, _omitFieldNames ? '' : 'size', fieldType: $pb.PbFieldType.OU3)
+    ..aI(6, _omitFieldNames ? '' : 'timeoutMs', fieldType: $pb.PbFieldType.OU3)
+    ..aI(7, _omitFieldNames ? '' : 'rate', fieldType: $pb.PbFieldType.OU3)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  TraceRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  TraceRequest copyWith(void Function(TraceRequest) updates) =>
+      super.copyWith((message) => updates(message as TraceRequest))
+          as TraceRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use TraceRequest() / TraceRequest.new instead')
+  static TraceRequest create() => TraceRequest._();
+  static $pb.GeneratedMessage $_createMessage() => TraceRequest._();
+  @$core.override
+  TraceRequest createEmptyInstance() => TraceRequest._();
+  @$core.pragma('dart2js:noInline')
+  static TraceRequest getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<TraceRequest>(
+          TraceRequest.$_createMessage);
+  static TraceRequest? _defaultInstance;
+
+  /// an address, or a name the core's DNS resolves
+  @$pb.TagNumber(1)
+  $core.String get host => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set host($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasHost() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearHost() => $_clearField(1);
+
+  /// the last hop probed: 30 where 0. Through a naive node 64 at most (it sends with a hop limit of 1 to 64), else
+  /// 254
+  @$pb.TagNumber(2)
+  $core.int get maxHops => $_getIZ(1);
+  @$pb.TagNumber(2)
+  set maxHops($core.int value) => $_setUnsignedInt32(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasMaxHops() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearMaxHops() => $_clearField(2);
+
+  /// the rounds, a probe for each hop in each: 10 where 0, 100 at most; max_hops × cycles is 3000 at most
+  @$pb.TagNumber(3)
+  $core.int get cycles => $_getIZ(2);
+  @$pb.TagNumber(3)
+  set cycles($core.int value) => $_setUnsignedInt32(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasCycles() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearCycles() => $_clearField(3);
+
+  /// between the starts of two rounds, in milliseconds: 1000 where 0, from 100 to 60000. A round that takes longer to
+  /// send (its hops at the rate) is followed by the next at once
+  @$pb.TagNumber(4)
+  $core.int get intervalMs => $_getIZ(3);
+  @$pb.TagNumber(4)
+  set intervalMs($core.int value) => $_setUnsignedInt32(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasIntervalMs() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearIntervalMs() => $_clearField(4);
+
+  /// the echo's data, in bytes: 56 where not given; Ping's bounds, and 1452 at most through a naive node (it answers a
+  /// longer echo "too big" itself, and the way is not probed)
+  @$pb.TagNumber(5)
+  $core.int get size => $_getIZ(4);
+  @$pb.TagNumber(5)
+  set size($core.int value) => $_setUnsignedInt32(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasSize() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearSize() => $_clearField(5);
+
+  /// how long an answer is waited for, in milliseconds: 5000 where 0, from 100 to 5000 (a naive node forgets an echo
+  /// after 5 s)
+  @$pb.TagNumber(6)
+  $core.int get timeoutMs => $_getIZ(5);
+  @$pb.TagNumber(6)
+  set timeoutMs($core.int value) => $_setUnsignedInt32(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasTimeoutMs() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearTimeoutMs() => $_clearField(6);
+
+  /// the probes a second: 10 where 0, 20 at most. Faster reads as loss: the node drops what is over its limits
+  @$pb.TagNumber(7)
+  $core.int get rate => $_getIZ(6);
+  @$pb.TagNumber(7)
+  set rate($core.int value) => $_setUnsignedInt32(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasRate() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearRate() => $_clearField(7);
+}
+
+/// One of start, probe and summary.
+class TraceReply extends $pb.GeneratedMessage {
+  factory TraceReply({
+    TraceStart? start,
+    TraceProbe? probe,
+    TraceSummary? summary,
+  }) {
+    final result = TraceReply._();
+    if (start != null) result.start = start;
+    if (probe != null) result.probe = probe;
+    if (summary != null) result.summary = summary;
+    return result;
+  }
+
+  TraceReply._();
+
+  factory TraceReply.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      TraceReply()..mergeFromBuffer(data, registry);
+  factory TraceReply.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      TraceReply()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'TraceReply',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'niko.v1'),
+      createEmptyInstance: TraceReply.$_createMessage)
+    ..aOM<TraceStart>(1, _omitFieldNames ? '' : 'start',
+        subBuilder: TraceStart.$_createMessage)
+    ..aOM<TraceProbe>(2, _omitFieldNames ? '' : 'probe',
+        subBuilder: TraceProbe.$_createMessage)
+    ..aOM<TraceSummary>(3, _omitFieldNames ? '' : 'summary',
+        subBuilder: TraceSummary.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  TraceReply clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  TraceReply copyWith(void Function(TraceReply) updates) =>
+      super.copyWith((message) => updates(message as TraceReply)) as TraceReply;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use TraceReply() / TraceReply.new instead')
+  static TraceReply create() => TraceReply._();
+  static $pb.GeneratedMessage $_createMessage() => TraceReply._();
+  @$core.override
+  TraceReply createEmptyInstance() => TraceReply._();
+  @$core.pragma('dart2js:noInline')
+  static TraceReply getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<TraceReply>(TraceReply.$_createMessage);
+  static TraceReply? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  TraceStart get start => $_getN(0);
+  @$pb.TagNumber(1)
+  set start(TraceStart value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasStart() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearStart() => $_clearField(1);
+  @$pb.TagNumber(1)
+  TraceStart ensureStart() => $_ensure(0);
+
+  @$pb.TagNumber(2)
+  TraceProbe get probe => $_getN(1);
+  @$pb.TagNumber(2)
+  set probe(TraceProbe value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasProbe() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearProbe() => $_clearField(2);
+  @$pb.TagNumber(2)
+  TraceProbe ensureProbe() => $_ensure(1);
+
+  @$pb.TagNumber(3)
+  TraceSummary get summary => $_getN(2);
+  @$pb.TagNumber(3)
+  set summary(TraceSummary value) => $_setField(3, value);
+  @$pb.TagNumber(3)
+  $core.bool hasSummary() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearSummary() => $_clearField(3);
+  @$pb.TagNumber(3)
+  TraceSummary ensureSummary() => $_ensure(2);
+}
+
+/// What is traced, before the first probe.
+class TraceStart extends $pb.GeneratedMessage {
+  factory TraceStart({
+    $core.String? address,
+    $core.String? outbound,
+    $core.String? outboundType,
+    $core.int? size,
+    $core.int? maxHops,
+    $core.int? cycles,
+    TraceStart_Node? node,
+  }) {
+    final result = TraceStart._();
+    if (address != null) result.address = address;
+    if (outbound != null) result.outbound = outbound;
+    if (outboundType != null) result.outboundType = outboundType;
+    if (size != null) result.size = size;
+    if (maxHops != null) result.maxHops = maxHops;
+    if (cycles != null) result.cycles = cycles;
+    if (node != null) result.node = node;
+    return result;
+  }
+
+  TraceStart._();
+
+  factory TraceStart.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      TraceStart()..mergeFromBuffer(data, registry);
+  factory TraceStart.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      TraceStart()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'TraceStart',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'niko.v1'),
+      createEmptyInstance: TraceStart.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'address')
+    ..aOS(2, _omitFieldNames ? '' : 'outbound')
+    ..aOS(3, _omitFieldNames ? '' : 'outboundType')
+    ..aI(4, _omitFieldNames ? '' : 'size', fieldType: $pb.PbFieldType.OU3)
+    ..aI(5, _omitFieldNames ? '' : 'maxHops', fieldType: $pb.PbFieldType.OU3)
+    ..aI(6, _omitFieldNames ? '' : 'cycles', fieldType: $pb.PbFieldType.OU3)
+    ..aE<TraceStart_Node>(7, _omitFieldNames ? '' : 'node',
+        enumValues: TraceStart_Node.values)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  TraceStart clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  TraceStart copyWith(void Function(TraceStart) updates) =>
+      super.copyWith((message) => updates(message as TraceStart)) as TraceStart;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use TraceStart() / TraceStart.new instead')
+  static TraceStart create() => TraceStart._();
+  static $pb.GeneratedMessage $_createMessage() => TraceStart._();
+  @$core.override
+  TraceStart createEmptyInstance() => TraceStart._();
+  @$core.pragma('dart2js:noInline')
+  static TraceStart getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<TraceStart>(TraceStart.$_createMessage);
+  static TraceStart? _defaultInstance;
+
+  /// the address the probes go to: the host, or what the core's DNS answered for it
+  @$pb.TagNumber(1)
+  $core.String get address => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set address($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasAddress() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearAddress() => $_clearField(1);
+
+  /// the outbound whose port takes them: its tag and type
+  @$pb.TagNumber(2)
+  $core.String get outbound => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set outbound($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasOutbound() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearOutbound() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get outboundType => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set outboundType($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasOutboundType() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearOutboundType() => $_clearField(3);
+
+  /// the echo's data, in bytes
+  @$pb.TagNumber(4)
+  $core.int get size => $_getIZ(3);
+  @$pb.TagNumber(4)
+  set size($core.int value) => $_setUnsignedInt32(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasSize() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearSize() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.int get maxHops => $_getIZ(4);
+  @$pb.TagNumber(5)
+  set maxHops($core.int value) => $_setUnsignedInt32(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasMaxHops() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearMaxHops() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.int get cycles => $_getIZ(5);
+  @$pb.TagNumber(6)
+  set cycles($core.int value) => $_setUnsignedInt32(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasCycles() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearCycles() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  TraceStart_Node get node => $_getN(6);
+  @$pb.TagNumber(7)
+  set node(TraceStart_Node value) => $_setField(7, value);
+  @$pb.TagNumber(7)
+  $core.bool hasNode() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearNode() => $_clearField(7);
+}
+
+/// A probe's outcome, as it is known. Those sent past the hop that ends the way are not said, but for what the
+/// router that ends the way said to them: a router says "host unreachable" seconds late and to the probes it still
+/// held, whatever their hop limits, and the summary shows that at the router's hop.
+class TraceProbe extends $pb.GeneratedMessage {
+  factory TraceProbe({
+    $core.int? hop,
+    $core.int? cycle,
+    PingProbe_Outcome? outcome,
+    $core.String? from,
+    $fixnum.Int64? rttUs,
+    $core.int? code,
+    $core.int? mtu,
+  }) {
+    final result = TraceProbe._();
+    if (hop != null) result.hop = hop;
+    if (cycle != null) result.cycle = cycle;
+    if (outcome != null) result.outcome = outcome;
+    if (from != null) result.from = from;
+    if (rttUs != null) result.rttUs = rttUs;
+    if (code != null) result.code = code;
+    if (mtu != null) result.mtu = mtu;
+    return result;
+  }
+
+  TraceProbe._();
+
+  factory TraceProbe.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      TraceProbe()..mergeFromBuffer(data, registry);
+  factory TraceProbe.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      TraceProbe()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'TraceProbe',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'niko.v1'),
+      createEmptyInstance: TraceProbe.$_createMessage)
+    ..aI(1, _omitFieldNames ? '' : 'hop', fieldType: $pb.PbFieldType.OU3)
+    ..aI(2, _omitFieldNames ? '' : 'cycle', fieldType: $pb.PbFieldType.OU3)
+    ..aE<PingProbe_Outcome>(3, _omitFieldNames ? '' : 'outcome',
+        enumValues: PingProbe_Outcome.values)
+    ..aOS(4, _omitFieldNames ? '' : 'from')
+    ..aInt64(5, _omitFieldNames ? '' : 'rttUs')
+    ..aI(6, _omitFieldNames ? '' : 'code', fieldType: $pb.PbFieldType.OU3)
+    ..aI(7, _omitFieldNames ? '' : 'mtu', fieldType: $pb.PbFieldType.OU3)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  TraceProbe clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  TraceProbe copyWith(void Function(TraceProbe) updates) =>
+      super.copyWith((message) => updates(message as TraceProbe)) as TraceProbe;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use TraceProbe() / TraceProbe.new instead')
+  static TraceProbe create() => TraceProbe._();
+  static $pb.GeneratedMessage $_createMessage() => TraceProbe._();
+  @$core.override
+  TraceProbe createEmptyInstance() => TraceProbe._();
+  @$core.pragma('dart2js:noInline')
+  static TraceProbe getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<TraceProbe>(TraceProbe.$_createMessage);
+  static TraceProbe? _defaultInstance;
+
+  /// 0: the node (TraceStart.node); from 1: the routers after it
+  @$pb.TagNumber(1)
+  $core.int get hop => $_getIZ(0);
+  @$pb.TagNumber(1)
+  set hop($core.int value) => $_setUnsignedInt32(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasHop() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearHop() => $_clearField(1);
+
+  /// the round, from 1
+  @$pb.TagNumber(2)
+  $core.int get cycle => $_getIZ(1);
+  @$pb.TagNumber(2)
+  set cycle($core.int value) => $_setUnsignedInt32(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasCycle() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearCycle() => $_clearField(2);
+
+  /// REPLY: the destination's, the way ends at this hop; TIME_EXCEEDED: the hop's router; UNREACHABLE and TOO_BIG:
+  /// the way ends at this router; TIMEOUT: no answer. Hop 0 of a node that sends the echoes itself is its refusal
+  /// of the echo to loopback, as it came: UNREACHABLE from 127.0.0.1 or ::1 with the code of "prohibited" (13, in
+  /// IPv6 1)
+  @$pb.TagNumber(3)
+  PingProbe_Outcome get outcome => $_getN(2);
+  @$pb.TagNumber(3)
+  set outcome(PingProbe_Outcome value) => $_setField(3, value);
+  @$pb.TagNumber(3)
+  $core.bool hasOutcome() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearOutcome() => $_clearField(3);
+
+  /// who answered
+  @$pb.TagNumber(4)
+  $core.String get from => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set from($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasFrom() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearFrom() => $_clearField(4);
+
+  /// from the request handed to the port to its answer, in microseconds
+  @$pb.TagNumber(5)
+  $fixnum.Int64 get rttUs => $_getI64(4);
+  @$pb.TagNumber(5)
+  set rttUs($fixnum.Int64 value) => $_setInt64(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasRttUs() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearRttUs() => $_clearField(5);
+
+  /// an error's ICMP code
+  @$pb.TagNumber(6)
+  $core.int get code => $_getIZ(5);
+  @$pb.TagNumber(6)
+  set code($core.int value) => $_setUnsignedInt32(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasCode() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearCode() => $_clearField(6);
+
+  /// TOO_BIG: the largest IP packet that passes, 0 where the router said none
+  @$pb.TagNumber(7)
+  $core.int get mtu => $_getIZ(6);
+  @$pb.TagNumber(7)
+  set mtu($core.int value) => $_setUnsignedInt32(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasMtu() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearMtu() => $_clearField(7);
+}
+
+class TraceSummary extends $pb.GeneratedMessage {
+  factory TraceSummary({
+    $core.Iterable<TraceHop>? hops,
+    TraceSummary_End? end,
+    $core.int? sent,
+    $core.bool? firstLimitReached,
+  }) {
+    final result = TraceSummary._();
+    if (hops != null) result.hops.addAll(hops);
+    if (end != null) result.end = end;
+    if (sent != null) result.sent = sent;
+    if (firstLimitReached != null) result.firstLimitReached = firstLimitReached;
+    return result;
+  }
+
+  TraceSummary._();
+
+  factory TraceSummary.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      TraceSummary()..mergeFromBuffer(data, registry);
+  factory TraceSummary.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      TraceSummary()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'TraceSummary',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'niko.v1'),
+      createEmptyInstance: TraceSummary.$_createMessage)
+    ..pPM<TraceHop>(1, _omitFieldNames ? '' : 'hops',
+        subBuilder: TraceHop.$_createMessage)
+    ..aE<TraceSummary_End>(2, _omitFieldNames ? '' : 'end',
+        enumValues: TraceSummary_End.values)
+    ..aI(3, _omitFieldNames ? '' : 'sent', fieldType: $pb.PbFieldType.OU3)
+    ..aOB(4, _omitFieldNames ? '' : 'firstLimitReached')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  TraceSummary clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  TraceSummary copyWith(void Function(TraceSummary) updates) =>
+      super.copyWith((message) => updates(message as TraceSummary))
+          as TraceSummary;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use TraceSummary() / TraceSummary.new instead')
+  static TraceSummary create() => TraceSummary._();
+  static $pb.GeneratedMessage $_createMessage() => TraceSummary._();
+  @$core.override
+  TraceSummary createEmptyInstance() => TraceSummary._();
+  @$core.pragma('dart2js:noInline')
+  static TraceSummary getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<TraceSummary>(
+          TraceSummary.$_createMessage);
+  static TraceSummary? _defaultInstance;
+
+  /// the hops in their order, hop 0 first where the profile has a node, up to the hop that ended the way; where it
+  /// did not end, up to the last that answered and the silent ones probed behind it
+  @$pb.TagNumber(1)
+  $pb.PbList<TraceHop> get hops => $_getList(0);
+
+  @$pb.TagNumber(2)
+  TraceSummary_End get end => $_getN(1);
+  @$pb.TagNumber(2)
+  set end(TraceSummary_End value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasEnd() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearEnd() => $_clearField(2);
+
+  /// the probes sent: hop 0's among them, and the one before the rounds (it opens what the first packet opens, and
+  /// is in no hop's count)
+  @$pb.TagNumber(3)
+  $core.int get sent => $_getIZ(2);
+  @$pb.TagNumber(3)
+  set sent($core.int value) => $_setUnsignedInt32(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasSent() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearSent() => $_clearField(3);
+
+  /// the destination answered a probe of the smallest hop limit there is: it is next to the node, or the node does
+  /// not pass the hop limit on and every destination looks so
+  @$pb.TagNumber(4)
+  $core.bool get firstLimitReached => $_getBF(3);
+  @$pb.TagNumber(4)
+  set firstLimitReached($core.bool value) => $_setBool(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasFirstLimitReached() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearFirstLimitReached() => $_clearField(4);
+}
+
+class TraceHop extends $pb.GeneratedMessage {
+  factory TraceHop({
+    $core.int? hop,
+    $core.Iterable<TraceRouter>? routers,
+    $core.int? sent,
+    $core.int? answered,
+    $fixnum.Int64? lastUs,
+    $fixnum.Int64? avgUs,
+    $fixnum.Int64? bestUs,
+    $fixnum.Int64? worstUs,
+    $fixnum.Int64? stddevUs,
+  }) {
+    final result = TraceHop._();
+    if (hop != null) result.hop = hop;
+    if (routers != null) result.routers.addAll(routers);
+    if (sent != null) result.sent = sent;
+    if (answered != null) result.answered = answered;
+    if (lastUs != null) result.lastUs = lastUs;
+    if (avgUs != null) result.avgUs = avgUs;
+    if (bestUs != null) result.bestUs = bestUs;
+    if (worstUs != null) result.worstUs = worstUs;
+    if (stddevUs != null) result.stddevUs = stddevUs;
+    return result;
+  }
+
+  TraceHop._();
+
+  factory TraceHop.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      TraceHop()..mergeFromBuffer(data, registry);
+  factory TraceHop.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      TraceHop()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'TraceHop',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'niko.v1'),
+      createEmptyInstance: TraceHop.$_createMessage)
+    ..aI(1, _omitFieldNames ? '' : 'hop', fieldType: $pb.PbFieldType.OU3)
+    ..pPM<TraceRouter>(2, _omitFieldNames ? '' : 'routers',
+        subBuilder: TraceRouter.$_createMessage)
+    ..aI(3, _omitFieldNames ? '' : 'sent', fieldType: $pb.PbFieldType.OU3)
+    ..aI(4, _omitFieldNames ? '' : 'answered', fieldType: $pb.PbFieldType.OU3)
+    ..aInt64(5, _omitFieldNames ? '' : 'lastUs')
+    ..aInt64(6, _omitFieldNames ? '' : 'avgUs')
+    ..aInt64(7, _omitFieldNames ? '' : 'bestUs')
+    ..aInt64(8, _omitFieldNames ? '' : 'worstUs')
+    ..aInt64(9, _omitFieldNames ? '' : 'stddevUs')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  TraceHop clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  TraceHop copyWith(void Function(TraceHop) updates) =>
+      super.copyWith((message) => updates(message as TraceHop)) as TraceHop;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use TraceHop() / TraceHop.new instead')
+  static TraceHop create() => TraceHop._();
+  static $pb.GeneratedMessage $_createMessage() => TraceHop._();
+  @$core.override
+  TraceHop createEmptyInstance() => TraceHop._();
+  @$core.pragma('dart2js:noInline')
+  static TraceHop getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<TraceHop>(TraceHop.$_createMessage);
+  static TraceHop? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.int get hop => $_getIZ(0);
+  @$pb.TagNumber(1)
+  set hop($core.int value) => $_setUnsignedInt32(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasHop() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearHop() => $_clearField(1);
+
+  /// those who answered for this hop, in the order first seen: several where the way is balanced. None for a hop
+  /// that kept silent, and for hop 0 of a node that sends the echoes itself (it shows no address)
+  @$pb.TagNumber(2)
+  $pb.PbList<TraceRouter> get routers => $_getList(1);
+
+  /// the probes whose outcome is known, and those answered (by anyone, with anything). At the hop a router's refusal
+  /// ends the way at: the probes of farther hops that it refused too
+  @$pb.TagNumber(3)
+  $core.int get sent => $_getIZ(2);
+  @$pb.TagNumber(3)
+  set sent($core.int value) => $_setUnsignedInt32(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasSent() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearSent() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.int get answered => $_getIZ(3);
+  @$pb.TagNumber(4)
+  set answered($core.int value) => $_setUnsignedInt32(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasAnswered() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearAnswered() => $_clearField(4);
+
+  /// the answers' round trips, in microseconds: the last, the mean, the least, the largest and the standard
+  /// deviation; 0 where none came
+  @$pb.TagNumber(5)
+  $fixnum.Int64 get lastUs => $_getI64(4);
+  @$pb.TagNumber(5)
+  set lastUs($fixnum.Int64 value) => $_setInt64(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasLastUs() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearLastUs() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $fixnum.Int64 get avgUs => $_getI64(5);
+  @$pb.TagNumber(6)
+  set avgUs($fixnum.Int64 value) => $_setInt64(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasAvgUs() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearAvgUs() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  $fixnum.Int64 get bestUs => $_getI64(6);
+  @$pb.TagNumber(7)
+  set bestUs($fixnum.Int64 value) => $_setInt64(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasBestUs() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearBestUs() => $_clearField(7);
+
+  @$pb.TagNumber(8)
+  $fixnum.Int64 get worstUs => $_getI64(7);
+  @$pb.TagNumber(8)
+  set worstUs($fixnum.Int64 value) => $_setInt64(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasWorstUs() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearWorstUs() => $_clearField(8);
+
+  @$pb.TagNumber(9)
+  $fixnum.Int64 get stddevUs => $_getI64(8);
+  @$pb.TagNumber(9)
+  set stddevUs($fixnum.Int64 value) => $_setInt64(8, value);
+  @$pb.TagNumber(9)
+  $core.bool hasStddevUs() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearStddevUs() => $_clearField(9);
+}
+
+class TraceRouter extends $pb.GeneratedMessage {
+  factory TraceRouter({
+    $core.String? address,
+    $core.int? answers,
+    PingProbe_Outcome? outcome,
+    $core.int? code,
+    $core.int? mtu,
+  }) {
+    final result = TraceRouter._();
+    if (address != null) result.address = address;
+    if (answers != null) result.answers = answers;
+    if (outcome != null) result.outcome = outcome;
+    if (code != null) result.code = code;
+    if (mtu != null) result.mtu = mtu;
+    return result;
+  }
+
+  TraceRouter._();
+
+  factory TraceRouter.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      TraceRouter()..mergeFromBuffer(data, registry);
+  factory TraceRouter.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      TraceRouter()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'TraceRouter',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'niko.v1'),
+      createEmptyInstance: TraceRouter.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'address')
+    ..aI(2, _omitFieldNames ? '' : 'answers', fieldType: $pb.PbFieldType.OU3)
+    ..aE<PingProbe_Outcome>(3, _omitFieldNames ? '' : 'outcome',
+        enumValues: PingProbe_Outcome.values)
+    ..aI(4, _omitFieldNames ? '' : 'code', fieldType: $pb.PbFieldType.OU3)
+    ..aI(5, _omitFieldNames ? '' : 'mtu', fieldType: $pb.PbFieldType.OU3)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  TraceRouter clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  TraceRouter copyWith(void Function(TraceRouter) updates) =>
+      super.copyWith((message) => updates(message as TraceRouter))
+          as TraceRouter;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use TraceRouter() / TraceRouter.new instead')
+  static TraceRouter create() => TraceRouter._();
+  static $pb.GeneratedMessage $_createMessage() => TraceRouter._();
+  @$core.override
+  TraceRouter createEmptyInstance() => TraceRouter._();
+  @$core.pragma('dart2js:noInline')
+  static TraceRouter getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<TraceRouter>(
+          TraceRouter.$_createMessage);
+  static TraceRouter? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get address => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set address($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasAddress() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearAddress() => $_clearField(1);
+
+  /// its answers
+  @$pb.TagNumber(2)
+  $core.int get answers => $_getIZ(1);
+  @$pb.TagNumber(2)
+  set answers($core.int value) => $_setUnsignedInt32(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasAnswers() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearAnswers() => $_clearField(2);
+
+  /// what it answered with: TIME_EXCEEDED, REPLY (the destination), UNREACHABLE with its code, TOO_BIG with its
+  /// MTU. A router that answered a hop's probes with two of these is there twice
+  @$pb.TagNumber(3)
+  PingProbe_Outcome get outcome => $_getN(2);
+  @$pb.TagNumber(3)
+  set outcome(PingProbe_Outcome value) => $_setField(3, value);
+  @$pb.TagNumber(3)
+  $core.bool hasOutcome() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearOutcome() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.int get code => $_getIZ(3);
+  @$pb.TagNumber(4)
+  set code($core.int value) => $_setUnsignedInt32(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasCode() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearCode() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.int get mtu => $_getIZ(4);
+  @$pb.TagNumber(5)
+  set mtu($core.int value) => $_setUnsignedInt32(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasMtu() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearMtu() => $_clearField(5);
 }
 
 class RouteTestRequest extends $pb.GeneratedMessage {
@@ -2184,6 +3749,8 @@ class Settings extends $pb.GeneratedMessage {
     $core.int? dpiDirect,
     $core.String? dpiDirectPreset,
     $core.String? dpiDirectCustom,
+    $core.bool? icmpThroughNode,
+    $core.String? forwards,
   }) {
     final result = Settings._();
     if (serviceMode != null) result.serviceMode = serviceMode;
@@ -2224,6 +3791,8 @@ class Settings extends $pb.GeneratedMessage {
     if (dpiDirect != null) result.dpiDirect = dpiDirect;
     if (dpiDirectPreset != null) result.dpiDirectPreset = dpiDirectPreset;
     if (dpiDirectCustom != null) result.dpiDirectCustom = dpiDirectCustom;
+    if (icmpThroughNode != null) result.icmpThroughNode = icmpThroughNode;
+    if (forwards != null) result.forwards = forwards;
     return result;
   }
 
@@ -2270,6 +3839,8 @@ class Settings extends $pb.GeneratedMessage {
     ..aI(28, _omitFieldNames ? '' : 'dpiDirect')
     ..aOS(29, _omitFieldNames ? '' : 'dpiDirectPreset')
     ..aOS(30, _omitFieldNames ? '' : 'dpiDirectCustom')
+    ..aOB(31, _omitFieldNames ? '' : 'icmpThroughNode')
+    ..aOS(32, _omitFieldNames ? '' : 'forwards')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -2591,6 +4162,46 @@ class Settings extends $pb.GeneratedMessage {
   $core.bool hasDpiDirectCustom() => $_has(29);
   @$pb.TagNumber(30)
   void clearDpiDirectCustom() => $_clearField(30);
+
+  /// ping and traceroute through the node (D-SET-28, raycontrol icmp-v1) where the profile's link says the node has
+  /// them (icmp=1): in VPN mode the TUN's echo requests go to the node, which pings for the app, where the TUN would
+  /// answer them itself. Off by default, as the app's. Ping needs it in VPN mode alone
+  @$pb.TagNumber(31)
+  $core.bool get icmpThroughNode => $_getBF(30);
+  @$pb.TagNumber(31)
+  set icmpThroughNode($core.bool value) => $_setBool(30, value);
+  @$pb.TagNumber(31)
+  $core.bool hasIcmpThroughNode() => $_has(30);
+  @$pb.TagNumber(31)
+  void clearIcmpThroughNode() => $_clearField(31);
+
+  /// local forwards, a line each: tcp|udp|both:PORT=HOST:PORT. A listener on the loopback's PORT, 127.0.0.1 and ::1
+  /// (from 1024; on no other address, whatever allow_access says; on 127.0.0.1 alone where the computer has no ::1)
+  /// whose connections and datagrams go to HOST:PORT, an address or a domain name, through the connected profile:
+  /// routed as the local proxy's traffic is, but never sniffed and never taken by the DNS hijack, so a forward to
+  /// a DNS server reaches that server. HOST is a server, never this computer: no loopback address, not localhost
+  /// or a name under it. At most 64, no port twice for a network, none the local proxy's (mixed_port):
+  /// INVALID_ARGUMENT. The core takes them when it starts: a change is applied by the next Connect, which fails,
+  /// naming the port and the forward, where another program holds a forward's port. A custom config profile has none.
+  /// A forward asks for no login. A TCP forward on Linux takes the connections of the user who called Connect and
+  /// closes every other user's (the core looks up the socket a connection came out of); one whose client sent and
+  /// closed at once (echo x > /dev/tcp/127.0.0.1/PORT, nc -q0) is closed too, its socket being nobody's by then:
+  /// a client keeps the connection open until it is answered. Elsewhere (Windows) every local user reaches a TCP
+  /// forward. A UDP forward (udp, both) can be used by any program of any user of the computer, everywhere: nothing
+  /// in a datagram tells whose it is. Beside mixed_password, and in a daemon that serves other users than its own
+  /// (a system service), a forward that every local user can use is taken only with the word any-local-user after
+  /// its line ("udp:5353=1.1.1.1:53 any-local-user"), which says that this is meant; on a line of TCP alone that
+  /// is its user's (Linux) the word is refused: it would open nothing. What is refused is INVALID_ARGUMENT,
+  /// whichever of the settings comes second (they are checked together where they are written), and Connect
+  /// refuses a config that has it
+  @$pb.TagNumber(32)
+  $core.String get forwards => $_getSZ(31);
+  @$pb.TagNumber(32)
+  set forwards($core.String value) => $_setString(31, value);
+  @$pb.TagNumber(32)
+  $core.bool hasForwards() => $_has(31);
+  @$pb.TagNumber(32)
+  void clearForwards() => $_clearField(32);
 }
 
 class SettingsUpdate extends $pb.GeneratedMessage {
@@ -4289,6 +5900,8 @@ class RuleSet extends $pb.GeneratedMessage {
     $core.int? kinds,
     $core.String? error,
     $core.bool? updating,
+    $core.bool? pending,
+    $core.bool? waiting,
   }) {
     final result = RuleSet._();
     if (item != null) result.item = item;
@@ -4301,6 +5914,8 @@ class RuleSet extends $pb.GeneratedMessage {
     if (kinds != null) result.kinds = kinds;
     if (error != null) result.error = error;
     if (updating != null) result.updating = updating;
+    if (pending != null) result.pending = pending;
+    if (waiting != null) result.waiting = waiting;
     return result;
   }
 
@@ -4327,6 +5942,8 @@ class RuleSet extends $pb.GeneratedMessage {
     ..aI(8, _omitFieldNames ? '' : 'kinds')
     ..aOS(9, _omitFieldNames ? '' : 'error')
     ..aOB(10, _omitFieldNames ? '' : 'updating')
+    ..aOB(11, _omitFieldNames ? '' : 'pending')
+    ..aOB(12, _omitFieldNames ? '' : 'waiting')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -4349,7 +5966,7 @@ class RuleSet extends $pb.GeneratedMessage {
       $pb.GeneratedMessage.$_defaultFor<RuleSet>(RuleSet.$_createMessage);
   static RuleSet? _defaultInstance;
 
-  /// as the rules have it: "srs:" and its address
+  /// as the rules have it: "srs:" or "rule-set:" and its address
   @$pb.TagNumber(1)
   $core.String get item => $_getSZ(0);
   @$pb.TagNumber(1)
@@ -4447,6 +6064,31 @@ class RuleSet extends $pb.GeneratedMessage {
   $core.bool hasUpdating() => $_has(9);
   @$pb.TagNumber(10)
   void clearUpdating() => $_clearField(10);
+
+  /// a newer version is here that the running core does not take yet: one a DNS rule can not take (a rule of subnets
+  /// with no domain, or by query type) of a set the running config may have in a DNS rule, kept beside its file until
+  /// the next Connect, which builds with the set in no DNS rule and then puts the newer version in place. The window
+  /// says it applies at the next connection; the other fields are of the file in use
+  @$pb.TagNumber(11)
+  $core.bool get pending => $_getBF(10);
+  @$pb.TagNumber(11)
+  set pending($core.bool value) => $_setBool(10, value);
+  @$pb.TagNumber(11)
+  $core.bool hasPending() => $_has(10);
+  @$pb.TagNumber(11)
+  void clearPending() => $_clearField(11);
+
+  /// an enabled rule's list that is not here and is not fetched now: the daemon downloads lists through its user's
+  /// own running core alone, and none runs (or another user's does); it is fetched once that user connects. The window
+  /// says it waits for a connection
+  @$pb.TagNumber(12)
+  $core.bool get waiting => $_getBF(11);
+  @$pb.TagNumber(12)
+  set waiting($core.bool value) => $_setBool(11, value);
+  @$pb.TagNumber(12)
+  $core.bool hasWaiting() => $_has(11);
+  @$pb.TagNumber(12)
+  void clearWaiting() => $_clearField(12);
 }
 
 class RuleSetList extends $pb.GeneratedMessage {

@@ -168,6 +168,11 @@ class NikoServiceClient extends $grpc.Client {
   /// whose secrets cannot be opened on this machine, or settings whose secrets cannot; NOT_FOUND; INVALID_ARGUMENT for
   /// a profile the build refuses, or no such mode; UNIMPLEMENTED for a plugin's profile; PERMISSION_DENIED where another
   /// user owns the daemon; the core's own error for a config it refuses or cannot start.
+  /// A Connect that fails says in its error what runs now. Refused before the core is touched (all but the core's
+  /// own error), it leaves the core as it was: "…; still connected through NAME (id N)". The core stops what it runs
+  /// before it takes a new config, so where the core refuses the config or cannot start it, the profile that ran is
+  /// connected again as it was ("…; connected again through NAME (id N)") or, where that fails too or nothing of the
+  /// caller's ran, the error ends "…; not connected". Info.connection says the same at any time.
   $grpc.ResponseFuture<$0.Empty> connect(
     $0.ConnectRequest request, {
     $grpc.CallOptions? options,
@@ -300,7 +305,7 @@ class NikoServiceClient extends $grpc.Client {
   }
 
   /// The rule-sets the rules name that the daemon downloads (BG-09, D-RULES-03): each with its file, when it was
-  /// fetched, what it holds and its last download's error. Watch says RULE_SETS.
+  /// fetched, what it holds, its last download's error, and whether it waits for a connection. Watch says RULE_SETS.
   $grpc.ResponseFuture<$0.RuleSetList> listRuleSets(
     $0.Empty request, {
     $grpc.CallOptions? options,
@@ -309,12 +314,18 @@ class NikoServiceClient extends $grpc.Client {
   }
 
   /// Downloads rule-sets (D-RULES-03): those asked, or those of the enabled rules, each missing or older than the
-  /// update interval (rule_set_update_hours), or each with force. Directly, with the limits of the app's (https alone,
+  /// update interval (rule_set_update_hours), or each with force. Through the caller's own running core alone, as an
+  /// app's connection goes: the route rules decide a list's host (a direct rule's directly, a rejected one refused, any
+  /// other through the proxy), in proxy mode and in VPN mode alike, never from the computer's own address around the
+  /// core. FAILED_PRECONDITION, before anything is asked, where no core runs (the lists wait for the caller's
+  /// connection: RuleSet.waiting) or where the running one is another user's. The limits are the app's (https alone,
   /// 32 MiB, 120 s in all, 30 s without a byte); a list replaces its file only once the core's reader takes it
-  /// (libcore's CheckRuleSet). A task, as Refresh is; the result's code the first failure's (UNAVAILABLE where a
-  /// server did not answer, INVALID_ARGUMENT for what is not a rule-set or not https, ABORTED where an update runs
-  /// already). The core takes a list it started without when it starts again. While the core runs, the daemon updates
-  /// the enabled rules' lists on its own, by the interval.
+  /// (libcore's CheckRuleSet), and a list a DNS rule can not take replaces one it can only at the next Connect
+  /// (RuleSet.pending). A task, as Refresh is; the result's code the first failure's (UNAVAILABLE where a server did
+  /// not answer, INVALID_ARGUMENT for what is not a rule-set or not https, ABORTED where an update runs already,
+  /// FAILED_PRECONDITION where the core stopped during it: the lists not fetched wait). The core takes a list it
+  /// started without when it starts again. While the core runs, the daemon updates its owner's enabled rules' lists
+  /// on its own, by the interval, and those missing after each Connect.
   $grpc.ResponseStream<$0.TaskProgress> updateRuleSets(
     $0.RuleSetRequest request, {
     $grpc.CallOptions? options,
@@ -333,17 +344,62 @@ class NikoServiceClient extends $grpc.Client {
   /// the time ran out. The results are kept with the profiles (Profile.test), and Watch says TESTS with their ids.
   /// Unlike Import, the test ends with its stream, as the app's stops with its sheet: what was tested by then is
   /// kept. Any caller the daemon verified pings; another user than the core's owner not while the core runs
-  /// (FAILED_PRECONDITION: the socket would go into the owner's TUN), not to a local address (loopback, private,
-  /// CGNAT, link-local, multicast: the result UNTESTED, said and not kept), 120 profiles a minute. The URL test is the
-  /// daemon's owner's alone (PERMISSION_DENIED): its core runs with the daemon's rights, and a profile's own config (a
-  /// custom config, its custom JSON) names files and ports the core would open as the daemon. ABORTED where a test of the user's runs already; NOT_FOUND for no such
-  /// group; INVALID_ARGUMENT for no such mode.
+  /// (FAILED_PRECONDITION: the socket would go into the owner's TUN; a core started during a ping leaves it UNTESTED),
+  /// to global unicast addresses alone (none private, CGNAT, link-local, reserved or of a TUN's FakeIP; an IPv4 one
+  /// in the well-known NAT64 prefix or 6to4 as that one, none of a local-use NAT64 prefix; else UNTESTED, said and
+  /// not kept), 120 profiles a minute. The URL test is the daemon's owner's alone (PERMISSION_DENIED): its core runs
+  /// with the daemon's rights, and a profile's own config (a custom config, its custom JSON) names files and ports the
+  /// core would open as the daemon. ABORTED where a test of the user's runs already; NOT_FOUND for no such group;
+  /// INVALID_ARGUMENT for no such mode.
   $grpc.ResponseStream<$0.TaskProgress> testProfiles(
     $0.TestRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createStreamingCall(
         _$testProfiles, $async.Stream.fromIterable([request]),
+        options: options);
+  }
+
+  /// ICMP echo through the connected profile, with no TUN and no ping of the system's, so with no privileges in proxy
+  /// mode too: the daemon builds the echo requests itself and hands them to the ICMP port of the running core's
+  /// outbound, as the TUN hands it an app's, with a return path of its own beside the TUN's. The outbound is the
+  /// profile's ("proxy"; where the config names none so, its final one), of a selector or an automatic choice the
+  /// member chosen now: of a chain its exit hop, whose server sends the echo. It carries ICMP where the core gives it
+  /// such a port: a naive profile of a raycontrol node with ICMP on (icmp=1 in its link, raycontrol icmp-v1), in proxy
+  /// mode always, in VPN mode with the setting icmp_through_node, as the TUN's own pings then go; a WireGuard profile.
+  /// A name is resolved by the core's DNS, through its rules, never the system's. The messages: start, then each
+  /// probe's outcome as it is known (a reply, an error of a router's or the node's, or its timeout), then the summary.
+  /// The daemon's owner only, outside the daemon's lifecycle lock, as RouteTest. FAILED_PRECONDITION when no core runs,
+  /// for a profile whose outbound carries no ICMP (said with the outbound's tag and type, at once, no probe sent), or
+  /// none of the address's family, and where the node refused the ICMP stream (ICMP off there); INVALID_ARGUMENT for
+  /// what a request may not ask, and through a naive node for an address that the node does not ping (not a public
+  /// one: icmp-v1 §3, raycontrol's naive.Public), at once, no probe sent: Niko's refusal, not the node's answer (a
+  /// WireGuard profile's far end may route to a private network, and takes it); NOT_FOUND for a name the core's DNS
+  /// has no address for; ABORTED when the core stopped during the run. The run ends with its stream.
+  $grpc.ResponseStream<$0.PingReply> ping(
+    $0.PingRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createStreamingCall(_$ping, $async.Stream.fromIterable([request]),
+        options: options);
+  }
+
+  /// The way beyond the node, hop by hop, as mtr's report: Ping's echo requests with a hop limit that grows from 1,
+  /// each router on the way answering "time exceeded" for the one that ended at it, until the destination answers
+  /// (or a router says unreachable or too big, or max_hops). The way from this computer to the node is the tunnel
+  /// and has no router in it: hop 0 is the node, timed through the tunnel, hop 1 the first router after it (TraceStart
+  /// says how the profile shows its node). The probes of a round go one after another at the request's rate, a round
+  /// after a round, and never more than 48 wait for an answer: a raycontrol node takes 30 echoes a second of a user
+  /// and keeps 64 waiting, each for 5 s, and drops silently what is over, which reads as loss. Once the hop that ends
+  /// the way is known the rounds stop at it; behind 5 hops in a row that never answered nothing is probed (a
+  /// destination that keeps silent). The messages: start, then each probe's outcome as it is known, then the summary
+  /// with the hops' table. The profiles, the DNS, the policy and the errors are Ping's; one trace runs at a time
+  /// (ABORTED for a second one).
+  $grpc.ResponseStream<$0.TraceReply> trace(
+    $0.TraceRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createStreamingCall(_$trace, $async.Stream.fromIterable([request]),
         options: options);
   }
 
@@ -477,6 +533,14 @@ class NikoServiceClient extends $grpc.Client {
           '/niko.v1.NikoService/TestProfiles',
           ($0.TestRequest value) => value.writeToBuffer(),
           $0.TaskProgress.fromBuffer);
+  static final _$ping = $grpc.ClientMethod<$0.PingRequest, $0.PingReply>(
+      '/niko.v1.NikoService/Ping',
+      ($0.PingRequest value) => value.writeToBuffer(),
+      $0.PingReply.fromBuffer);
+  static final _$trace = $grpc.ClientMethod<$0.TraceRequest, $0.TraceReply>(
+      '/niko.v1.NikoService/Trace',
+      ($0.TraceRequest value) => value.writeToBuffer(),
+      $0.TraceReply.fromBuffer);
 }
 
 @$pb.GrpcServiceName('niko.v1.NikoService')
@@ -695,6 +759,20 @@ abstract class NikoServiceBase extends $grpc.Service {
         true,
         ($core.List<$core.int> value) => $0.TestRequest.fromBuffer(value),
         ($0.TaskProgress value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.PingRequest, $0.PingReply>(
+        'Ping',
+        ping_Pre,
+        false,
+        true,
+        ($core.List<$core.int> value) => $0.PingRequest.fromBuffer(value),
+        ($0.PingReply value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.TraceRequest, $0.TraceReply>(
+        'Trace',
+        trace_Pre,
+        false,
+        true,
+        ($core.List<$core.int> value) => $0.TraceRequest.fromBuffer(value),
+        ($0.TraceReply value) => value.writeToBuffer()));
   }
 
   $async.Future<$0.Info> getInfo_Pre($grpc.ServiceCall $call,
@@ -932,4 +1010,20 @@ abstract class NikoServiceBase extends $grpc.Service {
 
   $async.Stream<$0.TaskProgress> testProfiles(
       $grpc.ServiceCall call, $0.TestRequest request);
+
+  $async.Stream<$0.PingReply> ping_Pre(
+      $grpc.ServiceCall $call, $async.Future<$0.PingRequest> $request) async* {
+    yield* ping($call, await $request);
+  }
+
+  $async.Stream<$0.PingReply> ping(
+      $grpc.ServiceCall call, $0.PingRequest request);
+
+  $async.Stream<$0.TraceReply> trace_Pre(
+      $grpc.ServiceCall $call, $async.Future<$0.TraceRequest> $request) async* {
+    yield* trace($call, await $request);
+  }
+
+  $async.Stream<$0.TraceReply> trace(
+      $grpc.ServiceCall call, $0.TraceRequest request);
 }
