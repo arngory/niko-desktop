@@ -388,8 +388,12 @@ void main() {
       final lists = await controller.daemon!.ruleSets();
       expect(lists.ruleSets.single.fetchable, isFalse);
       expect(lists.ruleSets.single.downloaded, isFalse);
-      final fetched = await controller.daemon!.updateRuleSets(force: true);
-      expect(fetched.code, StatusCode.invalidArgument, reason: fetched.line);
+      // lists are fetched through the user's own running core alone (API 13 and on): with none running the call is
+      // refused before anything is asked, and the list waits for a connection
+      await expectLater(
+        controller.daemon!.updateRuleSets(force: true),
+        throwsA(isA<GrpcError>().having((e) => e.code, 'code', StatusCode.failedPrecondition)),
+      );
       await controller.daemon!.deleteRules([ruleA.id, ruleB.id]);
       expect(await controller.daemon!.rules(), isEmpty);
       // ignore: avoid_print
