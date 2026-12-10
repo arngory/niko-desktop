@@ -185,6 +185,207 @@ class StunProgress {
   final String error;
 }
 
+/// How a probe of a ping or a trace ended (PingProbe.Outcome): an answer of the destination, none in time, or an
+/// error a router (or the node) sent.
+enum EchoOutcome { reply, timeout, unreachable, timeExceeded, tooBig }
+
+/// A message of the ping stream: what is pinged, then each probe's outcome as it is known, then the summary.
+sealed class PingStep {
+  const PingStep();
+}
+
+/// What is pinged, before the first probe (PingStart).
+class PingStarted extends PingStep {
+  const PingStarted({
+    required this.address,
+    required this.outbound,
+    required this.outboundType,
+    required this.size,
+    required this.ttl,
+  });
+
+  /// The address the requests go to: the host, or what the core's DNS answered for it.
+  final String address;
+
+  /// The outbound that takes them: its tag and type.
+  final String outbound;
+  final String outboundType;
+
+  /// The echo's data, in bytes, and the requests' hop limit.
+  final int size;
+  final int ttl;
+}
+
+/// One probe's outcome (PingProbe): [seq] from 1, [from] who answered, the round trip in microseconds.
+class PingAnswer extends PingStep {
+  const PingAnswer({
+    required this.seq,
+    required this.outcome,
+    this.from = '',
+    this.rttUs = 0,
+    this.bytes = 0,
+    this.code = 0,
+    this.mtu = 0,
+  });
+
+  final int seq;
+  final EchoOutcome outcome;
+  final String from;
+  final int rttUs;
+
+  /// A reply's ICMP message, in bytes.
+  final int bytes;
+
+  /// An error's ICMP code, and for [EchoOutcome.tooBig] the largest packet that passes (0: the router said none).
+  final int code;
+  final int mtu;
+}
+
+/// What a ping came to (PingSummary): the probes sent and answered, the round trips of the replies in microseconds
+/// (0 where none came).
+class PingSummary extends PingStep {
+  const PingSummary({
+    required this.sent,
+    required this.received,
+    this.errors = 0,
+    this.minUs = 0,
+    this.avgUs = 0,
+    this.maxUs = 0,
+    this.mdevUs = 0,
+  });
+
+  final int sent;
+  final int received;
+
+  /// The probes answered with an error: lost too.
+  final int errors;
+  final int minUs;
+  final int avgUs;
+  final int maxUs;
+  final int mdevUs;
+
+  /// The share of the probes that got no reply, in percent.
+  double get loss => sent == 0 ? 100 : 100 * (sent - received) / sent;
+}
+
+/// How the profile shows its node, which is a trace's hop 0 (TraceStart.Node).
+enum TraceNode { none, sends, routes }
+
+/// How a trace's way ended (TraceSummary.End).
+enum TraceEnd { none, destination, unreachable, tooBig, prohibited }
+
+/// A message of the trace stream: what is traced, then each probe's outcome, then the summary with the hops' table.
+sealed class TraceStep {
+  const TraceStep();
+}
+
+/// What is traced, before the first probe (TraceStart).
+class TraceStarted extends TraceStep {
+  const TraceStarted({
+    required this.address,
+    required this.outbound,
+    required this.outboundType,
+    required this.size,
+    required this.maxHops,
+    required this.cycles,
+    required this.node,
+  });
+
+  final String address;
+  final String outbound;
+  final String outboundType;
+  final int size;
+  final int maxHops;
+  final int cycles;
+  final TraceNode node;
+}
+
+/// A probe's outcome (TraceProbe): [hop] 0 is the node (see [TraceNode]), from 1 the routers after it.
+class TraceAnswer extends TraceStep {
+  const TraceAnswer({
+    required this.hop,
+    required this.cycle,
+    required this.outcome,
+    this.from = '',
+    this.rttUs = 0,
+    this.code = 0,
+    this.mtu = 0,
+  });
+
+  final int hop;
+  final int cycle;
+  final EchoOutcome outcome;
+  final String from;
+  final int rttUs;
+  final int code;
+  final int mtu;
+}
+
+/// Who answered a hop, and with what (TraceRouter): a router that said two things is there twice.
+class TraceRouterRow {
+  const TraceRouterRow({
+    required this.address,
+    required this.answers,
+    required this.outcome,
+    this.code = 0,
+    this.mtu = 0,
+  });
+
+  final String address;
+  final int answers;
+  final EchoOutcome outcome;
+  final int code;
+  final int mtu;
+}
+
+/// A hop of the table (TraceHop): the probes whose outcome is known and those answered, and the answers' round trips
+/// in microseconds (0 where none came).
+class TraceHopRow {
+  const TraceHopRow({
+    required this.hop,
+    required this.routers,
+    required this.sent,
+    required this.answered,
+    this.lastUs = 0,
+    this.avgUs = 0,
+    this.bestUs = 0,
+    this.worstUs = 0,
+  });
+
+  final int hop;
+
+  /// Those who answered, in the order first seen; none for a hop that kept silent (and for the node's own hop 0,
+  /// which shows no address).
+  final List<TraceRouterRow> routers;
+  final int sent;
+  final int answered;
+  final int lastUs;
+  final int avgUs;
+  final int bestUs;
+  final int worstUs;
+
+  /// The share of the probes that got no answer, in percent.
+  double get loss => sent == 0 ? 100 : 100 * (sent - answered.clamp(0, sent)) / sent;
+}
+
+/// The trace's table, as the daemon sends it when the run ends (TraceSummary).
+class TraceSummary extends TraceStep {
+  const TraceSummary({
+    required this.hops,
+    required this.end,
+    required this.sent,
+    this.firstLimitReached = false,
+  });
+
+  final List<TraceHopRow> hops;
+  final TraceEnd end;
+  final int sent;
+
+  /// The destination answered the smallest hop limit there is: next to the node, or the node does not pass the limit
+  /// on and every destination looks so.
+  final bool firstLimitReached;
+}
+
 /// What Niko's daemon, nikod, is (NikoService.GetInfo).
 class NikoInfo {
   const NikoInfo({
@@ -789,6 +990,15 @@ abstract interface class Daemon {
   /// last [StunProgress.isFinal]. Fails at once when the core is not running.
   Stream<StunProgress> stunTest(String server);
 
+  /// ICMP echo through the connected profile (NikoService.Ping), with no TUN and no privileges: the start, each probe's
+  /// outcome as it comes, the summary. [count] 0: the daemon's own (4). The daemon refuses with the codes the proto
+  /// lists (a [GrpcError]); the run ends with its stream, and cancelling the subscription closes the call.
+  Stream<PingStep> ping(String host, {int count = 0});
+
+  /// The way beyond the node, hop by hop (NikoService.Trace): the start, each probe's outcome, the summary with the
+  /// hops' table. One trace runs at a time (ABORTED for a second one); otherwise as [ping].
+  Stream<TraceStep> trace(String host);
+
   /// What Niko's daemon is (nikod's NikoService). Fails with UNIMPLEMENTED against the core's daemon alone.
   Future<NikoInfo> nikoInfo();
 
@@ -1155,6 +1365,122 @@ class GrpcDaemon implements Daemon {
     2 => NatBehaviour.addressDependent,
     3 => NatBehaviour.addressAndPortDependent,
     _ => NatBehaviour.unknown,
+  };
+
+  @override
+  Stream<PingStep> ping(String host, {int count = 0}) =>
+      _niko.ping(niko.PingRequest(host: host, count: count)).map(_pingStep);
+
+  static PingStep _pingStep(niko.PingReply reply) {
+    if (reply.hasStart()) {
+      return PingStarted(
+        address: reply.start.address,
+        outbound: reply.start.outbound,
+        outboundType: reply.start.outboundType,
+        size: reply.start.size,
+        ttl: reply.start.ttl,
+      );
+    }
+    if (reply.hasProbe()) {
+      return PingAnswer(
+        seq: reply.probe.seq,
+        outcome: echoOutcome(reply.probe.outcome),
+        from: reply.probe.from,
+        rttUs: reply.probe.rttUs.toInt(),
+        bytes: reply.probe.bytes,
+        code: reply.probe.code,
+        mtu: reply.probe.mtu,
+      );
+    }
+    if (reply.hasSummary()) {
+      return PingSummary(
+        sent: reply.summary.sent,
+        received: reply.summary.received,
+        errors: reply.summary.errors,
+        minUs: reply.summary.rttMinUs.toInt(),
+        avgUs: reply.summary.rttAvgUs.toInt(),
+        maxUs: reply.summary.rttMaxUs.toInt(),
+        mdevUs: reply.summary.rttMdevUs.toInt(),
+      );
+    }
+    throw const FormatException('an empty message of the ping');
+  }
+
+  @override
+  Stream<TraceStep> trace(String host) => _niko.trace(niko.TraceRequest(host: host)).map(_traceStep);
+
+  static TraceStep _traceStep(niko.TraceReply reply) {
+    if (reply.hasStart()) {
+      return TraceStarted(
+        address: reply.start.address,
+        outbound: reply.start.outbound,
+        outboundType: reply.start.outboundType,
+        size: reply.start.size,
+        maxHops: reply.start.maxHops,
+        cycles: reply.start.cycles,
+        node: switch (reply.start.node) {
+          niko.TraceStart_Node.NODE_SENDS => TraceNode.sends,
+          niko.TraceStart_Node.NODE_ROUTES => TraceNode.routes,
+          _ => TraceNode.none,
+        },
+      );
+    }
+    if (reply.hasProbe()) {
+      return TraceAnswer(
+        hop: reply.probe.hop,
+        cycle: reply.probe.cycle,
+        outcome: echoOutcome(reply.probe.outcome),
+        from: reply.probe.from,
+        rttUs: reply.probe.rttUs.toInt(),
+        code: reply.probe.code,
+        mtu: reply.probe.mtu,
+      );
+    }
+    if (reply.hasSummary()) {
+      return TraceSummary(
+        hops: [
+          for (final hop in reply.summary.hops)
+            TraceHopRow(
+              hop: hop.hop,
+              routers: [
+                for (final router in hop.routers)
+                  TraceRouterRow(
+                    address: router.address,
+                    answers: router.answers,
+                    outcome: echoOutcome(router.outcome),
+                    code: router.code,
+                    mtu: router.mtu,
+                  ),
+              ],
+              sent: hop.sent,
+              answered: hop.answered,
+              lastUs: hop.lastUs.toInt(),
+              avgUs: hop.avgUs.toInt(),
+              bestUs: hop.bestUs.toInt(),
+              worstUs: hop.worstUs.toInt(),
+            ),
+        ],
+        end: switch (reply.summary.end) {
+          niko.TraceSummary_End.END_DESTINATION => TraceEnd.destination,
+          niko.TraceSummary_End.END_UNREACHABLE => TraceEnd.unreachable,
+          niko.TraceSummary_End.END_TOO_BIG => TraceEnd.tooBig,
+          niko.TraceSummary_End.END_PROHIBITED => TraceEnd.prohibited,
+          _ => TraceEnd.none,
+        },
+        sent: reply.summary.sent,
+        firstLimitReached: reply.summary.firstLimitReached,
+      );
+    }
+    throw const FormatException('an empty message of the trace');
+  }
+
+  /// A probe's outcome as the daemon numbers it; what it does not say counts as no answer.
+  static EchoOutcome echoOutcome(niko.PingProbe_Outcome value) => switch (value) {
+    niko.PingProbe_Outcome.REPLY => EchoOutcome.reply,
+    niko.PingProbe_Outcome.UNREACHABLE => EchoOutcome.unreachable,
+    niko.PingProbe_Outcome.TIME_EXCEEDED => EchoOutcome.timeExceeded,
+    niko.PingProbe_Outcome.TOO_BIG => EchoOutcome.tooBig,
+    _ => EchoOutcome.timeout,
   };
 
   @override

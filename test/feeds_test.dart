@@ -8,13 +8,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:niko_desktop/daemon/daemon.dart';
 import 'package:niko_desktop/daemon/endpoint.dart';
 import 'package:niko_desktop/gen/daemon/started_service.pb.dart' as pb;
+import 'package:niko_desktop/gen/niko/v1/niko_service.pb.dart' as nk;
 import 'package:niko_desktop/gen/experimental/boxdd/desktop_service.pb.dart' as desktop;
 import 'package:niko_desktop/gen/niko/v1/niko_service.pb.dart' as nikopb;
 import 'package:niko_desktop/state/connection_controller.dart';
 import 'package:niko_desktop/state/connections_feed.dart';
+import 'package:niko_desktop/state/echo_tool.dart';
 import 'package:niko_desktop/state/log_feed.dart';
+import 'package:niko_desktop/state/ping_tool.dart';
 import 'package:niko_desktop/state/rules_feed.dart';
 import 'package:niko_desktop/state/stun_tool.dart';
+import 'package:niko_desktop/state/trace_tool.dart';
 
 import 'fake_daemon_server.dart';
 
@@ -113,6 +117,26 @@ class TracedDaemon implements Daemon {
   @override
   Stream<StunProgress> stunTest(String server) =>
       _traced('stun', _inner.stunTest(server), (p) => '${p.externalAddress}${p.isFinal ? ', final' : ''}');
+  @override
+  Stream<PingStep> ping(String host, {int count = 0}) => _traced(
+    'ping',
+    _inner.ping(host, count: count),
+    (step) => switch (step) {
+      PingStarted() => 'start ${step.address}',
+      PingAnswer() => 'probe ${step.seq} ${step.outcome.name}',
+      PingSummary() => 'summary ${step.sent}/${step.received}',
+    },
+  );
+  @override
+  Stream<TraceStep> trace(String host) => _traced(
+    'trace',
+    _inner.trace(host),
+    (step) => switch (step) {
+      TraceStarted() => 'start ${step.address}',
+      TraceAnswer() => 'probe hop ${step.hop} ${step.outcome.name}',
+      TraceSummary() => 'summary ${step.hops.length} hops',
+    },
+  );
   @override
   Stream<StoreChange> storeChanges() =>
       _traced('store', _inner.storeChanges(), (c) => '${c.revision} ${c.kind.name}${c.reset ? ', reset' : ''}');
@@ -401,6 +425,254 @@ void main() {
       expect(tool.error, isEmpty);
       expect(tool.progress!.mapping, NatBehaviour.addressDependent);
       expect(tool.progress!.natTypeSupported, isFalse);
+    });
+  });
+
+  group('Ping and Trace', () {
+    // the daemon answers NikoService now; the window's link was made before and runs the core by its config
+    setUp(() => server.niko = true);
+
+    Future<void> coreRuns(PingTool tool) async {
+      await controller.toggle();
+      await until(() => tool.available, 'the core');
+    }
+
+    nk.PingReply probe(int seq, nk.PingProbe_Outcome outcome, {String from = '', int rttUs = 0}) => nk.PingReply(
+      probe: nk.PingProbe(seq: seq, outcome: outcome, from: from, rttUs: Int64(rttUs)),
+    );
+
+    test(
+      'Ping: not asked with no core; then the start, each probe as it comes, the summary; the call is let end',
+      () async {
+        final tool = PingTool(controller);
+        addTearDown(tool.dispose);
+        tool.start('example.com');
+        expect(tool.running, isFalse);
+        expect(server.pings, isEmpty);
+        await coreRuns(tool);
+        tool.start(' example.com ', countText: '3');
+        expect(tool.running, isTrue);
+        await until(() => server.pings.length == 1, 'the call');
+        final run = server.pings.single;
+        expect((run.request.host, run.request.count), ('example.com', 3));
+
+        run.say(
+          nk.PingReply(
+            start: nk.PingStart(address: '198.51.100.7', outbound: 'proxy', outboundType: 'naive', size: 56, ttl: 64),
+          ),
+        );
+        await until(() => tool.started != null, 'the start');
+        expect(
+          (tool.started!.address, tool.started!.outboundType, tool.started!.size, tool.started!.ttl),
+          ('198.51.100.7', 'naive', 56, 64),
+        );
+        run.say(probe(1, nk.PingProbe_Outcome.REPLY, from: '198.51.100.7', rttUs: 23400));
+        await until(() => tool.answers.length == 1, 'the first reply');
+        expect(tool.running, isTrue, reason: 'one at a time, as they come');
+        expect((tool.answers.single.seq, tool.answers.single.rttUs), (1, 23400));
+        run.say(probe(2, nk.PingProbe_Outcome.TIMEOUT));
+        run.say(probe(3, nk.PingProbe_Outcome.TIME_EXCEEDED, from: '192.0.2.1'));
+        await until(() => tool.answers.length == 3, 'the others');
+        expect(tool.answers.map((a) => a.outcome), [EchoOutcome.reply, EchoOutcome.timeout, EchoOutcome.timeExceeded]);
+        run.say(
+          nk.PingReply(
+            summary: nk.PingSummary(
+              sent: 3,
+              received: 1,
+              errors: 1,
+              rttMinUs: Int64(23400),
+              rttAvgUs: Int64(23400),
+              rttMaxUs: Int64(23400),
+            ),
+          ),
+        );
+        await until(() => !tool.running, 'the summary');
+        expect((tool.summary!.sent, tool.summary!.received, tool.summary!.errors), (3, 1, 1));
+        await run.end();
+        await until(() => trace.any((line) => line.endsWith('ping: done')), 'the stream\'s end');
+        expect(run.cancelled, isFalse);
+        expect(controller.drops, 0);
+      },
+    );
+
+    test('Ping: Stop cancels the call, which the daemon sees closed; what came stays', () async {
+      final tool = PingTool(controller);
+      addTearDown(tool.dispose);
+      await coreRuns(tool);
+      tool.start('example.com');
+      await until(() => server.pings.length == 1, 'the call');
+      final run = server.pings.single;
+      run.say(nk.PingReply(start: nk.PingStart(address: '198.51.100.7')));
+      run.say(probe(1, nk.PingProbe_Outcome.REPLY, from: '198.51.100.7', rttUs: 20000));
+      await until(() => tool.answers.length == 1, 'the reply');
+      tool.stop();
+      expect(tool.running, isFalse);
+      expect(tool.cancelled, isTrue);
+      await until(() => run.cancelled, 'the daemon\'s side closed');
+      expect((tool.summary!.sent, tool.summary!.received), (1, 1));
+      // the link is not dropped by it
+      tool.start('example.com');
+      await until(() => server.pings.length == 2, 'a second call');
+      expect(controller.drops, 0);
+    });
+
+    test('Ping: the core stopped during the run: nothing of it shown, the daemon\'s late ABORTED not read', () async {
+      final tool = PingTool(controller);
+      addTearDown(tool.dispose);
+      await coreRuns(tool);
+      tool.start('example.com');
+      await until(() => server.pings.length == 1, 'the call');
+      final run = server.pings.single;
+      run.say(nk.PingReply(start: nk.PingStart(address: '198.51.100.7')));
+      await until(() => tool.started != null, 'the start');
+      await controller.toggle();
+      await until(() => !tool.available, 'the core down');
+      expect(tool.stopped, isTrue);
+      expect(tool.started, isNull);
+      run.fail(GrpcError.aborted('the core stopped during the ping'));
+      // the call ends with the daemon's ABORTED, which arrives and is not read
+      await until(() => trace.any((line) => line.endsWith('ping: error the core stopped during the ping')), 'the end');
+      expect(tool.failure, isNull);
+    });
+
+    for (final (code, sentence) in [
+      (StatusCode.invalidArgument, 'Niko sends no probes to 192.0.2.1 through the raycontrol node'),
+      (StatusCode.failedPrecondition, 'no ICMP through this profile'),
+      (StatusCode.notFound, 'example.org: the core\'s DNS has no address for it'),
+      (StatusCode.deadlineExceeded, 'example.org: the core\'s DNS did not answer'),
+      (StatusCode.aborted, 'a trace runs already'),
+      (StatusCode.permissionDenied, 'the service is owned by another user'),
+    ]) {
+      test(
+        'a refusal with ${StatusCode.name(code)} reaches the tool with its code and the daemon\'s sentence',
+        () async {
+          final ping = PingTool(controller);
+          final traceTool = TraceTool(controller);
+          addTearDown(ping.dispose);
+          addTearDown(traceTool.dispose);
+          await coreRuns(ping);
+          server.echoRefusal = GrpcError.custom(code, sentence);
+          ping.start('192.0.2.1');
+          traceTool.run('192.0.2.1');
+          await until(() => !ping.running && !traceTool.running, 'the refusals');
+          for (final tool in <EchoTool>[ping, traceTool]) {
+            expect((tool.failure!.code, tool.failure!.message), (code, sentence));
+          }
+          expect(server.pings, isEmpty);
+        expect(server.traces, isEmpty);
+          // refused, so not running: it can be asked again
+          server.echoRefusal = null;
+          ping.start('192.0.2.1');
+          await until(() => server.pings.length == 1, 'the call again');
+          expect(ping.failure, isNull);
+        },
+      );
+    }
+
+    test('Ping with no core on the daemon\'s side is refused FAILED_PRECONDITION, as the daemon says it', () async {
+      final tool = PingTool(controller);
+      addTearDown(tool.dispose);
+      await coreRuns(tool);
+      // the window believes the core runs; the daemon's is down (a stop it has not told yet)
+      server.coreDown();
+      tool.start('example.com');
+      await until(() => !tool.running, 'the refusal');
+      expect(tool.failure!.code, StatusCode.failedPrecondition);
+    });
+
+    test('Trace: the start with its node, probes as they come, the daemon\'s table at the end', () async {
+      final tool = TraceTool(controller);
+      addTearDown(tool.dispose);
+      await controller.toggle();
+      await until(() => tool.available, 'the core');
+      tool.run('example.com');
+      await until(() => server.traces.length == 1, 'the call');
+      final run = server.traces.single;
+      expect(run.request.host, 'example.com');
+      run.say(
+        nk.TraceReply(
+          start: nk.TraceStart(
+            address: '203.0.113.20',
+            outbound: 'proxy',
+            outboundType: 'naive',
+            size: 56,
+            maxHops: 30,
+            cycles: 10,
+            node: nk.TraceStart_Node.NODE_SENDS,
+          ),
+        ),
+      );
+      await until(() => tool.started != null, 'the start');
+      expect(tool.started!.node, TraceNode.sends);
+      run.say(
+        nk.TraceReply(
+          probe: nk.TraceProbe(
+            hop: 1,
+            cycle: 1,
+            outcome: nk.PingProbe_Outcome.TIME_EXCEEDED,
+            from: '198.51.100.11',
+            rttUs: Int64(46000),
+          ),
+        ),
+      );
+      await until(() => tool.hops.isNotEmpty, 'the first row');
+      expect(
+        (tool.hops.single.hop, tool.hops.single.routers.single.address, tool.hops.single.answered),
+        (1, '198.51.100.11', 1),
+      );
+      run.say(
+        nk.TraceReply(
+          probe: nk.TraceProbe(
+            hop: 1,
+            cycle: 2,
+            outcome: nk.PingProbe_Outcome.TIME_EXCEEDED,
+            from: '198.51.100.11',
+            rttUs: Int64(48000),
+          ),
+        ),
+      );
+      await until(() => tool.hops.single.sent == 2, 'the same row, updated');
+      expect((tool.hops.single.lastUs, tool.hops.single.avgUs, tool.hops.single.bestUs), (48000, 47000, 46000));
+      run.say(
+        nk.TraceReply(
+          summary: nk.TraceSummary(
+            hops: [
+              nk.TraceHop(
+                hop: 1,
+                routers: [
+                  nk.TraceRouter(address: '198.51.100.11', answers: 2, outcome: nk.PingProbe_Outcome.TIME_EXCEEDED),
+                ],
+                sent: 2,
+                answered: 2,
+                lastUs: Int64(48000),
+                avgUs: Int64(47000),
+                bestUs: Int64(46000),
+                worstUs: Int64(48000),
+              ),
+            ],
+            end: nk.TraceSummary_End.END_NONE,
+            sent: 3,
+          ),
+        ),
+      );
+      await until(() => !tool.running, 'the table');
+      expect(tool.complete, isTrue);
+      expect((tool.hops.length, tool.end), (1, TraceEnd.none));
+      await run.end();
+      expect(run.cancelled, isFalse);
+    });
+
+    test('Trace: Stop cancels the call', () async {
+      final tool = TraceTool(controller);
+      addTearDown(tool.dispose);
+      await controller.toggle();
+      await until(() => tool.available, 'the core');
+      tool.run('example.com');
+      await until(() => server.traces.length == 1, 'the call');
+      tool.stop();
+      await until(() => server.traces.single.cancelled, 'the daemon\'s side closed');
+      expect(tool.cancelled, isTrue);
+      expect(controller.drops, 0);
     });
   });
 

@@ -75,6 +75,19 @@ class FakeDaemonServer {
     ),
   ];
 
+  /// The Pings and Traces the window asked, each with the stream the test says its messages on: a run of the
+  /// daemon, which the test ends (or fails) when the daemon would. A call the window ended by cancelling is
+  /// [FakeEchoRun.cancelled].
+  final pings = <FakeEchoRun<nk.PingRequest, nk.PingReply>>[];
+  final traces = <FakeEchoRun<nk.TraceRequest, nk.TraceReply>>[];
+
+  /// Set: Ping and Trace are refused at once with this status, as for a target the daemon does not probe, a profile
+  /// with no ICMP, another user's core or a trace that runs already; the run is not recorded.
+  GrpcError? echoRefusal;
+
+  /// The core is down on the daemon's side, as a stop the window has not been told yet.
+  void coreDown() => _phase = ServiceStatus_Type.IDLE;
+
   void log(LogLevel level, String message) {
     final line = Log_Message(level: level, message: message);
     savedLog.add(line);
@@ -118,6 +131,17 @@ class FakeDaemonServer {
   void storeChanged(nk.Change_Kind kind) => _storeChanges.add(nk.Change(kind: kind));
 
   final startedAt = DateTime.utc(2026, 11, 16, 20, 0, 0);
+
+  // a Ping or a Trace of the window: refused as the daemon does where it may not run, else a run to say messages on
+  FakeEchoRun<Request, Reply> _echoRun<Request, Reply>(Request request, List<FakeEchoRun<Request, Reply>> runs) {
+    if (!niko) throw GrpcError.unimplemented();
+    final refusal = echoRefusal;
+    if (refusal != null) throw refusal;
+    if (_phase != ServiceStatus_Type.STARTED) throw GrpcError.failedPrecondition('the core does not run');
+    final run = FakeEchoRun<Request, Reply>(request);
+    runs.add(run);
+    return run;
+  }
 
   Server? _server;
   bool _closing = false;
@@ -424,7 +448,40 @@ class _Managed extends ManagedServiceBase {
   dynamic noSuchMethod(Invocation invocation) => throw GrpcError.unimplemented();
 }
 
-/// NikoService of the fake: the rule-sets and the store's changes as the daemon answers them; for a boxdd-only daemon
+/// One Ping or Trace of the window as the fake daemon runs it: what the test says on [say] goes to the window as the
+/// daemon's messages, [end] ends the stream as the daemon does after its summary, [fail] ends it with a status.
+class FakeEchoRun<Request, Reply> {
+  FakeEchoRun(this.request) {
+    _messages = StreamController<Reply>(onCancel: () => _released = true);
+  }
+
+  final Request request;
+  late final StreamController<Reply> _messages;
+
+  Stream<Reply> get messages => _messages.stream;
+
+  // the stream was let go: by the window's cancel, or by the end the daemon gave it (which the server also lets go of)
+  bool _released = false;
+  bool _ended = false;
+
+  /// The window cancelled the call before the daemon ended it: the daemon's side of it is closed.
+  bool get cancelled => _released && !_ended;
+
+  void say(Reply message) => _messages.add(message);
+
+  Future<void> end() {
+    _ended = true;
+    return _messages.close();
+  }
+
+  void fail(GrpcError error) {
+    _ended = true;
+    _messages.addError(error);
+    unawaited(_messages.close());
+  }
+}
+
+/// NikoService of the fake: the rule-sets, the store's changes, Ping and Trace as the daemon answers them; for a boxdd-only daemon
 /// GetInfo and Connect stand in with UNIMPLEMENTED, and with [FakeDaemonServer.niko] they answer. Everything else is
 /// refused as a boxdd-only daemon does, UNIMPLEMENTED, but through a registered service, so package:grpc drains unary
 /// requests cleanly (an unregistered service leaves the HTTP/2 stream open and blocks Server.shutdown).
@@ -494,6 +551,18 @@ class _Niko extends nk.NikoServiceBase {
       lock.complete();
     }
     return nk.Empty();
+  }
+
+  @override
+  Stream<nk.PingReply> ping(ServiceCall call, nk.PingRequest request) async* {
+    final run = daemon._echoRun(request, daemon.pings);
+    yield* run.messages;
+  }
+
+  @override
+  Stream<nk.TraceReply> trace(ServiceCall call, nk.TraceRequest request) async* {
+    final run = daemon._echoRun(request, daemon.traces);
+    yield* run.messages;
   }
 
   @override

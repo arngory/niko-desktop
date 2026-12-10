@@ -13,7 +13,9 @@ import '../state/profiles_feed.dart';
 import '../state/route_check.dart';
 import '../state/rules_feed.dart';
 import '../state/settings_feed.dart';
+import '../state/ping_tool.dart';
 import '../state/stun_tool.dart';
+import '../state/trace_tool.dart';
 import '../state/window_settings.dart';
 import '../theme/niko_theme.dart';
 import '../settings/settings_screen.dart';
@@ -64,6 +66,8 @@ class _NikoShellState extends State<NikoShell> {
   late LogFeed _log;
   late ConnectionsFeed _connections;
   late StunTool _stun;
+  late PingTool _ping;
+  late TraceTool _trace;
   late ProfilesFeed _profiles;
   late RulesFeed _rules;
   late SettingsFeed _settings;
@@ -95,6 +99,8 @@ class _NikoShellState extends State<NikoShell> {
     _log = LogFeed(widget.controller, saveTo: widget.saveTo);
     _connections = ConnectionsFeed(widget.controller);
     _stun = StunTool(widget.controller);
+    _ping = PingTool(widget.controller);
+    _trace = TraceTool(widget.controller);
     _profiles = ProfilesFeed(widget.controller);
     _rules = RulesFeed(widget.controller);
     _settings = SettingsFeed(widget.controller);
@@ -107,6 +113,8 @@ class _NikoShellState extends State<NikoShell> {
     _log.dispose();
     _connections.dispose();
     _stun.dispose();
+    _ping.dispose();
+    _trace.dispose();
     _profiles.dispose();
     _rules.dispose();
     _settings.dispose();
@@ -283,7 +291,7 @@ class _NikoShellState extends State<NikoShell> {
                 listenable: Listenable.merge([_rules, state]),
                 builder: (context, _) => RulesScreen(feed: _rules, linked: state.link == LinkPhase.ready),
               ),
-              AppSection.log => LogScreen(feed: _log, stun: _stun),
+              AppSection.log => LogScreen(feed: _log, stun: _stun, ping: _ping, trace: _trace),
               AppSection.settings => ListenableBuilder(
                 listenable: _settings,
                 builder: (context, _) => SettingsScreen(

@@ -29,6 +29,19 @@ class TestRun {
   bool cancelled = false;
 }
 
+/// A Ping or a Trace the window asked (NikoService.Ping, Trace): its host, the steps the test gives it, and whether
+/// the window cancelled the call.
+class EchoRun<T> {
+  EchoRun(this.host, [this.count = 0]) {
+    steps = StreamController<T>(onCancel: () => cancelled = true);
+  }
+
+  final String host;
+  final int count;
+  late final StreamController<T> steps;
+  bool cancelled = false;
+}
+
 /// A daemon in memory: the test says what the core does, and reads what the window asked.
 class MemoryDaemon implements Daemon {
   final status = StreamController<ServiceState>.broadcast();
@@ -96,6 +109,29 @@ class MemoryDaemon implements Daemon {
 
   /// The STUN test: each run gets a stream of its own, fed by the test.
   final stunRuns = <(String, StreamController<StunProgress>)>[];
+  /// Ping and Trace: each run gets a stream of its own, fed by the test; a run the daemon refuses at once is an error
+  /// the call fails with ([echoRefusal]).
+  final pingRuns = <EchoRun<PingStep>>[];
+  final traceRuns = <EchoRun<TraceStep>>[];
+  Object? echoRefusal;
+  @override
+  Stream<PingStep> ping(String host, {int count = 0}) {
+    final refusal = echoRefusal;
+    if (refusal != null) return Stream.error(refusal);
+    final run = EchoRun<PingStep>(host, count);
+    pingRuns.add(run);
+    return run.steps.stream;
+  }
+
+  @override
+  Stream<TraceStep> trace(String host) {
+    final refusal = echoRefusal;
+    if (refusal != null) return Stream.error(refusal);
+    final run = EchoRun<TraceStep>(host);
+    traceRuns.add(run);
+    return run.steps.stream;
+  }
+
   /// NikoService's version: 1 for a daemon without the store and Connect.
   int api = 1;
   @override
@@ -1123,7 +1159,7 @@ void main() {
       await openLog(tester);
       expect(find.text('Инструменты'), findsOneWidget);
       expect(find.text('Поведение NAT'), findsOneWidget);
-      await tester.enterText(find.byType(EditableText), 'stun.example.net:3478');
+      await tester.enterText(find.byType(EditableText).first, 'stun.example.net:3478');
       await tester.tap(find.text('Определить'));
       await tester.pump();
       expect(daemon.stunRuns.single.$1, 'stun.example.net:3478');
@@ -1153,7 +1189,7 @@ void main() {
       await picture('log_tools_dark');
 
       // Enter in the field runs it again; a failure is said in the daemon's words
-      await tester.showKeyboard(find.byType(EditableText));
+      await tester.showKeyboard(find.byType(EditableText).first);
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pump();
       expect(daemon.stunRuns, hasLength(2));
@@ -1206,7 +1242,7 @@ void main() {
       for (var i = 0; i < 6; i++) {
         await tester.pump();
       }
-      await tester.enterText(find.byType(EditableText), 'stun.example.net:3478');
+      await tester.enterText(find.byType(EditableText).first, 'stun.example.net:3478');
       await tester.pump();
       expect(find.text('line 200'), findsOneWidget);
       tester.view.physicalSize = const Size(800, 720);
