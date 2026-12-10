@@ -392,6 +392,10 @@ class NikoStrings {
   String get setLoginHint =>
       _ru ? 'Без пароля вход открыт. Пустой пользователь — user' : 'With no password, no login is asked. An empty user is “user”';
   String get setLanAccess => _ru ? 'Пускать из локальной сети' : 'Let the LAN in';
+  // as the phone's inbound_lan_sub: the port open to the network always asks for a login
+  String get setLanAccessSub => _ru ? 'Только с пользователем и паролем' : 'Only with the user and the password';
+  String get copied => _ru ? 'Скопировано' : 'Copied';
+  String get copy => _ru ? 'Копировать' : 'Copy';
   String get setExperiments => _ru ? 'Опыты' : 'Experiments';
   String get setRefuseQuic => _ru ? 'QUIC → TCP на потоковых профилях' : 'QUIC → TCP on stream profiles';
   String get setNoPingReply => _ru ? 'Не отвечать на ping за сервер' : 'No ping reply for the server';
@@ -448,8 +452,8 @@ class NikoStrings {
   String get ruleName => _ru ? 'Название' : 'Name';
   String get ruleDomains => _ru ? 'Домены' : 'Domains';
   String get ruleDomainsHint => _ru
-      ? 'По одному в строке: суффикс, full:, domain:, keyword:, regexp:; srs:https://… — набор правил'
-      : 'One a line: a suffix, full:, domain:, keyword:, regexp:; srs:https://… a rule-set';
+      ? 'По одному в строке: суффикс, full:, domain:, keyword:, regexp:; srs:https://… или rule-set:https://… — набор правил'
+      : 'One a line: a suffix, full:, domain:, keyword:, regexp:; srs:https://… or rule-set:https://… a rule-set';
   String get ruleIp => 'IP';
   String get rulePort => _ru ? 'Порт' : 'Port';
   String get ruleSourcePort => _ru ? 'Порт источника' : 'Source port';
@@ -488,6 +492,16 @@ class NikoStrings {
   String get ruleSetsUpdate => _ru ? 'Обновить' : 'Update';
   String get ruleSetsUpdating => _ru ? 'Обновление…' : 'Updating…';
   String get ruleSetsFailed => _ru ? 'Наборы не обновлены' : 'The rule-sets were not updated';
+  // the service fetches a user's lists through that user's own running core alone (D-RULES-03)
+  String get ruleSetsNoCore => _ru
+      ? 'Наборы скачиваются через подключение: пока оно выключено, «Обновить» недоступно, а нужные наборы ждут подключения'
+      : 'Rule-sets are fetched through the connection: while it is off, Update is not available and the lists wait for it';
+  String get ruleSetsWaitNotice => _ru
+      ? 'Нет подключения: наборы скачаются, когда вы подключитесь'
+      : 'Not connected: the rule-sets are fetched once you connect';
+  String get ruleSetsRunningNotice => _ru ? 'Обновление наборов уже идёт' : 'An update of the rule-sets is already running';
+  String get ruleSetWaiting => _ru ? 'ждёт подключения' : 'waits for a connection';
+  String get ruleSetPending => _ru ? 'новая версия применится при следующем подключении' : 'a newer version applies at the next connection';
   String get ruleSetNotYet => _ru ? 'ещё не скачан' : 'not fetched yet';
   String get ruleSetNotHttps => _ru ? 'не https: не скачивается' : 'not https: never fetched';
   String get ruleSetOff => _ru ? 'правило выключено' : 'its rule is off';
