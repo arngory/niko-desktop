@@ -46,6 +46,7 @@ class NikoField extends StatefulWidget {
     this.input = FieldInput.text,
     this.mono = false,
     this.trail,
+    this.lines = 6,
   });
 
   final String label;
@@ -54,6 +55,9 @@ class NikoField extends StatefulWidget {
   final FieldInput input;
   final bool mono;
   final Widget? trail;
+
+  /// The lines seen of a [FieldInput.lines] field; more are scrolled.
+  final int lines;
 
   @override
   State<NikoField> createState() => _NikoFieldState();
@@ -122,9 +126,9 @@ class _NikoFieldState extends State<NikoField> {
                       cursorColor: colors.ink,
                       backgroundCursorColor: colors.ink2,
                       selectionColor: colors.ink.withValues(alpha: 0.24),
-                      // a list: six lines seen, more scrolled
-                      minLines: lines ? 6 : null,
-                      maxLines: lines ? 6 : 1,
+                      // a list: its lines seen (six unless asked), more scrolled
+                      minLines: lines ? widget.lines : null,
+                      maxLines: lines ? widget.lines : 1,
                       obscureText: widget.input == FieldInput.secret,
                       obscuringCharacter: '•',
                       keyboardType: switch (widget.input) {

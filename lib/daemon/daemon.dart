@@ -1038,6 +1038,11 @@ abstract interface class Daemon {
   /// A new profile at the end of its group, from its type and bean (NikoService.SaveProfile): its id.
   Future<int> addProfile({required int groupId, required String type, required String beanJson});
 
+  /// A profile's new bean, of the type it has, kept where the profile is (NikoService.SaveProfile with its id). The
+  /// daemon reads the bean strictly: INVALID_ARGUMENT, with its words, for a field the type has not, a value of another
+  /// type or another type than the profile's; NOT_FOUND for a profile deleted meanwhile.
+  Future<void> saveProfile(int id, {required String type, required String beanJson});
+
   /// Deletes the profiles of those ids (NikoService.DeleteProfiles).
   Future<void> deleteProfiles(List<int> ids);
 
@@ -1690,6 +1695,10 @@ class GrpcDaemon implements Daemon {
       (await _niko.saveProfile(niko.Profile(groupId: Int64(groupId), type: type, beanJson: beanJson), options: _short))
           .id
           .toInt();
+
+  @override
+  Future<void> saveProfile(int id, {required String type, required String beanJson}) =>
+      _niko.saveProfile(niko.Profile(id: Int64(id), type: type, beanJson: beanJson), options: _short);
 
   @override
   Future<void> deleteProfiles(List<int> ids) =>

@@ -16,6 +16,7 @@ import 'package:niko_desktop/state/connections_feed.dart';
 import 'package:niko_desktop/state/echo_tool.dart';
 import 'package:niko_desktop/state/log_feed.dart';
 import 'package:niko_desktop/state/ping_tool.dart';
+import 'package:niko_desktop/state/profiles_feed.dart';
 import 'package:niko_desktop/state/rules_feed.dart';
 import 'package:niko_desktop/state/stun_tool.dart';
 import 'package:niko_desktop/state/trace_tool.dart';
@@ -188,6 +189,9 @@ class TracedDaemon implements Daemon {
   @override
   Future<int> addProfile({required int groupId, required String type, required String beanJson}) =>
       _inner.addProfile(groupId: groupId, type: type, beanJson: beanJson);
+  @override
+  Future<void> saveProfile(int id, {required String type, required String beanJson}) =>
+      _inner.saveProfile(id, type: type, beanJson: beanJson);
   @override
   Future<void> deleteProfiles(List<int> ids) => _inner.deleteProfiles(ids);
   @override
@@ -756,6 +760,43 @@ void main() {
       server.open(connection('b', '10.0.0.7:22'));
       await Future<void>.delayed(const Duration(milliseconds: 100));
       expect(feed.open, isEmpty);
+    });
+  });
+
+  group('the profile editor\'s calls (D-PROFILE-01)', () {
+    test('a stored profile\'s bean read and saved where it is; a new one into its group, id 0 on the wire', () async {
+      server.profiles[7] = nikopb.Profile(
+        id: Int64(7),
+        groupId: Int64(3),
+        type: 'trojan',
+        beanJson: '{"serverAddress":"192.0.2.7","password":"test-password"}',
+      );
+      final feed = ProfilesFeed(controller);
+      addTearDown(feed.dispose);
+      final saved = await feed.open(7);
+      expect(saved?.row.type, 'trojan');
+      expect(saved?.beanJson, contains('test-password'));
+      await feed.save(id: 7, type: 'trojan', beanJson: '{"serverAddress":"192.0.2.8","password":"test-password"}');
+      await feed.save(id: 0, groupId: 3, type: 'socks', beanJson: '{"serverAddress":"192.0.2.9"}');
+      expect(server.saves.map((p) => (p.id.toInt(), p.groupId.toInt(), p.type, p.beanJson)), [
+        (7, 0, 'trojan', '{"serverAddress":"192.0.2.8","password":"test-password"}'),
+        (0, 3, 'socks', '{"serverAddress":"192.0.2.9"}'),
+      ]);
+      expect(server.profiles[7]!.groupId.toInt(), 3, reason: 'a stored profile stays in its group');
+    });
+
+    test('a refusal comes with its code and the daemon\'s words; a profile not read says why', () async {
+      server.saveRefusal = GrpcError.invalidArgument('the bean of type "vmess": json: unknown field "uuidd"');
+      final feed = ProfilesFeed(controller);
+      addTearDown(feed.dispose);
+      await expectLater(
+        feed.save(id: 0, type: 'vmess', beanJson: '{"uuidd":""}'),
+        throwsA(isA<GrpcError>()
+            .having((e) => e.code, 'code', StatusCode.invalidArgument)
+            .having((e) => e.message, 'message', contains('unknown field "uuidd"'))),
+      );
+      expect(await feed.open(9), isNull);
+      expect(feed.error, 'no such profile');
     });
   });
 

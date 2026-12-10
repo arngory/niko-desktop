@@ -397,12 +397,32 @@ class MemoryDaemon implements Daemon {
     return {...settingValues};
   }
 
+  /// The beans of the profiles, by id, where the test gives them; else a profile's bean is its id alone.
+  final profileBeans = <int, String>{};
+
+  /// What the editor saved (NikoService.SaveProfile): a stored profile's new bean, or a new profile's (id 0) and its
+  /// group; set, [saveRefusal] is the daemon's answer to either.
+  final savedProfiles = <({int id, int groupId, String type, String beanJson})>[];
+  GrpcError? saveRefusal;
+
   @override
   Future<SavedProfile> profile(int id) async =>
-      SavedProfile(row: profileRows.firstWhere((p) => p.id == id), beanJson: '{"id":$id}');
+      SavedProfile(row: profileRows.firstWhere((p) => p.id == id), beanJson: profileBeans[id] ?? '{"id":$id}');
+
+  @override
+  Future<void> saveProfile(int id, {required String type, required String beanJson}) async {
+    if (saveRefusal case final refusal?) throw refusal;
+    final at = profileRows.indexWhere((p) => p.id == id);
+    if (at < 0) throw GrpcError.notFound('no such profile');
+    savedProfiles.add((id: id, groupId: profileRows[at].groupId, type: type, beanJson: beanJson));
+    profileBeans[id] = beanJson;
+    _changed(StoreKind.profiles, [id]);
+  }
 
   @override
   Future<int> addProfile({required int groupId, required String type, required String beanJson}) async {
+    if (saveRefusal case final refusal?) throw refusal;
+    savedProfiles.add((id: 0, groupId: groupId, type: type, beanJson: beanJson));
     final id = ++_nextId;
     final was = beans[beanJson];
     profileRows.add(ProfileRow(

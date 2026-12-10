@@ -5,9 +5,10 @@
 // slice 1), and a share link imported into its store is seen through Watch and kept through the daemon's restart
 // (slice 4); then the core's log and its connections, one of which is closed from here (D-LOG-01, D-CONN-01); the NAT
 // tool against a STUN server here. Then Connect (slice 7): a SOCKS5 profile of a server here, its config built by the
-// daemon, a request through it. Runs where NIKO_DAEMON names nikod's executable (CI: on Windows and on Linux); skipped
-// otherwise. What it takes from Niko's repository (its golden fixtures) is read from the checkout NIKO_ROOT names,
-// ../niko (a clone of arngory/niko beside this one) by default.
+// daemon, a request through it. The profile editor's beans: a new profile of each kind with a form, filled as the
+// form fills it, taken as written; one edited in place. Runs where NIKO_DAEMON names nikod's executable (CI: on
+// Windows and on Linux); skipped otherwise. What it takes from Niko's repository (its golden fixtures) is read from the
+// checkout NIKO_ROOT names, ../niko (a clone of arngory/niko beside this one) by default.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -19,10 +20,13 @@ import 'package:protobuf/well_known_types/google/protobuf/empty.pb.dart';
 import 'package:niko_desktop/daemon/daemon.dart';
 import 'package:niko_desktop/daemon/endpoint.dart';
 import 'package:niko_desktop/gen/daemon/managed_service.pbgrpc.dart';
+import 'package:niko_desktop/screens/profile_editor.dart';
 import 'package:niko_desktop/state/connection_controller.dart';
 import 'package:niko_desktop/state/connections_feed.dart';
 import 'package:niko_desktop/state/log_feed.dart';
 import 'package:niko_desktop/state/stun_tool.dart';
+
+import 'profile_forms.dart';
 
 Future<int> freePort() async {
   final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
@@ -642,6 +646,78 @@ void main() {
       // the core stops as one the window started does
       await daemon.stop();
       await until(() async => !await listening(mixedPort), 'the local proxy closed');
+    },
+  );
+
+  test(
+    'the profile editor\'s beans: each form filled as a user would, taken as written; one edited in place',
+    skip: nikod.isEmpty ? 'NIKO_DAEMON is not set' : false,
+    timeout: const Timeout(Duration(minutes: 2)),
+    () async {
+      final work = await Directory.systemTemp.createTemp('niko-profiles-');
+      final daemonPort = await freePort();
+      final log = <String>[];
+      final process = await runDaemon(nikod, daemonPort, work, log);
+      final daemon = GrpcDaemon.dev(DevEndpoint.parse('127.0.0.1:$daemonPort')!);
+      addTearDown(() async {
+        await daemon.close();
+        process.kill();
+        // ignore: avoid_print
+        print('--- the daemon said\n${log.join('\n')}');
+        try {
+          await work.delete(recursive: true);
+        } catch (_) {
+          // Windows may still hold a file of the killed daemon
+        }
+      });
+      await until(() => daemon.version().then((_) => true, onError: (Object _) => false), 'the daemon to answer');
+
+      // a new profile of each kind with a form: the editor's seed, every field of the form filled through the
+      // editor's own setters (formFills, which the editor's widget test holds to the form), saved as the editor
+      // saves it; read back, of its type, every field as written (the daemon reads a bean strictly: a field it has
+      // not, or a value of another type, is refused)
+      final stored = <String, int>{};
+      for (final kind in ProfileKind.all.where((kind) => kind.form)) {
+        final bean = filledBean(kind);
+        final int id;
+        try {
+          id = await daemon.addProfile(groupId: 0, type: bean.type, beanJson: bean.json);
+        } on GrpcError catch (e) {
+          fail('${kind.label}: refused, ${e.codeName}: ${e.message}');
+        }
+        final saved = await daemon.profile(id);
+        expect(saved.row.type, kind.type, reason: kind.label);
+        expect(saved.row.name, bean.text('name'), reason: kind.label);
+        final read = ProfileBean.decode(saved.beanJson)!;
+        expect(ProfileKind.of(saved.row.type, read).label, kind.label);
+        for (final fill in formFills[kind.label]!) {
+          expect(read[fill.key], fill.written, reason: '${kind.label}: ${fill.key}');
+        }
+        stored[kind.label] = id;
+      }
+
+      // the daemon reads strictly, so what it took is no accident: a field no bean has is refused
+      await expectLater(
+        daemon.addProfile(
+          groupId: 0,
+          type: 'vmess',
+          beanJson: jsonEncode({...filledBean(ProfileKind.all[0]).fields, 'noSuchField': 1}),
+        ),
+        throwsA(isA<GrpcError>().having((e) => e.code, 'code', StatusCode.invalidArgument)),
+      );
+
+      // a stored profile edited in place: its bean as read, two fields of the form changed, the rest as it was
+      final id = stored['VLESS']!;
+      final before = ProfileBean.decode((await daemon.profile(id)).beanJson)!;
+      final edited = ProfileBean('vmess', {...before})
+        ..setText('sni', 'www.example.com')
+        ..setNumber('serverPort', '8443');
+      await daemon.saveProfile(id, type: edited.type, beanJson: edited.json);
+      final after = await daemon.profile(id);
+      expect(ProfileBean.decode(after.beanJson), {...before, 'sni': 'www.example.com', 'serverPort': 8443});
+      expect((await daemon.profiles()).map((row) => row.id), containsAll(stored.values));
+      // ignore: avoid_print
+      print('profiles: ${stored.length} kinds taken as written (${stored.keys.join(', ')}); VLESS $id edited in place');
     },
   );
 
