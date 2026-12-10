@@ -14,6 +14,121 @@ import 'dart:core' as $core;
 
 import 'package:protobuf/protobuf.dart' as $pb;
 
+class PingProbe_Outcome extends $pb.ProtobufEnum {
+  static const PingProbe_Outcome OUTCOME_UNSPECIFIED =
+      PingProbe_Outcome._(0, _omitEnumNames ? '' : 'OUTCOME_UNSPECIFIED');
+
+  /// an echo reply
+  static const PingProbe_Outcome REPLY =
+      PingProbe_Outcome._(1, _omitEnumNames ? '' : 'REPLY');
+
+  /// no answer within the timeout
+  static const PingProbe_Outcome TIMEOUT =
+      PingProbe_Outcome._(2, _omitEnumNames ? '' : 'TIMEOUT');
+
+  /// destination unreachable, with the ICMP code as it came (IPv4 13 and IPv6 1: prohibited, a raycontrol node's
+  /// answer for an address it does not ping)
+  static const PingProbe_Outcome UNREACHABLE =
+      PingProbe_Outcome._(3, _omitEnumNames ? '' : 'UNREACHABLE');
+
+  /// time exceeded on the way
+  static const PingProbe_Outcome TIME_EXCEEDED =
+      PingProbe_Outcome._(4, _omitEnumNames ? '' : 'TIME_EXCEEDED');
+
+  /// the echo is larger than the way takes: mtu says the largest packet that passes
+  static const PingProbe_Outcome TOO_BIG =
+      PingProbe_Outcome._(5, _omitEnumNames ? '' : 'TOO_BIG');
+
+  static const $core.List<PingProbe_Outcome> values = <PingProbe_Outcome>[
+    OUTCOME_UNSPECIFIED,
+    REPLY,
+    TIMEOUT,
+    UNREACHABLE,
+    TIME_EXCEEDED,
+    TOO_BIG,
+  ];
+
+  static final $core.List<PingProbe_Outcome?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 5);
+  static PingProbe_Outcome? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const PingProbe_Outcome._(super.value, super.name);
+}
+
+/// How the profile shows its node, which is hop 0.
+class TraceStart_Node extends $pb.ProtobufEnum {
+  /// no node: the outbound sends from this computer (direct, in a config of the user's own): hop 1 is the first
+  /// router from here and there is no hop 0
+  static const TraceStart_Node NODE_NONE =
+      TraceStart_Node._(0, _omitEnumNames ? '' : 'NODE_NONE');
+
+  /// the node sends the echoes itself, with the hop limit asked (a naive profile, raycontrol icmp-v1): hop 1 is
+  /// its gateway. Hop 0 is timed by an echo to loopback each round, which the node refuses at once without sending
+  /// anything (icmp-v1 §2, "prohibited"): the tunnel's round trip and nothing else
+  static const TraceStart_Node NODE_SENDS =
+      TraceStart_Node._(1, _omitEnumNames ? '' : 'NODE_SENDS');
+
+  /// the tunnel carries whole IP packets and its far end routes them (WireGuard): it answers the hop limit 1
+  /// itself, which is hop 0, and hop 1 is the hop limit 2
+  static const TraceStart_Node NODE_ROUTES =
+      TraceStart_Node._(2, _omitEnumNames ? '' : 'NODE_ROUTES');
+
+  static const $core.List<TraceStart_Node> values = <TraceStart_Node>[
+    NODE_NONE,
+    NODE_SENDS,
+    NODE_ROUTES,
+  ];
+
+  static final $core.List<TraceStart_Node?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 2);
+  static TraceStart_Node? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const TraceStart_Node._(super.value, super.name);
+}
+
+/// How the way ended.
+class TraceSummary_End extends $pb.ProtobufEnum {
+  /// not reached: no answer of the destination's within max_hops, or behind the hops that keep silent
+  static const TraceSummary_End END_NONE =
+      TraceSummary_End._(0, _omitEnumNames ? '' : 'END_NONE');
+
+  /// the destination answered at the last hop
+  static const TraceSummary_End END_DESTINATION =
+      TraceSummary_End._(1, _omitEnumNames ? '' : 'END_DESTINATION');
+
+  /// a router said destination unreachable: the last hop is the one it did not pass the probe on to, one behind
+  /// where that router answered "time exceeded" (where it never did, the hop of the probe it refused)
+  /// (a node that sends the echoes itself answers for the address itself: that ends the way at hop 0)
+  static const TraceSummary_End END_UNREACHABLE =
+      TraceSummary_End._(2, _omitEnumNames ? '' : 'END_UNREACHABLE');
+
+  /// a router said the echo is too big: the last hop, as with unreachable
+  static const TraceSummary_End END_TOO_BIG =
+      TraceSummary_End._(3, _omitEnumNames ? '' : 'END_TOO_BIG');
+
+  /// not sent: an address a naive node does not ping is refused before the start (INVALID_ARGUMENT, as Ping
+  /// refuses it). A daemon of 1.69.3's test builds sent this for it after the start, with no hops and no probe
+  static const TraceSummary_End END_PROHIBITED =
+      TraceSummary_End._(4, _omitEnumNames ? '' : 'END_PROHIBITED');
+
+  static const $core.List<TraceSummary_End> values = <TraceSummary_End>[
+    END_NONE,
+    END_DESTINATION,
+    END_UNREACHABLE,
+    END_TOO_BIG,
+    END_PROHIBITED,
+  ];
+
+  static final $core.List<TraceSummary_End?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 4);
+  static TraceSummary_End? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const TraceSummary_End._(super.value, super.name);
+}
+
 class Change_Kind extends $pb.ProtobufEnum {
   static const Change_Kind KIND_UNSPECIFIED =
       Change_Kind._(0, _omitEnumNames ? '' : 'KIND_UNSPECIFIED');
