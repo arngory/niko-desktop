@@ -8,11 +8,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:niko_desktop/app.dart';
 import 'package:niko_desktop/daemon/daemon.dart';
 import 'package:niko_desktop/l10n/strings.dart';
+import 'package:niko_desktop/screens/faq_screen.dart';
+import 'package:niko_desktop/screens/share_dialog.dart';
+import 'package:niko_desktop/settings/settings_screen.dart';
 import 'package:niko_desktop/state/connection_controller.dart';
 import 'package:niko_desktop/state/window_settings.dart';
 import 'package:niko_desktop/ui/connect_button.dart';
 import 'package:niko_desktop/ui/controls.dart';
 import 'package:niko_desktop/ui/fields.dart';
+import 'package:niko_desktop/ui/qr_code.dart';
 
 import 'fonts.dart';
 
@@ -227,8 +231,14 @@ class MemoryDaemon implements Daemon {
     return ids;
   }
 
+  /// What ShareProfile answers with instead of a link, to test a refusal.
+  Object? shareError;
+
   @override
-  Future<String> shareLink(int id) async => 'socks5://shared.example:1080/#$id';
+  Future<String> shareLink(int id) async {
+    if (shareError case final error?) throw error;
+    return 'socks5://shared.example:1080/#$id';
+  }
 
   /// A subscription's import makes a group of one profile, with what its provider said; the updates the window asked.
   final refreshed = <int>[];
@@ -1872,6 +1882,90 @@ void main() {
     expect(find.text('Вернуть'), findsNothing, reason: 'nothing to undo in a copy');
     await settle(const Duration(seconds: 5));
     expect(find.text('Ссылка на «Хельсинки» скопирована'), findsNothing);
+  });
+
+  testWidgets('Узлы: «Поделиться» opens the link hidden, shows it with its code, copies it', (tester) async {
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String?;
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    await show(tester, brightness: Brightness.light);
+    await core(tester, ServicePhase.idle);
+    daemon.groupRows = [const GroupRow(id: 1, name: '', ungrouped: true, profiles: 1)];
+    daemon.profileRows = [
+      const ProfileRow(id: 4, groupId: 1, order: 1, type: 'naive', name: 'Хельсинки', address: '203.0.113.7:443'),
+    ];
+    Future<void> settle() async {
+      for (var i = 0; i < 8; i++) {
+        await tester.pump();
+      }
+    }
+
+    await tester.tap(find.text('Узлы'));
+    await settle();
+    await tester.tap(find.bySemanticsLabel('Поделиться «Хельсинки»'));
+    await settle();
+    // the link carries the profile's keys: dots, and no code, until it is asked for
+    expect(find.byType(ShareDialog), findsOneWidget);
+    expect(find.text('socks5://shared.example:1080/#4'), findsNothing);
+    expect(find.byType(NikoQrCode), findsNothing);
+    await tester.tap(find.text('Показать'));
+    await settle();
+    expect(find.text('socks5://shared.example:1080/#4'), findsOneWidget);
+    expect(find.byType(NikoQrCode), findsOneWidget);
+    await tester.tap(find.text('Копировать'));
+    await settle();
+    expect(copied, 'socks5://shared.example:1080/#4');
+    expect(find.text('Скопировано'), findsOneWidget);
+    await tester.tap(find.text('Закрыть'));
+    await settle();
+    expect(find.byType(ShareDialog), findsNothing);
+  });
+
+  testWidgets('Узлы: «Поделиться» refused: the window\'s words by the code, the daemon\'s sentence under them', (tester) async {
+    await show(tester, brightness: Brightness.light);
+    await core(tester, ServicePhase.idle);
+    daemon.groupRows = [const GroupRow(id: 1, name: '', ungrouped: true, profiles: 1)];
+    daemon.profileRows = [
+      const ProfileRow(id: 4, groupId: 1, order: 1, type: 'naive', name: 'Хельсинки', address: '203.0.113.7:443'),
+    ];
+    daemon.shareError = GrpcError.failedPrecondition('profile 4\'s secrets cannot be opened here');
+    Future<void> settle() async {
+      for (var i = 0; i < 8; i++) {
+        await tester.pump();
+      }
+    }
+
+    await tester.tap(find.text('Узлы'));
+    await settle();
+    await tester.tap(find.bySemanticsLabel('Поделиться «Хельсинки»'));
+    await settle();
+    expect(find.text('Ссылку на этот профиль дать нельзя'), findsOneWidget);
+    expect(find.text('profile 4\'s secrets cannot be opened here'), findsOneWidget);
+    expect(find.text('Показать'), findsNothing);
+    await tester.tap(find.text('Закрыть'));
+    await settle();
+    expect(find.byType(ShareDialog), findsNothing);
+  });
+
+  testWidgets('Настройки: the help opens from About and goes back', (tester) async {
+    await show(tester, brightness: Brightness.light, size: const Size(1040, 2240));
+    await core(tester, ServicePhase.idle);
+    await tester.tap(find.text('Настройки'));
+    for (var i = 0; i < 6; i++) {
+      await tester.pump();
+    }
+    await tester.tap(find.text('Справка и частые вопросы'));
+    await tester.pump();
+    expect(find.text('Частые вопросы'), findsOneWidget);
+    expect(find.text('Как поделиться профилем?'.toUpperCase()), findsOneWidget);
+    expect(find.byType(SettingsScreen), findsNothing);
+    await tester.tap(find.text('Назад'));
+    await tester.pump();
+    expect(find.byType(FaqScreen), findsNothing);
+    expect(find.byType(SettingsScreen), findsOneWidget);
   });
 
   testWidgets('Настройки: the daemon\'s settings; a change written at once, a refused one read back', (tester) async {

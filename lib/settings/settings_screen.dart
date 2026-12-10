@@ -30,6 +30,7 @@ class SettingsScreen extends StatefulWidget {
     this.coreVersion = '',
     this.nikoVersion = '',
     this.notice,
+    this.onFaq,
     this.newPassword = newLanPassword,
   });
 
@@ -54,6 +55,9 @@ class SettingsScreen extends StatefulWidget {
   /// What is shown in place of the daemon's sections, a title and what to know under it: no link to the daemon, the
   /// settings not read; an empty title: nothing yet (they are being read); null: the daemon's sections are shown.
   final (String, String)? notice;
+
+  /// Opens the help (FaqScreen) from About; null: no row for it.
+  final VoidCallback? onFaq;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -428,6 +432,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           foregroundPainter: _AboutHairline(colors.line),
           child: NikoInfoRow(title: _s.setUpdateKey, value: updateSigningKey),
         ),
+        if (widget.onFaq case final open?) NikoLinkRow(title: _s.faqOpen, divider: true, onPressed: open),
       ]);
 
   @override

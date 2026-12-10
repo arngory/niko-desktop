@@ -17,6 +17,8 @@ dependencies:
   # the worker's handshake on Windows (lib/daemon/release.dart): HMAC-SHA256, and HTTP/2 over the worker's socket
   crypto: ^3.0.6
   http2: ^2.3.1
+  # the QR code of a profile's link (lib/ui/qr_code.dart): pure Dart, BSD-3
+  qr: 4.0.1
 
 dev_dependencies:
   flutter_test:

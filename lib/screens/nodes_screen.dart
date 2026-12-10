@@ -13,6 +13,7 @@ import '../ui/format.dart';
 import '../ui/header.dart';
 import '../ui/icons.dart';
 import '../ui/pressable.dart';
+import 'share_dialog.dart';
 
 /// Узлы (B-Profiles, D-MAIN-07): the groups beside the profiles of the one chosen; a profile pressed is the one the
 /// window connects with; one is added from a link (+) and deleted, with a way back for a while. A subscription's
@@ -68,6 +69,7 @@ class NodesScreen extends StatelessWidget {
           onPressed: () => feed.select(p.id),
           onDelete: () => feed.delete(p),
           onShare: share ? () => feed.share(p, copyText) : null,
+          onShareDialog: share ? () => feed.openShare(p) : null,
           onEdit: share && onEdit != null ? () => onEdit!(p) : null,
         );
       }
@@ -169,7 +171,7 @@ class NodesScreen extends StatelessWidget {
           ],
         ];
 
-    return LayoutBuilder(
+    final layout = LayoutBuilder(
       builder: (context, constraints) {
         final pad = constraints.maxWidth < NikoHeader.narrow ? NikoSpace.s4 : NikoSpace.s8;
         final available = constraints.maxWidth - 2 * pad;
@@ -216,6 +218,21 @@ class NodesScreen extends StatelessWidget {
           ],
         );
       },
+    );
+    final sharing = feed.sharing;
+    if (sharing == null) return layout;
+    return Stack(
+      children: [
+        layout,
+        ShareDialog(
+          key: ValueKey('share-${sharing.id}'),
+          name: sharing.name,
+          strings: strings,
+          load: () => feed.linkOf(sharing),
+          copy: copyText,
+          onClose: feed.closeShare,
+        ),
+      ],
     );
   }
 }
@@ -528,6 +545,7 @@ class _ProfileRow extends StatelessWidget {
     required this.onPressed,
     required this.onDelete,
     this.onShare,
+    this.onShareDialog,
     this.onEdit,
   });
 
@@ -541,6 +559,9 @@ class _ProfileRow extends StatelessWidget {
   final VoidCallback onDelete;
   /// null: no link to copy (a node's profile)
   final VoidCallback? onShare;
+
+  /// null: no link to give (a node's profile): «Поделиться», the link and its QR code in a dialog
+  final VoidCallback? onShareDialog;
 
   /// Opens it in the editor; null: not edited here (a node's profile)
   final VoidCallback? onEdit;
@@ -611,6 +632,14 @@ class _ProfileRow extends StatelessWidget {
               muted: true,
               small: true,
               onPressed: onShare,
+            ),
+          if (onShareDialog != null)
+            NikoIconButton(
+              icon: NikoIcons.export,
+              label: strings.shareOpen(profile.name),
+              muted: true,
+              small: true,
+              onPressed: onShareDialog,
             ),
           NikoIconButton(
             icon: NikoIcons.trash,

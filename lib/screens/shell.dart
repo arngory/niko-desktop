@@ -23,6 +23,7 @@ import '../ui/header.dart';
 import 'add_screen.dart';
 import 'check_screen.dart';
 import 'connections_screen.dart';
+import 'faq_screen.dart';
 import 'log_screen.dart';
 import 'main_screen.dart';
 import 'nodes_screen.dart';
@@ -74,6 +75,8 @@ class _NikoShellState extends State<NikoShell> {
   late SettingsFeed _settings;
   late RouteCheckController _routeCheck;
   bool _adding = false;
+  // the help shown in the place of the settings
+  bool _faq = false;
 
   /// The profile in the editor, in the section Узлы; null: none.
   ProfileDraft? _editing;
@@ -183,6 +186,7 @@ class _NikoShellState extends State<NikoShell> {
     setState(() {
       _section = section;
       _adding = false;
+      _faq = false;
       _editing = null;
     });
     // the section Узлы reads the store anew, as when it was not followed on the main screen
@@ -314,12 +318,14 @@ class _NikoShellState extends State<NikoShell> {
                 builder: (context, _) => RulesScreen(feed: _rules, linked: state.link == LinkPhase.ready),
               ),
               AppSection.log => LogScreen(feed: _log, stun: _stun, ping: _ping, trace: _trace),
+              AppSection.settings when _faq => FaqScreen(onBack: () => setState(() => _faq = false)),
               AppSection.settings => ListenableBuilder(
                 listenable: _settings,
                 builder: (context, _) => SettingsScreen(
                   values: _settings,
                   window: widget.settings,
                   strings: strings,
+                  onFaq: () => setState(() => _faq = true),
                   coreVersion: state.link == LinkPhase.ready ? state.coreVersion : '',
                   nikoVersion: state.link == LinkPhase.ready ? state.nikoVersion : '',
                   onLanguage: (lang) {

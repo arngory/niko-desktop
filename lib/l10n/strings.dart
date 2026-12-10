@@ -611,5 +611,122 @@ class NikoStrings {
   String get checkRecent => _ru ? 'Недавние' : 'Recent';
   String get checkClearRecent => _ru ? 'Очистить недавние' : 'Clear recent';
   String get checkSteps => _ru ? 'Шаги' : 'Steps';
+  String shareOpen(String name) => _ru ? 'Поделиться «$name»' : 'Share “$name”';
+  String shareTitle(String name) => _ru ? 'Поделиться «$name»' : 'Share “$name”';
+  String get close => _ru ? 'Закрыть' : 'Close';
+  String get shareShow => _ru ? 'Показать' : 'Show';
+  String get shareHide => _ru ? 'Скрыть' : 'Hide';
+  String get shareHidden => _ru ? 'Ссылка скрыта' : 'The link is hidden';
+  String shareQrLabel(String name) => _ru ? 'QR-код ссылки на «$name»' : 'QR code of the link to “$name”';
+  String get shareQrTooLong => _ru ? 'Ссылка слишком длинная для QR-кода: скопируйте её' : 'The link is too long for a QR code: copy it';
+  String get shareCopyFailed => _ru ? 'Не скопировано' : 'Not copied';
+
+  /// What the window says of a ShareProfile that failed, by the code the daemon answered it with; its sentence stands
+  /// under it.
+  String shareFailure(int? code) => switch (code) {
+        StatusCode.notFound => _ru ? 'Такого профиля уже нет' : 'There is no such profile any more',
+        StatusCode.failedPrecondition =>
+          _ru ? 'Ссылку на этот профиль дать нельзя' : 'There is no link to give for this profile',
+        StatusCode.unimplemented =>
+          _ru ? 'У профиля этого типа ссылки нет' : 'A profile of this type has no link',
+        StatusCode.unavailable => _ru ? 'Служба не отвечает' : 'The service does not answer',
+        StatusCode.deadlineExceeded => _ru ? 'Служба не ответила вовремя' : 'The service did not answer in time',
+        _ => _ru ? 'Ссылку получить не удалось' : 'The link could not be had',
+      };
+
+  String get faqOpen => _ru ? 'Справка и частые вопросы' : 'Help and common questions';
+  String get faqTitle => _ru ? 'Частые вопросы' : 'Common questions';
+  String get faqSubtitle => _ru ? 'Коротко о том, что умеет окно' : 'A short guide to what the window does';
+  String get back => _ru ? 'Назад' : 'Back';
+
+  /// The questions and their answers; each says only what the window does now.
+  List<(String, String)> get faqEntries => _ru
+      ? const [
+          (
+            'Прокси или VPN?',
+            'Режим выбирают в «Настройках» и на главной под статусом. В режиме «Прокси» ядро слушает местный порт '
+                '(«Настройки → Вход для программ»), и программы подключаются к нему; при включённом «Системном прокси» '
+                'система тоже направляется на него. В режиме VPN трафик берётся через виртуальный интерфейс. Режим, '
+                'выбранный на главной, при работающем подключении профиля запускает его заново в новом режиме; выбранный '
+                'в «Настройках» действует со следующего подключения.',
+          ),
+          (
+            'Как добавить профиль?',
+            'В «Узлах» нажмите «+» и вставьте ссылку: одну или несколько, по одной в строке. Ссылка подписки '
+                'добавляет группу, профили приходят с её первым обновлением. Приглашение узла raycontrol '
+                '(rcinv1, RCINV2, RCINV3) или пакет устройства (rcdev1) вставляются там же; если приглашению нужен PIN, '
+                'окно спросит его: 6 цифр от администратора узла. Профиль можно и написать: «Новый профиль» у своей '
+                'группы. «Изменить» (стрелка в строке профиля) открывает его поля: у частых типов форма, у остальных '
+                'JSON. Обновление подписки перезапишет правку её профиля; профили узла raycontrol не меняются.',
+          ),
+          (
+            'Как поделиться профилем?',
+            'В «Узлах» нажмите «Поделиться» в строке профиля: окно покажет ссылку и её QR-код. В ссылке ключи '
+                'профиля, поэтому она скрыта, пока вы не нажмёте «Показать»; отдавайте её только тем, кому доверяете. '
+                'У профилей узла raycontrol такого значка нет: другому устройству нужно своё приглашение.',
+          ),
+          (
+            'Куда пойдёт адрес?',
+            '«Проверка маршрута» берёт адрес и говорит, какое правило его заберёт и пойдёт ли он через прокси, '
+                'напрямую или будет заблокирован. Правила видны в виде «Расширенный». '
+                'А как ядро ведёт себя на деле, видно в «Журнале»; рядом с ним Ping, Трассировка и проверка NAT.',
+          ),
+          (
+            'Пускать из локальной сети',
+            'Переключатель в «Настройки → Вход для программ» открывает порт местного прокси для других устройств. '
+                'Порт всегда закрыт логином: если пароля нет, окно делает его само и показывает, пока он новый; '
+                'нажатие строки копирует значение.',
+          ),
+          (
+            'Журнал и отчёты о сбоях',
+            'В «Журнале» строки ядра можно выделить, скопировать целиком или сохранить в файл («Загрузки»). Если ядро '
+                'упало, над журналом появляется отчёт с действием «Экспорт»: в архиве журнал ядра, без его конфига.',
+          ),
+        ]
+      : const [
+          (
+            'Proxy or VPN?',
+            'The mode is chosen in Settings and on the main screen under the status. In Proxy mode the core listens on '
+                'a local port (Settings → Inbound) and programs connect to it; with “System proxy” on, the system is '
+                'pointed at it too. In VPN mode the traffic is taken through a virtual interface. A mode '
+                'chosen on the main screen restarts a running profile connection in the new mode; one chosen in Settings '
+                'applies at the next connection.',
+          ),
+          (
+            'How do I add a profile?',
+            'In Nodes press “+” and paste a link: one, or several, one a line. A subscription\'s link adds a group, '
+                'its profiles come with its first update. A raycontrol node\'s invite (rcinv1, RCINV2, RCINV3) or a '
+                'device package (rcdev1) goes in the same place; if the invite needs a PIN the window asks for it: '
+                '6 digits from the node\'s administrator. A profile can be written by hand too: “New profile” by a '
+                'group of your own. “Edit” (the arrow in a profile\'s row) opens its fields: a form for the common '
+                'types, JSON for the rest. A subscription\'s update overwrites an edit of its profiles; a raycontrol '
+                'node\'s profiles are not edited.',
+          ),
+          (
+            'How do I share a profile?',
+            'In Nodes press “Share” in the profile\'s row: the window shows its link and a QR code of it. The link '
+                'carries the profile\'s keys, so it is hidden until you press “Show”; give it only to those you trust. '
+                'A raycontrol node\'s profiles have no such button: another device takes an invite of its own.',
+          ),
+          (
+            'Where does an address go?',
+            '“Route check” takes an address and says which rule takes it and whether it goes through the proxy, '
+                'direct or is blocked. The rules show in the Advanced view. What the core does in '
+                'fact is in the Log; beside it are Ping, Trace and the NAT check.',
+          ),
+          (
+            'Let the LAN in',
+            'The switch in Settings → Inbound opens the local proxy\'s port to other devices. The port always asks '
+                'for a login: with no password set the window makes one and shows it while it is new; pressing the '
+                'row copies the value.',
+          ),
+          (
+            'The log and crash reports',
+            'In the Log the core\'s lines can be selected, copied whole or saved to a file (Downloads). If the core '
+                'crashed, a report shows over the log with the action “Export”: the archive has the core\'s log and not its '
+                'config.',
+          ),
+        ];
+
   String get checkNotes => _ru ? 'Заметки ядра' : 'Core notes';
 }
