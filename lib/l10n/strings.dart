@@ -570,8 +570,9 @@ class NikoStrings {
             'Прокси или VPN?',
             'Режим выбирают в «Настройках» и на главной под статусом. В режиме «Прокси» ядро слушает местный порт '
                 '(«Настройки → Вход для программ»), и программы подключаются к нему; при включённом «Системном прокси» '
-                'система тоже направляется на него. В режиме VPN трафик берётся через виртуальный интерфейс. Смена '
-                'режима при работающем ядре запускает его заново.',
+                'система тоже направляется на него. В режиме VPN трафик берётся через виртуальный интерфейс. Режим, '
+                'выбранный на главной, при работающем подключении профиля запускает его заново в новом режиме; выбранный '
+                'в «Настройках» действует со следующего подключения.',
           ),
           (
             'Как добавить профиль?',
@@ -601,7 +602,7 @@ class NikoStrings {
           (
             'Журнал и отчёты о сбоях',
             'В «Журнале» строки ядра можно выделить, скопировать целиком или сохранить в файл («Загрузки»). Если ядро '
-                'упало, над журналом появляется отчёт с действием «Экспорт»: в архиве нет конфига, а в нём ключи.',
+                'упало, над журналом появляется отчёт с действием «Экспорт»: в архиве журнал ядра, без его конфига.',
           ),
         ]
       : const [
@@ -609,8 +610,9 @@ class NikoStrings {
             'Proxy or VPN?',
             'The mode is chosen in Settings and on the main screen under the status. In Proxy mode the core listens on '
                 'a local port (Settings → Inbound) and programs connect to it; with “System proxy” on, the system is '
-                'pointed at it too. In VPN mode the traffic is taken through a virtual interface. Changing the mode '
-                'while the core runs starts it again.',
+                'pointed at it too. In VPN mode the traffic is taken through a virtual interface. A mode '
+                'chosen on the main screen restarts a running profile connection in the new mode; one chosen in Settings '
+                'applies at the next connection.',
           ),
           (
             'How do I add a profile?',
@@ -640,8 +642,8 @@ class NikoStrings {
           (
             'The log and crash reports',
             'In the Log the core\'s lines can be selected, copied whole or saved to a file (Downloads). If the core '
-                'crashed, a report shows over the log with the action “Export”: the archive has no config, which holds '
-                'the keys.',
+                'crashed, a report shows over the log with the action “Export”: the archive has the core\'s log and not its '
+                'config.',
           ),
         ];
 
