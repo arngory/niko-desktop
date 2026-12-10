@@ -16,6 +16,21 @@ enum LinkPhase {
   lost,
 }
 
+/// Why an action of the button failed: the daemon's code and its own sentence, for the screen to put in its own words.
+class ActionFailure {
+  const ActionFailure({required this.message, this.code, this.connect = false});
+
+  /// The daemon's sentence (the failure's own text for a call the window made itself).
+  final String message;
+
+  /// The gRPC code; null for what is not the daemon's answer.
+  final int? code;
+
+  /// It was a Connect (NikoService.Connect): its sentence ends with what runs now, which [ConnectionController.connection]
+  /// says without the sentence being read.
+  final bool connect;
+}
+
 /// The connection as the main screen shows it: the link to the daemon, the core's state, the traffic. D-MAIN-02,
 /// D-MAIN-04, D-MAIN-06.
 class ConnectionController extends ChangeNotifier {
@@ -65,6 +80,24 @@ class ConnectionController extends ChangeNotifier {
   /// Why the last press failed (the config could not be read, the daemon refused it).
   String actionError = '';
 
+  /// The same, with the daemon's code; null where [actionError] is empty.
+  ActionFailure? failure;
+
+  /// What the core runs for the user, as the daemon last said (Info.connection): which profile and in which mode, or
+  /// that none, whatever the selection is. After a failed Connect it is what runs now, not the sentence's tail. Null
+  /// while not asked, and for a daemon that does not tell (before 1.69.2).
+  Connected? connection;
+
+  /// A Connect of NikoService is on its way: the button then cancels it (see [toggle]).
+  bool get connecting => _connecting;
+  bool _connecting = false;
+
+  /// The cancel of that Connect is on its way: the stop waits for the daemon's start to end.
+  bool cancelling = false;
+  bool _cancelled = false;
+  bool _connectFailed = false;
+  int _connectionRead = 0;
+
   bool get hasConfig => _loadConfig != null;
 
   /// The button connects the selected profile through NikoService (Connect), with no config of the window's.
@@ -109,6 +142,7 @@ class ConnectionController extends ChangeNotifier {
       nikoApi = info?.api ?? 0;
       nikoVersion = info?.nikoVersion ?? '';
       coreVersion = (info != null && info.coreVersion.isNotEmpty) ? info.coreVersion : version;
+      connection = info?.connection;
       link = LinkPhase.ready;
       linkError = '';
       notifyListeners();
@@ -133,6 +167,8 @@ class ConnectionController extends ChangeNotifier {
     _dropTraffic();
     // what the core does is not known any more: nothing is claimed about it
     service = const ServiceState(ServicePhase.idle);
+    connection = null;
+    _connectionRead++;
     _retryTimer?.cancel();
     if (link == LinkPhase.ready && !_quickSpent) {
       // A link that worked and dropped is asked again at once, and the window says it is connecting: the gRPC
@@ -159,7 +195,16 @@ class ConnectionController extends ChangeNotifier {
     if (_disposed) return;
     // the link works end to end again: a later drop may be asked again at once
     _quickSpent = false;
+    final before = service.phase;
     service = state;
+    if (state.phase != before) {
+      // what the core runs may have changed with it (another caller's Connect, the daemon's own start)
+      if (!busy && state.phase == ServicePhase.starting) {
+        failure = null;
+        actionError = '';
+      }
+      unawaited(_readConnection());
+    }
     if (state.phase == ServicePhase.started) {
       if (_trafficSubscription == null) {
         final generation = _generation;
@@ -192,51 +237,123 @@ class ConnectionController extends ChangeNotifier {
   }
 
   /// The connect button: starts the core with the config, or with the selected profile in [mode] (null: the
-  /// settings') where the window has no config of its own; or stops it. D-MAIN-04, D-NAV-02.
-  Future<void> toggle({ConnectMode? mode}) => _act(() async {
-        final daemon = _daemon!;
-        switch (service.phase) {
-          case ServicePhase.idle || ServicePhase.fatal:
-            final load = _loadConfig;
-            if (load != null) {
-              await daemon.start(await load());
-            } else if (connectsProfile) {
-              await daemon.connect(0, mode: mode);
-              startedMode = mode;
-            } else {
-              throw StateError('no config to start with');
-            }
-          case ServicePhase.starting || ServicePhase.started:
-            await daemon.stop();
-          case ServicePhase.stopping:
-            break;
-        }
-      });
+  /// settings') where the window has no config of its own; or stops it. While a Connect of the profile is on its way
+  /// the press cancels it. D-MAIN-04, D-NAV-02.
+  Future<void> toggle({ConnectMode? mode}) {
+    if (_connecting) return _cancelConnect();
+    return _act(() async {
+      final daemon = _daemon!;
+      switch (service.phase) {
+        case ServicePhase.idle || ServicePhase.fatal:
+          final load = _loadConfig;
+          if (load != null) {
+            await daemon.start(await load());
+          } else if (connectsProfile) {
+            await _connectProfile(mode);
+          } else {
+            throw StateError('no config to start with');
+          }
+        case ServicePhase.starting || ServicePhase.started:
+          await daemon.stop();
+        case ServicePhase.stopping:
+          break;
+      }
+    });
+  }
+
+  // The daemon ends a Connect on its own terms: its start is not bound to the call (the core is made in the daemon's
+  // own context) and takes the daemon's lifecycle lock, so a call given up leaves the start going. The window waits
+  // for the answer (GrpcDaemon.connectDeadline is above all the daemon takes) and has Disconnect to cancel with.
+  Future<void> _connectProfile(ConnectMode? mode) async {
+    _connecting = true;
+    _connectFailed = false;
+    try {
+      await _daemon!.connect(0, mode: mode);
+      startedMode = mode;
+    } catch (_) {
+      _connectFailed = true;
+      rethrow;
+    } finally {
+      _connecting = false;
+    }
+  }
+
+  /// Cancels the Connect on its way as the daemon can be asked to: stops the core. The stop waits for the daemon's
+  /// lifecycle lock, which the Connect holds until its start has ended, and then wins over the profile that would be
+  /// connected again after a failed start (NikoService.Connect), so the Connect ends with nothing running.
+  Future<void> _cancelConnect() async {
+    final daemon = _daemon;
+    if (daemon == null || link != LinkPhase.ready || cancelling) return;
+    cancelling = true;
+    _cancelled = true;
+    notifyListeners();
+    try {
+      await daemon.stop(whileConnecting: true);
+    } catch (error) {
+      if (!_disposed) {
+        actionError = error is StateError ? error.message : daemonError(error);
+        failure = ActionFailure(message: actionError, code: error is GrpcError ? error.code : null);
+      }
+    }
+    if (_disposed) return;
+    cancelling = false;
+    await _readConnection();
+    notifyListeners();
+  }
+
+  /// What the core runs, asked of the daemon again (Info.connection); the answer of the last ask stands.
+  Future<void> _readConnection() async {
+    final daemon = _daemon;
+    if (daemon == null || link != LinkPhase.ready || nikoApi == 0) return;
+    final generation = _generation;
+    final read = ++_connectionRead;
+    try {
+      final info = await daemon.nikoInfo();
+      if (_stale(generation) || read != _connectionRead) return;
+      connection = info.connection;
+    } catch (_) {
+      // the status stream says when the daemon is gone; what runs stays as it was said
+      return;
+    }
+    notifyListeners();
+  }
 
   /// The mode chosen while the core runs with the selected profile: started again in it, as Connect reloads the core
   /// (D-NAV-02); nothing otherwise, the next press takes it.
   Future<void> switchMode(ConnectMode mode) async {
     final running = service.phase == ServicePhase.starting || service.phase == ServicePhase.started;
     if (!connectsProfile || !running || mode == startedMode) return;
-    await _act(() async {
-      await _daemon!.connect(0, mode: mode);
-      startedMode = mode;
-    });
+    await _act(() => _connectProfile(mode));
   }
 
   Future<void> _act(Future<void> Function() action) async {
     final daemon = _daemon;
     if (daemon == null || link != LinkPhase.ready || busy) return;
     busy = true;
+    _cancelled = false;
     actionError = '';
+    failure = null;
     notifyListeners();
+    _connectFailed = false;
     try {
       await action();
     } catch (error) {
-      if (!_disposed) actionError = error is StateError ? error.message : daemonError(error);
+      // a Connect that the press cancelled ends as the cancel left things: not a failure of the press
+      if (!_disposed && !_cancelled) {
+        actionError = error is StateError ? error.message : daemonError(error);
+        failure = ActionFailure(
+          message: actionError,
+          code: error is GrpcError ? error.code : null,
+          connect: _connectFailed,
+        );
+      }
     }
     if (_disposed) return;
+    // what runs now, from the daemon: after a failed Connect the old profile may run again, or none
+    await _readConnection();
+    if (_disposed) return;
     busy = false;
+    _cancelled = false;
     notifyListeners();
   }
 

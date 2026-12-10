@@ -21,6 +21,11 @@ class ProfilesFeed extends ChangeNotifier {
   /// The group of the selected profile, for the node it may be of (D-MAIN-13); 0: none read.
   int selectedGroup = 0;
 
+  /// The group of the profile the core runs for the user (Info.connection), for the node it may be of; 0: none, or not
+  /// read (a profile deleted since).
+  int connectedGroup = 0;
+  int _connectedId = 0;
+
   /// The selected profile itself, when readable (for route check outbound label); null for none.
   ProfileRow? selectedProfile;
 
@@ -99,6 +104,7 @@ class ProfilesFeed extends ChangeNotifier {
       _stop();
       return;
     }
+    _followConnected();
     if (_subscription != null || _retry != null) return;
     final daemon = _link.daemon;
     if (daemon == null) return;
@@ -108,6 +114,26 @@ class ProfilesFeed extends ChangeNotifier {
           onDone: () => _ended(null),
           cancelOnError: true,
         );
+  }
+
+  // the profile the daemon says the core runs: the group it is in, for the node of D-MAIN-13
+  void _followConnected() {
+    final id = (_link.connection?.named ?? false) ? _link.connection!.profileId : 0;
+    if (id == _connectedId) return;
+    _connectedId = id;
+    connectedGroup = 0;
+    final daemon = _link.daemon;
+    if (id == 0 || daemon == null) return;
+    unawaited(() async {
+      try {
+        final group = (await daemon.profile(id)).row.groupId;
+        if (id != _connectedId || _disposed) return;
+        connectedGroup = group;
+        notifyListeners();
+      } catch (_) {
+        // deleted since, or its secrets sealed elsewhere: no node to show of it
+      }
+    }());
   }
 
   Future<void> _changed(Daemon daemon, StoreChange change) async {
@@ -205,6 +231,9 @@ class ProfilesFeed extends ChangeNotifier {
 
   /// The node of the selected profile (D-MAIN-13); null for none.
   NodeRow? get selectedNode => nodeOfGroup(selectedGroup);
+
+  /// The node of the profile the core runs (D-MAIN-13); null for none.
+  NodeRow? get connectedNode => nodeOfGroup(connectedGroup);
 
   /// Imports a node's invite or device package (D-ADD-06): its result, a PIN asked for in [TaskResult.pin]; once
   /// the node is kept, its group is shown and what its first update did is said.

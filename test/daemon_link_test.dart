@@ -1,7 +1,12 @@
+import 'dart:async';
+
+import 'package:fixnum/fixnum.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:grpc/grpc.dart' show GrpcError;
 import 'package:niko_desktop/daemon/daemon.dart';
 import 'package:niko_desktop/daemon/endpoint.dart';
 import 'package:niko_desktop/gen/daemon/started_service.pb.dart';
+import 'package:niko_desktop/gen/niko/v1/niko_service.pb.dart' as nk;
 import 'package:niko_desktop/state/connection_controller.dart';
 
 import 'fake_daemon_server.dart';
@@ -160,5 +165,118 @@ void main() {
     expect(controller.link, LinkPhase.none);
     await controller.toggle();
     expect(controller.busy, isFalse);
+  });
+
+  // NikoService's Connect (D-MAIN-04): the window connects the daemon's selected profile and asks what runs after
+  group('Connect through NikoService', () {
+    ConnectionController niko() => ConnectionController(
+          daemon: GrpcDaemon.dev(DevEndpoint.parse('127.0.0.1:${server.port}')!),
+          loadConfig: null,
+          retry: const Duration(milliseconds: 100),
+          trafficInterval: const Duration(milliseconds: 50),
+        );
+
+    nk.Connection ran(int id, String name, String mode) =>
+        nk.Connection(running: true, profileId: Int64(id), name: name, mode: mode);
+
+    setUp(() => server.niko = true);
+
+    test('its own deadline is above what the daemon takes: 90 s, then 2 minutes, then its builds', () async {
+      // nikod: startTime 90 s and restoreTime 2 minutes (connected.go), nikoctl's whole call 4 minutes
+      expect(GrpcDaemon.connectDeadline, greaterThan(const Duration(minutes: 4)));
+      controller = niko()..attach();
+      await until(() => controller.link == LinkPhase.ready, 'the daemon');
+      expect(controller.connectsProfile, isTrue);
+      await controller.toggle();
+      expect(server.connects, hasLength(1));
+      // the deadline the daemon saw, as the time that was left of it when the call came
+      final left = server.connectDeadlines.single!;
+      expect(left, greaterThan(const Duration(minutes: 4, seconds: 30)));
+      expect(left, lessThanOrEqualTo(GrpcDaemon.connectDeadline));
+      expect(controller.failure, isNull);
+      expect(controller.connection!.profileId, 7);
+    });
+
+    test('a Connect that fails and brings the earlier profile back: the failure, and what runs from Info.connection',
+        () async {
+      controller = niko()..attach();
+      await until(() => controller.link == LinkPhase.ready, 'the daemon');
+      server.onConnect = (request) async {
+        // the core stopped the profile that ran and refused the config; nikod started the profile again
+        server.push(ServiceStatus_Type.STARTING);
+        server.push(ServiceStatus_Type.STARTED);
+        server.connection = ran(5, 'Старый', 'vpn');
+        throw GrpcError.unknown('start service: unknown field "x"; connected again through Старый (id 5)');
+      };
+      await controller.toggle();
+      expect(controller.failure!.connect, isTrue);
+      expect(controller.failure!.code, 2);
+      expect(controller.failure!.message, contains('unknown field "x"'));
+      // what runs is the daemon's word, not the sentence's tail
+      expect(controller.connection!.running, isTrue);
+      expect(controller.connection!.named, isTrue);
+      expect((controller.connection!.profileId, controller.connection!.name, controller.connection!.connectMode),
+          (5, 'Старый', ConnectMode.vpn));
+      await until(() => controller.service.phase == ServicePhase.started, 'the core up');
+    });
+
+    test('a Connect that fails and leaves nothing: not connected', () async {
+      controller = niko()..attach();
+      await until(() => controller.link == LinkPhase.ready, 'the daemon');
+      server.onConnect = (request) async {
+        server.push(ServiceStatus_Type.FATAL, 'start service: bind: address already in use');
+        server.connection = nk.Connection(running: false);
+        throw GrpcError.unknown('start service: bind: address already in use; not connected');
+      };
+      await controller.toggle();
+      expect(controller.failure!.connect, isTrue);
+      expect(controller.connection!.running, isFalse);
+      expect(controller.connection!.profileId, 0);
+      expect(controller.busy, isFalse);
+    });
+
+    test('a daemon that does not say what runs (before 1.69.2): nothing is claimed', () async {
+      server.connection = null;
+      server.onConnect = (request) async => server.push(ServiceStatus_Type.STARTED);
+      controller = niko()..attach();
+      await until(() => controller.link == LinkPhase.ready, 'the daemon');
+      expect(controller.connection, isNull);
+      await controller.toggle();
+      expect(controller.connection, isNull);
+    });
+
+    test('the press during a Connect cancels it: the stop waits for the start, which ends with nothing running',
+        () async {
+      controller = niko()..attach();
+      await until(() => controller.link == LinkPhase.ready, 'the daemon');
+      final held = Completer<void>();
+      server.onConnect = (request) async {
+        server.push(ServiceStatus_Type.STARTING);
+        await held.future;
+        // the start failed; the stop that came meanwhile won over the profile that would be brought back
+        server.push(ServiceStatus_Type.FATAL, 'start service: refused');
+        throw GrpcError.unknown('start service: refused; not connected: Старый (id 5) was stopped and did not start '
+            'again (the service was stopped meanwhile)');
+      };
+      final first = controller.toggle();
+      await until(() => server.connects.isNotEmpty && controller.connecting, 'the Connect on its way');
+      expect(controller.busy, isTrue);
+      final cancel = controller.toggle();
+      await until(() => controller.cancelling, 'the cancel');
+      // the stop is on its way with the Connect's own time, and waits for the daemon's lock
+      await until(() => server.stopDeadlines.isNotEmpty, 'the stop at the daemon');
+      expect(server.stopDeadlines.single!, greaterThan(const Duration(minutes: 4, seconds: 30)));
+      expect(server.stops, 0);
+      held.complete();
+      await first;
+      await cancel;
+      expect(server.stops, 1);
+      // the press asked for this end: not a failure of the Connect
+      expect(controller.failure, isNull);
+      expect(controller.actionError, isEmpty);
+      expect(controller.cancelling, isFalse);
+      expect(controller.busy, isFalse);
+      expect(controller.connection!.running, isFalse);
+    });
   });
 }

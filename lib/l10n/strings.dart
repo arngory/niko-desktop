@@ -1,5 +1,7 @@
 import 'dart:ui' show Locale;
 
+import 'package:grpc/grpc.dart' show StatusCode;
+
 import '../daemon/daemon.dart' show NatBehaviour;
 
 /// The window's words, in Russian and English. A stopgap: the texts move to the shared layer with Android's
@@ -22,6 +24,28 @@ class NikoStrings {
   String get retry => _ru ? 'Повторить' : 'Retry';
 
   String get errorTitle => _ru ? 'Ошибка подключения' : 'Connection error';
+  String get statusNotConnected => _ru ? 'Не подключено' : 'Not connected';
+
+  /// What the window says of a Connect that failed, by the code the daemon answered it with (NikoService.Connect);
+  /// the daemon's own sentence stands under it. The core's own error, which the daemon passes as it is, comes as
+  /// UNKNOWN; DEADLINE_EXCEEDED and UNAVAILABLE are the window's own deadline and the link's (the daemon does not say
+  /// them); any other code is the generic title.
+  String connectFailure(int? code) => switch (code) {
+        StatusCode.failedPrecondition =>
+          _ru ? 'Подключиться нельзя: профиль или настройки не готовы' : 'Cannot connect: the profile or the settings are not ready',
+        StatusCode.notFound => _ru ? 'Такого профиля нет' : 'There is no such profile',
+        StatusCode.invalidArgument =>
+          _ru ? 'Профиль или настройки не подошли для подключения' : 'The profile or the settings do not fit a connection',
+        StatusCode.unimplemented =>
+          _ru ? 'Этот профиль служба подключить не может' : 'The service cannot connect this profile',
+        StatusCode.permissionDenied => _ru ? 'Службой владеет другой пользователь' : 'Another user owns the service',
+        StatusCode.aborted => _ru ? 'Подключение прервано, повторите' : 'The connection was interrupted, try again',
+        StatusCode.unknown => _ru ? 'Ядро не приняло конфиг или не запустилось' : 'The core refused the config or did not start',
+        StatusCode.deadlineExceeded =>
+          _ru ? 'Служба не ответила вовремя: подключение могло завершиться' : 'The service did not answer in time: the connection may have come up',
+        StatusCode.unavailable => _ru ? 'Служба не отвечает' : 'The service does not answer',
+        _ => errorTitle,
+      };
   String get noServiceTitle => _ru ? 'Служба не установлена' : 'The service is not installed';
   String get serviceSilentTitle => _ru ? 'Служба не отвечает' : 'The service does not answer';
   String get noConfigTitle => _ru ? 'Нет конфига' : 'No config';
@@ -110,6 +134,9 @@ class NikoStrings {
       ? 'Ключи узла запечатаны на другом компьютере: добавьте узел заново по новому приглашению'
       : 'The node\'s keys were sealed on another computer: add it again by a new invite';
   String get mainNode => _ru ? 'Узел' : 'Node';
+  String get mainThrough => _ru ? 'Трафик идёт через' : 'Traffic goes through';
+  String get mainSelected => _ru ? 'Выбран' : 'Selected';
+  String get mainSelectedNotConnected => _ru ? 'не подключён' : 'not connected';
   String get nodeDelete => _ru ? 'Удалить узел' : 'Remove the node';
   String nodeDeleteConfirm(String name) => _ru
       ? 'Удалить узел «$name» и его ключ устройства? Вернуть его можно только новым приглашением.'

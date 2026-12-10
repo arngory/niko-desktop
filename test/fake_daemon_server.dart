@@ -5,7 +5,7 @@ import 'package:grpc/grpc.dart';
 import 'package:niko_desktop/gen/daemon/managed_service.pbgrpc.dart';
 import 'package:niko_desktop/gen/daemon/started_service.pbgrpc.dart';
 import 'package:niko_desktop/gen/experimental/boxdd/desktop_service.pbgrpc.dart';
-import 'package:niko_desktop/gen/niko/v1/niko_service.pbgrpc.dart' show NikoServiceBase;
+import 'package:niko_desktop/gen/niko/v1/niko_service.pbgrpc.dart' as nk;
 import 'package:protobuf/well_known_types/google/protobuf/empty.pb.dart';
 
 /// A daemon for tests: the three services over gRPC on 127.0.0.1, answering the calls the window makes as boxdd
@@ -21,6 +21,27 @@ class FakeDaemonServer {
 
   /// Set: StartService fails with these words, as for a config the core refuses.
   String? startError;
+
+  /// Set: NikoService answers GetInfo (API 15, with Info.connection) and Connect, as nikod 1.69.4 does; otherwise
+  /// UNIMPLEMENTED, as boxdd's own daemon.
+  bool niko = false;
+
+  /// What GetInfo says the core runs (Info.connection); null: it says nothing, as a daemon before 1.69.2.
+  nk.Connection? connection = nk.Connection(running: false);
+
+  /// The Connects the window made, and the deadline each came with.
+  final connects = <nk.ConnectRequest>[];
+  final connectDeadlines = <Duration?>[];
+
+  /// The deadlines of the stops that came while a Connect was on its way.
+  final stopDeadlines = <Duration?>[];
+
+  /// What a Connect does, and says: sets the core's state and [connection] as the daemon's start leaves them and
+  /// returns, or throws the error the daemon would answer with. Null: connects the profile (the selected one, id 7).
+  Future<void> Function(nk.ConnectRequest request)? onConnect;
+
+  /// Set while a Connect is on its way: the daemon's lifecycle lock, which a stop waits for.
+  Completer<void>? _lifecycle;
 
   /// The reports the daemon kept: crashes and memory run out, with their archives' bytes.
   final crashes = <CrashReportEntry>[];
@@ -109,7 +130,7 @@ class FakeDaemonServer {
       }
       parent.handleUncaughtError(zone, error, stack);
     })).run(() {
-      final server = Server.create(services: [_Desktop(this), _Started(this), _Managed(this), _NoNiko()]);
+      final server = Server.create(services: [_Desktop(this), _Started(this), _Managed(this), _NoNiko(this)]);
       server.serve(address: '127.0.0.1', port: onPort).then((_) {
         _server = server;
         port = server.port!;
@@ -371,7 +392,13 @@ class _Managed extends ManagedServiceBase {
 
   @override
   Future<Empty> stopService(ServiceCall call, Empty request) async {
+    final lock = daemon._lifecycle;
+    if (lock != null) {
+      daemon.stopDeadlines.add(call.deadline?.difference(DateTime.now()));
+      await lock.future;
+    }
     daemon.stops++;
+    daemon.connection = nk.Connection(running: false);
     daemon.push(ServiceStatus_Type.STOPPING);
     await Future<void>.delayed(const Duration(milliseconds: 20));
     daemon.push(ServiceStatus_Type.IDLE);
@@ -382,9 +409,49 @@ class _Managed extends ManagedServiceBase {
   dynamic noSuchMethod(Invocation invocation) => throw GrpcError.unimplemented();
 }
 
-/// Stands in for a boxdd-only daemon without NikoService so package:grpc drains unary requests cleanly before
-/// answering UNIMPLEMENTED (an unregistered service leaves the HTTP/2 stream open and blocks Server.shutdown).
-class _NoNiko extends NikoServiceBase {
+/// NikoService of the fake: for a boxdd-only daemon it stands in with UNIMPLEMENTED, so package:grpc drains unary
+/// requests cleanly before answering (an unregistered service leaves the HTTP/2 stream open and blocks
+/// Server.shutdown); with [FakeDaemonServer.niko] it answers GetInfo and Connect.
+class _NoNiko extends nk.NikoServiceBase {
+  _NoNiko(this.daemon);
+
+  final FakeDaemonServer daemon;
+
+  @override
+  Future<nk.Info> getInfo(ServiceCall call, nk.GetInfoRequest request) async {
+    if (!daemon.niko) throw GrpcError.unimplemented();
+    return nk.Info(
+      nikoVersion: '1.69.4',
+      coreVersion: '1.14.0-fake',
+      storeSchema: 1,
+      api: 15,
+      connection: daemon.connection,
+    );
+  }
+
+  @override
+  Future<nk.Empty> connect(ServiceCall call, nk.ConnectRequest request) async {
+    if (!daemon.niko) throw GrpcError.unimplemented();
+    daemon.connects.add(request);
+    daemon.connectDeadlines.add(call.deadline?.difference(DateTime.now()));
+    // nikod's Connect holds the daemon's lifecycle lock while its start runs
+    final lock = daemon._lifecycle = Completer<void>();
+    try {
+      final handler = daemon.onConnect;
+      if (handler != null) {
+        await handler(request);
+      } else {
+        daemon.push(ServiceStatus_Type.STARTING);
+        daemon.push(ServiceStatus_Type.STARTED);
+        daemon.connection = nk.Connection(running: true, profileId: Int64(7), name: 'Хельсинки', mode: 'proxy');
+      }
+    } finally {
+      daemon._lifecycle = null;
+      lock.complete();
+    }
+    return nk.Empty();
+  }
+
   @override
   dynamic noSuchMethod(Invocation invocation) => throw GrpcError.unimplemented();
 }
