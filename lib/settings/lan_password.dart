@@ -2,7 +2,11 @@ import 'dart:math';
 
 /// The letters and digits of the password made for «Пускать из локальной сети» (D-SET-27), the phone's own
 /// (SettingsFragment.ALPHABET): none of the ones alike, l, I, O, 1, 0.
-const lanPasswordAlphabet = 'abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+final String lanPasswordAlphabet = String.fromCharCodes([
+  for (final (first, last) in const [('a', 'z'), ('A', 'Z'), ('2', '9')])
+    for (var c = first.codeUnitAt(0); c <= last.codeUnitAt(0); c++)
+      if (!'lIO'.contains(String.fromCharCode(c))) c,
+]);
 
 /// How many characters the phone's password has.
 const lanPasswordLength = 16;

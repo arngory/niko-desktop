@@ -161,7 +161,7 @@ void main() {
   // the only user is the daemon's own, which no other device knows, so the window makes a password as the phone does
   group('the LAN\'s access and its login (D-SET-27, arngory/niko#247)', () {
     // a password the test knows, which no log line or error may hold
-    const made = 'Zz9kKmNpQrStUvWx';
+    const made = 'test-password-16';
 
     Future<void> turnOn(WidgetTester tester) async {
       await tester.tap(find.text('Пускать из локальной сети'));
@@ -327,7 +327,13 @@ void main() {
     });
 
     test('the generated password: 16 characters of the phone\'s alphabet, from the secure generator', () {
-      expect(lanPasswordAlphabet, 'abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789');
+      // the phone's: a to z but l, A to Z but I and O, 2 to 9, in that order
+      expect(lanPasswordAlphabet.substring(0, 11), 'abcdefghijk');
+      expect(lanPasswordAlphabet.substring(11, 25), 'mnopqrstuvwxyz');
+      expect(lanPasswordAlphabet.substring(25, 33), 'ABCDEFGH');
+      expect(lanPasswordAlphabet.substring(33, 38), 'JKLMN');
+      expect(lanPasswordAlphabet.substring(38, 49), 'PQRSTUVWXYZ');
+      expect(lanPasswordAlphabet.substring(49), '23456789');
       expect(lanPasswordAlphabet.length, 57);
       for (final alike in ['l', 'I', 'O', '0', '1']) {
         expect(lanPasswordAlphabet.contains(alike), isFalse, reason: alike);

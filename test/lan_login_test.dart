@@ -24,7 +24,7 @@ void main() {
   });
 
   test('the switch and the password go in one UpdateSettings, each field named', () async {
-    const password = 'Zz9kKmNpQrStUvWx';
+    const password = 'test-password-16';
     final kept = await daemon.updateSettings({'allowAccess': true, 'mixedPassword': password});
     expect(niko_.updates, hasLength(1), reason: 'one request: no moment with the access on and no login of the user\'s');
     final update = niko_.updates.single;
