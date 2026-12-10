@@ -7,6 +7,7 @@ import 'package:grpc/grpc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:niko_desktop/app.dart';
 import 'package:niko_desktop/daemon/daemon.dart';
+import 'package:niko_desktop/l10n/strings.dart';
 import 'package:niko_desktop/state/connection_controller.dart';
 import 'package:niko_desktop/state/window_settings.dart';
 import 'package:niko_desktop/ui/connect_button.dart';
@@ -52,7 +53,16 @@ class MemoryDaemon implements Daemon {
   }
 
   @override
-  Future<void> stop() async => stopped++;
+  Future<void> stop({bool whileConnecting = false}) async {
+    stopped++;
+    stoppedWhileConnecting.add(whileConnecting);
+    await holdStop?.future;
+  }
+
+  /// A stop on its way: held until the test lets it go.
+  Completer<void>? holdStop;
+
+  final stoppedWhileConnecting = <bool>[];
 
   final logBatches = StreamController<LogBatch>.broadcast();
   int cleared = 0;
@@ -89,8 +99,16 @@ class MemoryDaemon implements Daemon {
   /// NikoService's version: 1 for a daemon without the store and Connect.
   int api = 1;
   @override
-  Future<NikoInfo> nikoInfo() async =>
-      NikoInfo(nikoVersion: '1.58.0', coreVersion: '1.14.4-niko', storeSchema: 0, api: api);
+  Future<NikoInfo> nikoInfo() async => NikoInfo(
+        nikoVersion: '1.58.0',
+        coreVersion: '1.14.4-niko',
+        storeSchema: 0,
+        api: api,
+        connection: connection,
+      );
+
+  /// What the daemon says the core runs (Info.connection); null: it says nothing, as before 1.69.2.
+  Connected? connection;
 
   final routeCalls = <({String host, int port, String network, String inbound, bool resolve})>[];
   Future<RouteVerdict> Function(String host, int port, String network, String inbound, bool resolve)? onRouteTest;
@@ -273,10 +291,16 @@ class MemoryDaemon implements Daemon {
   /// The profiles the window connected with, 0 for the selected one, and the modes it asked.
   final connected = <int>[];
   final connectModes = <ConnectMode?>[];
+
+  /// A Connect on its way: held until the test lets it go, then [onConnect] says how it ends (it may throw).
+  Completer<void>? holdConnect;
+  Future<void> Function()? onConnect;
   @override
   Future<void> connect(int profileId, {ConnectMode? mode}) async {
     connected.add(profileId);
     connectModes.add(mode);
+    await holdConnect?.future;
+    await onConnect?.call();
   }
 
   /// The computer's settings as the daemon keeps them: a computer's defaults; [refused] are the names of those whose
@@ -684,6 +708,213 @@ void main() {
     await tester.tap(find.byType(ConnectButton));
     await settle();
     expect(daemon.stopped, 1);
+  });
+
+  group('Connect through NikoService (API 15)', () {
+    Future<void> settle(WidgetTester tester) async {
+      for (var i = 0; i < 6; i++) {
+        await tester.pump();
+      }
+    }
+
+    // the daemon at 1.69.4 telling what it runs; the button connects the selected profile
+    Future<void> shown(WidgetTester tester, {String locale = 'ru', Connected? runs}) async {
+      await show(tester, withConfig: false, api: 15, locale: locale);
+      daemon.connection = runs ?? const Connected(running: false);
+      daemon.profileRows = [
+        const ProfileRow(id: 5, groupId: 1, order: 1, type: 'socks', name: 'Старый', address: '192.0.2.5:1080'),
+        const ProfileRow(id: 9, groupId: 1, order: 2, type: 'socks', name: 'Новый', address: '192.0.2.9:1080'),
+      ];
+      await daemon.select(9);
+      await core(tester, ServicePhase.idle);
+      await settle(tester);
+    }
+
+    bool pressable(WidgetTester tester) => tester.widget<ConnectButton>(find.byType(ConnectButton)).onPressed != null;
+
+    testWidgets('a Connect longer than 90 s is waited for: connecting, the button cancels, then connected', (
+      tester,
+    ) async {
+      await shown(tester);
+      daemon.holdConnect = Completer<void>();
+      daemon.onConnect = () async {
+        daemon.connection = const Connected(running: true, profileId: 9, name: 'Новый', mode: 'proxy');
+        daemon.status.add(const ServiceState(ServicePhase.started));
+      };
+      await tester.tap(find.byType(ConnectButton));
+      await tester.pump();
+      daemon.status.add(const ServiceState(ServicePhase.starting));
+      await settle(tester);
+      expect(daemon.connected, [0]);
+      // a start with its knock, a resolver probe and a slipstream trial: more than the 90 s of a plain start
+      await tester.pump(const Duration(seconds: 200));
+      expect(find.text('Подключение'), findsOneWidget);
+      expect(look(tester), ConnectLook.connecting);
+      expect(find.text('Ошибка подключения'), findsNothing);
+      // the window stays usable: the button is there, and says what a press does
+      expect(pressable(tester), isTrue);
+      expect(find.bySemanticsLabel('Отключить'), findsOneWidget);
+
+      daemon.holdConnect!.complete();
+      await settle(tester);
+      expect(find.text('Подключено'), findsOneWidget);
+      expect(look(tester), ConnectLook.on);
+      expect(find.text('Ошибка подключения'), findsNothing);
+      expect(daemon.stopped, 0);
+      // the profile the core runs, and the selection is the same: no word of another
+      expect(find.text('ТРАФИК ИДЁТ ЧЕРЕЗ'), findsOneWidget);
+      expect(find.text('Новый'), findsOneWidget);
+      expect(find.text('Прокси'), findsWidgets);
+      expect(find.text('ВЫБРАН'), findsNothing);
+    });
+
+    testWidgets('a press while connecting cancels: Disconnecting, the stop with the Connect\'s time, no failure', (
+      tester,
+    ) async {
+      await shown(tester);
+      daemon.holdConnect = Completer<void>();
+      daemon.holdStop = Completer<void>();
+      daemon.onConnect = () async {
+        daemon.status.add(const ServiceState(ServicePhase.fatal, 'start service: refused'));
+        throw GrpcError.unknown('start service: refused; not connected: Старый (id 5) was stopped and did not start '
+            'again (the service was stopped meanwhile)');
+      };
+      await tester.tap(find.byType(ConnectButton));
+      await tester.pump();
+      daemon.status.add(const ServiceState(ServicePhase.starting));
+      await settle(tester);
+      await tester.pump(const Duration(seconds: 100));
+      expect(pressable(tester), isTrue);
+
+      await tester.tap(find.byType(ConnectButton));
+      await settle(tester);
+      expect(daemon.stopped, 1);
+      expect(daemon.stoppedWhileConnecting, [true]);
+      // not pressed twice; the Connect has not answered yet
+      expect(find.text('Отключение'), findsOneWidget);
+      expect(pressable(tester), isFalse);
+
+      // the Connect's start fails first (the core says FATAL), then the stop that waited for it ends the core
+      daemon.holdConnect!.complete();
+      await settle(tester);
+      daemon.holdStop!.complete();
+      daemon.status.add(const ServiceState(ServicePhase.idle));
+      await settle(tester);
+      // the refusal of a start the user cancelled is not shown as a failure
+      expect(find.text('Ошибка подключения'), findsNothing);
+      expect(find.textContaining('start service: refused'), findsNothing);
+      expect(find.text('Отключение'), findsNothing);
+    });
+
+    testWidgets('a failed Connect that brought the earlier profile back: the failure, then the profile that runs', (
+      tester,
+    ) async {
+      await shown(tester, runs: const Connected(running: true, profileId: 5, name: 'Старый', mode: 'vpn'));
+      await core(tester, ServicePhase.started);
+      daemon.onConnect = () async {
+        daemon.status.add(const ServiceState(ServicePhase.starting));
+        daemon.status.add(const ServiceState(ServicePhase.started));
+        throw GrpcError.unknown('start service: unknown field "x"; connected again through Старый (id 5)');
+      };
+      // the sentence is the daemon's own, in English: what is shown of the state comes from Info.connection, which
+      // here says the opposite of the sentence's words (a window that read them would name the wrong profile)
+      daemon.connection = const Connected(running: true, profileId: 5, name: 'Старый', mode: 'vpn');
+      await tester.tap(find.descendant(of: find.byType(NikoSegmented<ConnectMode>), matching: find.text('Прокси')));
+      await settle(tester);
+      expect(daemon.connected, [0]);
+      expect(find.text('Ядро не приняло конфиг или не запустилось'), findsOneWidget);
+      expect(find.textContaining('unknown field "x"'), findsOneWidget);
+      expect(find.text('Подключено'), findsOneWidget);
+      expect(find.text('ТРАФИК ИДЁТ ЧЕРЕЗ'), findsOneWidget);
+      expect(find.text('Старый'), findsOneWidget);
+      // the selection is another profile: said beside, as the selection and not connected
+      expect(find.text('ВЫБРАН'), findsOneWidget);
+      expect(find.text('Новый'), findsOneWidget);
+      expect(find.text('не подключён'), findsOneWidget);
+    });
+
+    testWidgets('a failed Connect that left nothing: the failure, and Not connected', (tester) async {
+      await shown(tester);
+      daemon.onConnect = () async {
+        daemon.status.add(const ServiceState(ServicePhase.fatal, 'start service: bind: address already in use'));
+        throw GrpcError.unknown('start service: bind: address already in use; not connected');
+      };
+      await tester.tap(find.byType(ConnectButton));
+      await settle(tester);
+      expect(find.text('Ошибка'), findsOneWidget);
+      expect(look(tester), ConnectLook.error);
+      expect(find.text('Ядро не приняло конфиг или не запустилось'), findsOneWidget);
+      // the daemon's own sentence, whole, is what the banner keeps (the core's raw status text is not preferred)
+      expect(find.textContaining('address already in use; not connected'), findsOneWidget);
+      expect(find.text('Не подключено'), findsOneWidget);
+      expect(find.text('ТРАФИК ИДЁТ ЧЕРЕЗ'), findsNothing);
+      expect(find.bySemanticsLabel('Повторить'), findsOneWidget);
+    });
+
+    testWidgets('a daemon that says nothing of what runs: no claim, the failure as before', (tester) async {
+      await show(tester, withConfig: false, api: 15);
+      daemon.connection = null;
+      await core(tester, ServicePhase.idle);
+      await settle(tester);
+      daemon.onConnect = () async {
+        daemon.status.add(const ServiceState(ServicePhase.fatal, 'refused'));
+        throw GrpcError.unknown('refused');
+      };
+      await tester.tap(find.byType(ConnectButton));
+      await settle(tester);
+      expect(find.text('Не подключено'), findsNothing);
+      expect(find.text('ТРАФИК ИДЁТ ЧЕРЕЗ'), findsNothing);
+      expect(find.text('Ядро не приняло конфиг или не запустилось'), findsOneWidget);
+    });
+
+    testWidgets('the core runs a profile the daemon does not name: no profile is claimed', (tester) async {
+      await shown(tester, runs: const Connected(running: true));
+      await core(tester, ServicePhase.started);
+      expect(find.text('Подключено'), findsOneWidget);
+      expect(find.text('ТРАФИК ИДЁТ ЧЕРЕЗ'), findsNothing);
+      expect(find.text('ВЫБРАН'), findsNothing);
+    });
+
+    // each code the daemon documents for Connect (NikoService.Connect), and the window's own deadline and link
+    final words = <int, (String, String)>{
+      StatusCode.failedPrecondition: (
+        'Подключиться нельзя: профиль или настройки не готовы',
+        'Cannot connect: the profile or the settings are not ready',
+      ),
+      StatusCode.notFound: ('Такого профиля нет', 'There is no such profile'),
+      StatusCode.invalidArgument: (
+        'Профиль или настройки не подошли для подключения',
+        'The profile or the settings do not fit a connection',
+      ),
+      StatusCode.unimplemented: ('Этот профиль служба подключить не может', 'The service cannot connect this profile'),
+      StatusCode.permissionDenied: ('Службой владеет другой пользователь', 'Another user owns the service'),
+      StatusCode.aborted: ('Подключение прервано, повторите', 'The connection was interrupted, try again'),
+      StatusCode.unknown: (
+        'Ядро не приняло конфиг или не запустилось',
+        'The core refused the config or did not start',
+      ),
+      StatusCode.deadlineExceeded: (
+        'Служба не ответила вовремя: подключение могло завершиться',
+        'The service did not answer in time: the connection may have come up',
+      ),
+      StatusCode.unavailable: ('Служба не отвечает', 'The service does not answer'),
+      StatusCode.internal: ('Ошибка подключения', 'Connection error'),
+    };
+    for (final MapEntry(key: code, value: (ru, en)) in words.entries) {
+      testWidgets('${StatusCode.name(code)}: in the window\'s words, the daemon\'s sentence beside', (tester) async {
+        await shown(tester);
+        daemon.onConnect = () async {
+          daemon.status.add(const ServiceState(ServicePhase.idle));
+          throw GrpcError.custom(code, 'the daemon\'s sentence for ${StatusCode.name(code)}; not connected');
+        };
+        await tester.tap(find.byType(ConnectButton));
+        await settle(tester);
+        expect(find.text(ru), findsOneWidget);
+        expect(find.text('the daemon\'s sentence for ${StatusCode.name(code)}; not connected'), findsOneWidget);
+        expect(NikoStrings.of(const Locale('en')).connectFailure(code), en);
+        expect(NikoStrings.of(const Locale('ru')).connectFailure(code), ru);
+      });
+    }
   });
 
   testWidgets('a config given: no mode here, the config is what starts', (tester) async {

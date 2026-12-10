@@ -72,9 +72,9 @@ class TracedDaemon implements Daemon {
   }
 
   @override
-  Future<void> stop() {
+  Future<void> stop({bool whileConnecting = false}) {
     note('stop');
-    return _inner.stop();
+    return _inner.stop(whileConnecting: whileConnecting);
   }
 
   @override

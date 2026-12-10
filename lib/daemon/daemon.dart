@@ -187,7 +187,13 @@ class StunProgress {
 
 /// What Niko's daemon, nikod, is (NikoService.GetInfo).
 class NikoInfo {
-  const NikoInfo({required this.nikoVersion, required this.coreVersion, required this.storeSchema, required this.api});
+  const NikoInfo({
+    required this.nikoVersion,
+    required this.coreVersion,
+    required this.storeSchema,
+    required this.api,
+    this.connection,
+  });
 
   final String nikoVersion;
   final String coreVersion;
@@ -197,6 +203,38 @@ class NikoInfo {
 
   /// The version of NikoService: what the window may ask of this daemon.
   final int api;
+
+  /// What the core runs for the caller (Info.connection, 1.69.2), whatever runs or does not; null for a daemon that
+  /// does not tell (older than 1.69.2: the field's absence says it, not a number of [api]).
+  final Connected? connection;
+}
+
+/// What the core runs for the caller (NikoService's Connection). The selected profile is the one Connect takes by
+/// default, not the one connected: a Connect that fails leaves the core as this says, and the selection where it was.
+class Connected {
+  const Connected({required this.running, this.profileId = 0, this.name = '', this.mode = ''});
+
+  /// The core runs, whoever's it is.
+  final bool running;
+
+  /// The caller's profile whose config the core runs (the last Connect that succeeded started it); 0 where the core
+  /// does not run, runs a config started without a profile, or is another user's.
+  final int profileId;
+
+  /// That profile's name when it was connected: it may be renamed or deleted since.
+  final String name;
+
+  /// `proxy` or `vpn`: the mode it was connected in, which the settings' may not be any more.
+  final String mode;
+
+  /// The profile is the one connected: the core runs it and the daemon names it.
+  bool get named => running && profileId != 0;
+
+  ConnectMode? get connectMode => switch (mode) {
+    'proxy' => ConnectMode.proxy,
+    'vpn' => ConnectMode.vpn,
+    _ => null,
+  };
 }
 
 /// A rule a connection matched on its way (NikoService.RouteTest).
@@ -710,8 +748,9 @@ abstract interface class Daemon {
   /// Starts the core with a ready JSON config (D-MAIN-04).
   Future<void> start(String config);
 
-  /// Stops it (D-MAIN-04).
-  Future<void> stop();
+  /// Stops it (D-MAIN-04). [whileConnecting]: a Connect is on its way; the daemon's lifecycle lock is the Connect's
+  /// until its start has ended (NikoService.Connect), so the stop waits for it and the call has the Connect's own time.
+  Future<void> stop({bool whileConnecting = false});
 
   /// The core's log: what the daemon keeps of it, then every new line (D-LOG-01).
   Stream<LogBatch> logs();
@@ -787,7 +826,8 @@ abstract interface class Daemon {
   /// Starts the core with a stored profile ([profileId] 0: the selected one) in a [mode] (null: the settings'), its
   /// config built by the daemon for this computer with its settings (NikoService.Connect, D-MAIN-04). Fails with the
   /// daemon's code: no profile selected, a plugin's profile, a service another user owns, a config the core refuses or
-  /// cannot start (a TUN without the daemon's privileges).
+  /// cannot start (a TUN without the daemon's privileges). It takes up to [GrpcDaemon.connectDeadline] and the
+  /// daemon does not end it on its caller's word: a window that gives up goes on to [stop], which waits for it.
   Future<void> connect(int profileId, {ConnectMode? mode});
 
   /// The computer's settings (NikoService.GetSettings), by the app's names, which are the JSON names of the fields of
@@ -906,6 +946,15 @@ class GrpcDaemon implements Daemon {
   // a start downloads rule sets and opens a TUN: the daemon answers when the core is up or has failed
   static final _long = CallOptions(timeout: const Duration(seconds: 90));
 
+  /// Connect's own deadline: above the most the daemon's Connect takes. nikod bounds its own start by 90 s
+  /// (`startTime`) and the start that brings the former profile back after a failed one by 2 minutes (`restoreTime`),
+  /// and builds the config twice, the slipstream trial and clients in between taking seconds (libcore/nikoservice,
+  /// connected.go:57-64, slipstream.go:102-114); nikoctl's `connectWhole` covers those with 4 minutes
+  /// (cmd/nikoctl/endpoint.go:257). The window gives a minute more, for a Connect of another caller that holds the
+  /// daemon's lock before this one (connected.go:112). Not [_long]'s 90 s: that is the start alone.
+  static const connectDeadline = Duration(minutes: 5);
+  static final _connect = CallOptions(timeout: connectDeadline);
+
   // a subscription's update: a provider has two minutes to answer
   static final _tasks = CallOptions(timeout: const Duration(minutes: 3));
 
@@ -958,7 +1007,8 @@ class GrpcDaemon implements Daemon {
       _desktop.startService(StartServiceRequest(configContent: config), options: _long);
 
   @override
-  Future<void> stop() => _managed.stopService(Empty(), options: _long);
+  Future<void> stop({bool whileConnecting = false}) =>
+      _managed.stopService(Empty(), options: whileConnecting ? _connect : _long);
 
   @override
   Stream<LogBatch> logs() => _started
@@ -1103,6 +1153,14 @@ class GrpcDaemon implements Daemon {
       coreVersion: info.coreVersion,
       storeSchema: info.storeSchema,
       api: info.api,
+      connection: info.hasConnection()
+          ? Connected(
+              running: info.connection.running,
+              profileId: info.connection.profileId.toInt(),
+              name: info.connection.name,
+              mode: info.connection.mode,
+            )
+          : null,
     );
   }
 
@@ -1313,7 +1371,7 @@ class GrpcDaemon implements Daemon {
             ConnectMode.vpn => niko.ConnectRequest_Mode.VPN,
           },
         ),
-        options: _long,
+        options: _connect,
       );
 
   /// The settings by their fields' names (the JSON names, the app's), each field's value or its default.
