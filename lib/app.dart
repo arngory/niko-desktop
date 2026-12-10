@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import 'platform/autostart.dart';
+import 'platform/desktop_integration.dart';
 import 'screens/shell.dart';
 import 'state/connection_controller.dart';
 import 'state/window_settings.dart';
@@ -23,9 +25,17 @@ class NikoApp extends StatefulWidget {
     this.locale,
     this.brightness,
     this.now = DateTime.now,
+    this.desktop,
+    this.autostart,
   });
 
   final ConnectionController controller;
+
+  /// The runner's tray, close button and notifications; null: none (tests, a system without them).
+  final DesktopIntegration? desktop;
+
+  /// The window's start with the system; null: the setting is not offered.
+  final Autostart? autostart;
 
   /// What the window remembers between launches; null: nothing kept (tests).
   final WindowSettings? settings;
@@ -111,6 +121,8 @@ class _NikoAppState extends State<NikoApp> {
                     daemonAddress: widget.daemonAddress,
                     configName: widget.configName,
                     now: widget.now,
+                    desktop: widget.desktop,
+                    autostart: widget.autostart,
                   ),
                 ),
               );

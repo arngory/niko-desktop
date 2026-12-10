@@ -426,6 +426,24 @@ class NikoStrings {
   String get setModeProxy => _ru ? 'Прокси' : 'Proxy';
   String get setSystemProxy => _ru ? 'Системный прокси' : 'System proxy';
   String get setSystemProxySub => _ru ? 'В режиме прокси' : 'In proxy mode';
+  String get setAutostart => _ru ? 'Запускать вместе с системой' : 'Start with the system';
+  String get setAutostartSub =>
+      _ru ? 'Окно Niko; служба запускается сама' : 'The Niko window; the service starts on its own';
+  String get setAutostartFailed => _ru ? 'Автозапуск не изменён' : 'Autostart was not changed';
+  String get setCloseToTray => _ru ? 'Закрывать в трей' : 'Close to the tray';
+  String get setCloseToTraySub => _ru
+      ? 'Крестик прячет окно, значок в трее возвращает'
+      : 'The close button hides the window, the tray icon brings it back';
+  String get setCloseToTrayNone =>
+      _ru ? 'Трея нет: крестик закрывает окно' : 'No tray here: the close button closes the window';
+  String get setNotifications => _ru ? 'Уведомления о подключении' : 'Connection notifications';
+
+  /// The tray's menu (D-TRAY) and the notifications: the window's short words, a profile's name at most.
+  String get trayShow => _ru ? 'Показать окно' : 'Show window';
+  String get trayQuit => _ru ? 'Выйти' : 'Quit';
+  String trayMode(String mode) => _ru ? 'Режим: $mode' : 'Mode: $mode';
+  String get noticeOff => _ru ? 'Отключено' : 'Disconnected';
+  String noticeOn(String profile) => profile.isEmpty ? statusOn : '$statusOn · $profile';
   String get setConnection => _ru ? 'Подключение' : 'Connection';
   String get setTun => _ru ? 'Реализация TUN' : 'TUN implementation';
   String get setMtu => 'MTU';

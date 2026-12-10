@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 
 import '../app_info.dart';
 import '../l10n/strings.dart';
+import '../platform/autostart.dart';
 import '../state/window_settings.dart';
 import '../theme/niko_theme.dart';
 import '../ui/banner.dart';
@@ -32,7 +33,15 @@ class SettingsScreen extends StatefulWidget {
     this.notice,
     this.onFaq,
     this.newPassword = newLanPassword,
+    this.autostart,
+    this.trayAvailable,
   });
+
+  /// «Запускать вместе с системой» (D-SET-04): the window's own start with the session; null: no such row.
+  final Autostart? autostart;
+
+  /// Whether a tray is there to close the window to; null: no rows of the tray's (no runner of the window's).
+  final bool? trayAvailable;
 
   /// Makes the password of the local proxy's login where «Пускать из локальной сети» is on and none is set (D-SET-27):
   /// the secure generator's; a test gives its own.
@@ -100,6 +109,80 @@ class _SettingsScreenState extends State<SettingsScreen> {
   // which row was copied last, for a moment
   String _lanCopied = '';
   Timer? _lanCopiedTimer;
+
+  // the autostart as the system has it, read when the screen opens; a change that failed says so under the switch
+  bool _autostartOn = false;
+  bool _autostartBusy = false;
+  bool _autostartFailed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_readAutostart());
+  }
+
+  Future<void> _readAutostart() async {
+    final autostart = widget.autostart;
+    if (autostart == null) return;
+    final on = await autostart.isEnabled();
+    if (mounted) setState(() => _autostartOn = on);
+  }
+
+  Future<void> _setAutostart(bool on) async {
+    final autostart = widget.autostart;
+    if (autostart == null || _autostartBusy) return;
+    setState(() => _autostartBusy = true);
+    var failed = false;
+    try {
+      await autostart.setEnabled(on);
+    } catch (_) {
+      failed = true;
+    }
+    final now = await autostart.isEnabled();
+    if (!mounted) return;
+    setState(() {
+      _autostartBusy = false;
+      _autostartOn = now;
+      _autostartFailed = failed || now != on;
+    });
+  }
+
+  List<Widget> _windowRows() {
+    final tray = widget.trayAvailable;
+    return [
+      if (widget.autostart != null)
+        NikoSwitchRow(
+          title: _s.setAutostart,
+          sub: _autostartFailed ? _s.setAutostartFailed : _s.setAutostartSub,
+          on: _autostartOn,
+          enabled: !_autostartBusy,
+          divider: true,
+          onChanged: (on) => unawaited(_setAutostart(on)),
+        ),
+      if (tray != null) ...[
+        NikoSwitchRow(
+          title: _s.setCloseToTray,
+          sub: tray ? _s.setCloseToTraySub : _s.setCloseToTrayNone,
+          on: tray && _window.closeToTray,
+          enabled: tray,
+          divider: true,
+          onChanged: (on) {
+            setState(() => _window.closeToTray = on);
+            unawaited(_window.save());
+          },
+        ),
+        NikoSwitchRow(
+          title: _s.setNotifications,
+          on: _window.notifications,
+          divider: true,
+          onChanged: (on) {
+            setState(() => _window.notifications = on);
+            unawaited(_window.save());
+          },
+        ),
+      ],
+    ];
+  }
 
   WindowSettings get _window => widget.window ?? (_ownedWindow ??= WindowSettings.memory());
 
@@ -333,6 +416,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           divider: true,
           onPressed: () => _openDialog(_Dialog(_s.setLanguage, const [], language: true)),
         ),
+        // the window's own: its start with the system, the tray (D-SET-04, D-TRAY)
+        ..._windowRows(),
         if (withDaemon) ...[
           _choice('serviceMode', _s.setMode, [('vpn', _s.setModeVpn), ('proxy', _s.setModeProxy)], cell: 96),
           _switch('systemProxy', _s.setSystemProxy, sub: _s.setSystemProxySub),

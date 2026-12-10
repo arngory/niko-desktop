@@ -7,6 +7,7 @@
 #include <flutter/method_channel.h>
 
 #include <memory>
+#include <string>
 
 #include "win32_window.h"
 
@@ -31,9 +32,39 @@ class FlutterWindow : public Win32Window {
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
 
-  // Channel for window-level requests from Dart (such as dark titlebar mode).
+  // Channel for window-level requests from Dart (such as dark titlebar mode,
+  // the tray, notifications).
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       window_channel_;
+
+  // The tray icon (Shell_NotifyIconW) and its menu, as the window last said
+  // (lib/platform/desktop_integration.dart, TrayView).
+  struct TrayContent {
+    std::wstring tooltip;
+    std::wstring header;
+    std::wstring mode;
+    std::wstring toggle;
+    bool toggle_enabled = false;
+    std::wstring show;
+    std::wstring quit;
+  };
+  TrayContent tray_;
+  // the window asked for the icon: put back when the taskbar comes again
+  bool tray_wanted_ = false;
+  // the icon is in the notification area
+  bool tray_added_ = false;
+  UINT tray_message_ = 0;
+  UINT taskbar_created_message_ = 0;
+  // the close button hides the window while the icon is there
+  bool close_to_tray_ = false;
+  // Quit of the tray: the close goes through as the close button's would
+  bool quitting_ = false;
+
+  void ShowTray();
+  void RemoveTray();
+  void SetTrayAdded(bool added);
+  void ShowTrayMenu(HWND hwnd);
+  void ShowFromTray(HWND hwnd);
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_
