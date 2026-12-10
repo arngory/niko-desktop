@@ -1,9 +1,15 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:grpc/grpc.dart' show GrpcError, StatusCode;
 
 import '../daemon/daemon.dart';
 import 'connection_controller.dart';
+
+/// What the window's last update of the rule-sets said (D-RULES-03): the daemon's line, its words for a failure, or
+/// the window's own for the two refusals that are no failure of a list: no core of the user's runs (the lists wait
+/// for a connection) and an update that runs already.
+enum RuleSetsNotice { done, failed, waits, running }
 
 /// The route rules and their rule-sets for the section Правила (D-RULES-01, -03, -05): read from the daemon's store
 /// while the section is shown, and again as NikoService.Watch says RULES or RULE_SETS. Each change is the daemon's:
@@ -23,9 +29,21 @@ class RulesFeed extends ChangeNotifier {
   String error = '';
 
   /// What the window's last update of the rule-sets (or preset) did, while its notice shows ([noticeFor]): the
-  /// daemon's line, or its words for why it failed ([noticeFailed]); null after.
+  /// daemon's line, or its words for why it failed ([noticeFailed]); null after. For [RuleSetsNotice.waits] and
+  /// [RuleSetsNotice.running] the screen says it in its own words and this holds the daemon's.
   String? notice;
-  bool noticeFailed = false;
+  RuleSetsNotice noticeKind = RuleSetsNotice.done;
+  bool get noticeFailed => noticeKind == RuleSetsNotice.failed;
+
+  /// A core runs: the daemon fetches a user's rule-sets through that user's own running core alone, and refuses
+  /// UpdateRuleSets with FAILED_PRECONDITION, before anything is asked, where none does (D-RULES-03). The window
+  /// knows the core as the service's status says it; the core of another user, which the daemon refuses too, it
+  /// cannot tell, and the refusal that comes is said.
+  bool get coreRuns => _link.service.phase == ServicePhase.started;
+
+  /// Whether the update on demand is offered as working.
+  bool get canUpdate => coreRuns && !updating;
+
   static const noticeFor = Duration(seconds: 6);
   Timer? _noticeTimer;
 
@@ -34,6 +52,7 @@ class RulesFeed extends ChangeNotifier {
 
   bool _shown = false;
   bool _disposed = false;
+  bool _coreRan = false;
   StreamSubscription<StoreChange>? _subscription;
   Timer? _retry;
   Future<void> _reading = Future.value();
@@ -41,6 +60,7 @@ class RulesFeed extends ChangeNotifier {
   void show() {
     if (_shown || _disposed) return;
     _shown = true;
+    _coreRan = coreRuns;
     _link.addListener(_sync);
     _sync();
   }
@@ -53,6 +73,13 @@ class RulesFeed extends ChangeNotifier {
   }
 
   void _sync() {
+    // the lists' `waiting` is the daemon's word for whether a core runs for them: read again when that changes
+    if (_coreRan != coreRuns) {
+      _coreRan = coreRuns;
+      if (!_disposed) notifyListeners();
+      final daemon = _link.daemon;
+      if (daemon != null && _subscription != null && loaded) _reading = _reading.then((_) => _readSets(daemon));
+    }
     if (_link.link != LinkPhase.ready) {
       _stop();
       return;
@@ -76,6 +103,16 @@ class RulesFeed extends ChangeNotifier {
       if (all || change.kind == StoreKind.rules) rules = await daemon.rules();
       ruleSets = await daemon.ruleSets();
       loaded = true;
+      error = '';
+    } catch (e) {
+      error = daemonError(e);
+    }
+    if (!_disposed) notifyListeners();
+  }
+
+  Future<void> _readSets(Daemon daemon) async {
+    try {
+      ruleSets = await daemon.ruleSets();
       error = '';
     } catch (e) {
       error = daemonError(e);
@@ -169,20 +206,39 @@ class RulesFeed extends ChangeNotifier {
   Future<void> _update(Daemon daemon, List<String> items) async {
     updating = true;
     if (!_disposed) notifyListeners();
-    try {
-      final result = await daemon.updateRuleSets(items: items, force: true);
-      _say(result.ok ? result.line : result.error, failed: !result.ok);
-    } catch (e) {
-      _say(daemonError(e), failed: true);
+    if (!coreRuns) {
+      // no core: the daemon would refuse it before asking anything; the lists wait for a connection
+      _say('', RuleSetsNotice.waits);
+    } else {
+      try {
+        final result = await daemon.updateRuleSets(items: items, force: true);
+        if (result.ok) {
+          _say(result.line, RuleSetsNotice.done);
+        } else {
+          _say(result.error, _noticeFor(result.code));
+        }
+      } catch (e) {
+        _say(daemonError(e), _noticeFor(e is GrpcError ? e.code : StatusCode.unknown));
+      }
     }
     updating = false;
     if (!_disposed) notifyListeners();
+    // the lists that wait or no longer wait: as the daemon says now
+    if (noticeKind == RuleSetsNotice.waits) _reading = _reading.then((_) => _readSets(daemon));
   }
 
-  void _say(String text, {required bool failed}) {
+  // FAILED_PRECONDITION: no core runs (before the update, or it stopped during it: the lists not fetched wait);
+  // ABORTED: an update runs already
+  static RuleSetsNotice _noticeFor(int code) => switch (code) {
+        StatusCode.failedPrecondition => RuleSetsNotice.waits,
+        StatusCode.aborted => RuleSetsNotice.running,
+        _ => RuleSetsNotice.failed,
+      };
+
+  void _say(String text, RuleSetsNotice kind) {
     _noticeTimer?.cancel();
     notice = text;
-    noticeFailed = failed;
+    noticeKind = kind;
     _noticeTimer = Timer(noticeFor, () {
       notice = null;
       if (!_disposed) notifyListeners();

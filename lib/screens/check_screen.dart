@@ -5,6 +5,7 @@ import '../l10n/strings.dart';
 import '../state/connection_controller.dart';
 import '../state/profiles_feed.dart';
 import '../state/route_check.dart';
+import '../state/rule_set_items.dart';
 import '../state/rules_feed.dart';
 import '../state/window_settings.dart';
 import '../theme/niko_theme.dart';
@@ -97,17 +98,9 @@ class _CheckScreenState extends State<CheckScreen> {
     if (_readyToCheck && !widget.check.busy) _run(strings);
   }
 
-  /// Extracts `srs:` rule-set tags named in a rule's domains and IP lists.
-  static List<String> _srsItems(RuleRow rule) => [
-        for (final raw in '${rule.domains}\n${rule.ip}'.split('\n'))
-          if (raw.trim().startsWith('srs:')) raw.trim(),
-      ];
-
-  /// Splits the core's matched rule string into exact tokens so `srs:` tags never match by substring prefix.
-  static Set<String> _ruleTokens(String ruleText) => {
-        for (final token in ruleText.split(RegExp(r'[\s\[\],=]+')))
-          if (token.isNotEmpty) token,
-      };
+  /// The rule-sets a rule names, `srs:` and `rule-set:` alike (D-CHECK-06, D-RULES-03): the core knows each by its item
+  /// as its tag.
+  static List<String> _setItems(RuleRow rule) => ruleSetItems(rule);
 
   static bool _matchesOutbound(RuleRow rule, RouteVerdict verdict) {
     final isBlock = verdict.action == 'reject' || verdict.outbound == 'block';
@@ -116,14 +109,14 @@ class _CheckScreenState extends State<CheckScreen> {
     return rule.outbound == RuleOutbound.proxy || rule.outbound > 0;
   }
 
-  /// Matches the core's matched rule string against enabled stored [RuleRow]s by exact `srs:` token and outbound.
+  /// Matches the core's matched rule string against enabled stored [RuleRow]s by the whole rule-set item (`srs:` or
+  /// `rule-set:`; never as the prefix of another tag) and outbound.
   RuleRow? _matchedRule(RouteVerdict verdict) {
     if (verdict.index < 0 || verdict.rule.isEmpty) return null;
-    final tokens = _ruleTokens(verdict.rule);
     for (final rule in widget.rules.rules) {
       if (!rule.enabled || !_matchesOutbound(rule, verdict)) continue;
-      for (final item in _srsItems(rule)) {
-        if (tokens.contains(item)) return rule;
+      for (final item in _setItems(rule)) {
+        if (ruleTextNamesItem(verdict.rule, item)) return rule;
       }
     }
     return null;
@@ -167,10 +160,10 @@ class _CheckScreenState extends State<CheckScreen> {
     return strings.ruleDisplayName(verdict.index + 1);
   }
 
-  /// Enabled direct rules that reference at least one `srs:` rule-set.
+  /// Enabled direct rules that reference at least one rule-set (`srs:` or `rule-set:`).
   List<RuleRow> _directSrsRules() => [
         for (final r in widget.rules.rules)
-          if (r.enabled && r.outbound == RuleOutbound.direct && _srsItems(r).isNotEmpty) r,
+          if (r.enabled && r.outbound == RuleOutbound.direct && _setItems(r).isNotEmpty) r,
       ];
 
   String _answerLine(RouteVerdict verdict, RuleRow? matched, List<RuleRow> directSrs, NikoStrings strings) {
@@ -200,20 +193,23 @@ class _CheckScreenState extends State<CheckScreen> {
     final List<RuleRow> relevantRules;
     final Set<String> itemSet;
     if (verdict.index >= 0) {
-      final tokens = _ruleTokens(verdict.rule);
       final matchedItems = matched == null
           ? const <String>[]
-          : [for (final item in _srsItems(matched)) if (tokens.contains(item)) item];
+          : [for (final item in _setItems(matched)) if (ruleTextNamesItem(verdict.rule, item)) item];
       if (matched == null || matchedItems.isEmpty) return null;
       relevantRules = [matched];
       itemSet = matchedItems.toSet();
     } else if (verdict.action != 'reject' && verdict.outbound != 'block' && verdict.outbound != 'direct') {
       if (directSrs.isEmpty) return null;
       relevantRules = directSrs;
-      itemSet = {for (final r in directSrs) ..._srsItems(r)};
+      itemSet = {for (final r in directSrs) ..._setItems(r)};
     } else {
       return null;
     }
+    // a `rule-set:` list over http is the core's own download: the daemon keeps no file of it and lists no row, so
+    // there is nothing to say of its freshness
+    itemSet.removeWhere((item) => !isStoredRuleSetItem(item));
+    if (itemSet.isEmpty) return null;
 
     final label = [for (final r in relevantRules) r.name.isNotEmpty ? r.name : strings.ruleDisplayName(r.id)].join(', ');
     final rows = [

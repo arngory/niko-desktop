@@ -404,6 +404,9 @@ class MemoryDaemon implements Daemon {
   var ruleRows = <RuleRow>[];
   var ruleSetRows = <RuleSetRow>[];
   final ruleSetUpdates = <(List<String>, bool)>[];
+
+  /// Set: the update of the rule-sets is refused with this, as the daemon refuses it where no core of the user's runs.
+  Object? ruleSetsRefusal;
   int _nextRule = 0;
 
   RuleRow _ordered(RuleRow r, int order) => RuleRow(
@@ -494,6 +497,7 @@ class MemoryDaemon implements Daemon {
   @override
   Future<TaskResult> updateRuleSets({List<String> items = const [], bool force = false}) async {
     ruleSetUpdates.add((items, force));
+    if (ruleSetsRefusal case final refusal?) throw refusal;
     ruleSetRows = [
       for (final r in ruleSetRows)
         RuleSetRow(
@@ -2129,6 +2133,8 @@ void main() {
 
     testWidgets('the Russian preset: its rules, then its lists fetched; the update on demand', (tester) async {
       await rules(tester);
+      // the lists are fetched through a running core alone (D-RULES-03)
+      await core(tester, ServicePhase.started);
       await press(tester, find.text('Пресет «Россия»'));
       expect(names().skip(2), ['Заблокированное в России — через прокси', 'Российские сервисы — напрямую']);
       expect(daemon.ruleSetUpdates, [(MemoryDaemon.russiaLists, true)]);
@@ -2142,6 +2148,116 @@ void main() {
       // the notice goes after a while
       await settle(tester, const Duration(seconds: 7));
       expect(find.text('rule-sets: 2 fetched'), findsNothing);
+    });
+
+    // the update on demand and the rows of the lists (D-RULES-03; NikoService API 13)
+    group('the rule-sets', () {
+      final waiting = RuleSetRow(
+        item: 'srs:https://lists.example.com/waits.srs',
+        url: 'https://lists.example.com/waits.srs',
+        enabled: true,
+        waiting: true,
+      );
+      final pending = RuleSetRow(
+        item: 'rule-set:https://lists.example.com/pending.srs',
+        url: 'https://lists.example.com/pending.srs',
+        enabled: true,
+        downloaded: true,
+        size: 812000,
+        updated: 1790000000,
+        kinds: 1,
+        pending: true,
+      );
+
+      Future<void> withLists(WidgetTester tester, List<RuleSetRow> lists) async {
+        await rules(tester);
+        daemon.ruleSetRows = lists;
+        daemon.storeEvents.add(const StoreChange(revision: 1, reset: true));
+        await settle(tester);
+      }
+
+      NikoTonalButton updateButton(WidgetTester tester) =>
+          tester.widget(find.ancestor(of: find.text('Обновить'), matching: find.byType(NikoTonalButton)));
+
+      testWidgets('no core runs: the update is not offered, and why; each list that waits says so', (tester) async {
+        await withLists(tester, [waiting, pending]);
+        expect(updateButton(tester).onPressed, isNull);
+        expect(find.textContaining('Наборы скачиваются через подключение'), findsOneWidget);
+        expect(find.textContaining('ждёт подключения'), findsOneWidget);
+        expect(find.textContaining('ещё не скачан'), findsNothing, reason: 'it waits, which says more');
+        // a list in use with a newer version kept: its own words, and the file's facts as they are
+        expect(find.textContaining('новая версия применится при следующем подключении'), findsOneWidget);
+        expect(find.textContaining('793 KB, скачан'), findsOneWidget);
+        // the address as the daemon gives it, whichever the item's form
+        expect(find.text('lists.example.com/waits.srs'), findsOneWidget);
+        expect(find.text('lists.example.com/pending.srs'), findsOneWidget);
+        expect(daemon.ruleSetUpdates, isEmpty);
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('no core: the preset is applied, its lists wait, and nothing is asked of the daemon', (tester) async {
+        await rules(tester);
+        await press(tester, find.text('Пресет «Россия»'));
+        expect(names().skip(2), ['Заблокированное в России — через прокси', 'Российские сервисы — напрямую']);
+        expect(daemon.ruleSetUpdates, isEmpty);
+        expect(find.text('Нет подключения: наборы скачаются, когда вы подключитесь'), findsOneWidget);
+        expect(find.textContaining('Наборы не обновлены'), findsNothing, reason: 'no list failed');
+        // the notice goes after a while (fake time)
+        await settle(tester, const Duration(seconds: 7));
+        expect(find.text('Нет подключения: наборы скачаются, когда вы подключитесь'), findsNothing);
+      });
+
+      testWidgets('a core runs: the update is offered; the core stops and starts: offered and not', (tester) async {
+        await withLists(tester, [waiting]);
+        await core(tester, ServicePhase.started);
+        expect(updateButton(tester).onPressed, isNotNull);
+        expect(find.textContaining('Наборы скачиваются через подключение'), findsNothing);
+        await core(tester, ServicePhase.idle);
+        expect(updateButton(tester).onPressed, isNull);
+        await core(tester, ServicePhase.starting);
+        expect(updateButton(tester).onPressed, isNull, reason: 'the core is not up yet');
+        await core(tester, ServicePhase.started);
+        await press(tester, find.text('Обновить'));
+        expect(daemon.ruleSetUpdates, [(const <String>[], true)]);
+      });
+
+      testWidgets('a refusal that still arrives is said as what it is, not as the daemon\'s raw error', (tester) async {
+        await withLists(tester, [waiting]);
+        await core(tester, ServicePhase.started);
+        // the running core is another user's, or it stopped between the status and the call
+        daemon.ruleSetsRefusal = const GrpcError.failedPrecondition(
+          'the service\'s VPN is another user\'s: your rule-sets are downloaded once you connect',
+        );
+        await press(tester, find.text('Обновить'));
+        expect(daemon.ruleSetUpdates, hasLength(1));
+        expect(find.text('Нет подключения: наборы скачаются, когда вы подключитесь'), findsOneWidget);
+        expect(find.textContaining('another user'), findsNothing);
+        expect(find.textContaining('Наборы не обновлены'), findsNothing);
+
+        daemon.ruleSetsRefusal = const GrpcError.aborted('an update of the rule-sets runs already');
+        await press(tester, find.text('Обновить'));
+        expect(find.text('Обновление наборов уже идёт'), findsOneWidget);
+
+        // a list that failed is a failure, with the daemon's words
+        daemon.ruleSetsRefusal = const GrpcError.unavailable('lists.example.com: no answer');
+        await press(tester, find.text('Обновить'));
+        expect(find.text('Наборы не обновлены: lists.example.com: no answer'), findsOneWidget);
+      });
+
+      testWidgets('English', (tester) async {
+        await show(tester, brightness: Brightness.light, size: const Size(960, 900), locale: 'en');
+        await core(tester, ServicePhase.idle);
+        await tester.tap(find.text('Advanced'));
+        await settle(tester);
+        await tester.tap(find.text('Rules').first);
+        await settle(tester);
+        daemon.ruleSetRows = [waiting, pending];
+        daemon.storeEvents.add(const StoreChange(revision: 1, reset: true));
+        await settle(tester);
+        expect(find.textContaining('Rule-sets are fetched through the connection'), findsOneWidget);
+        expect(find.textContaining('waits for a connection'), findsOneWidget);
+        expect(find.textContaining('a newer version applies at the next connection'), findsOneWidget);
+      });
     });
 
     testWidgets('a narrow window: the list and the editor fit', (tester) async {
@@ -2333,6 +2449,103 @@ void main() {
       await tester.tap(find.bySemanticsLabel('Очистить недавние'));
       await settle(tester);
       expect(find.text('НЕДАВНИЕ'), findsNothing);
+    });
+
+    // a rule's rule-sets as `srs:` and as `rule-set:` (a remote one by its link, which the daemon downloads and checks
+    // as srs:): the core names each by its item as its tag (D-CHECK-06, D-RULES-03)
+    testWidgets('rule-set: items as srs: ones: matched in the core\'s rule text, their freshness said', (tester) async {
+      await openCheck(tester);
+      final updatedAt = daemonClock.subtract(const Duration(hours: 3)).millisecondsSinceEpoch ~/ 1000;
+      RuleSetRow fetched(String item, {int at = 0}) => RuleSetRow(
+            item: item,
+            url: item.substring(item.indexOf(':') + 1),
+            enabled: true,
+            downloaded: at > 0,
+            updated: at,
+          );
+      daemon.ruleRows = [
+        // an address with an `=` in it, and two items on a line, split at a comma as the daemon splits them
+        const RuleRow(
+          id: 1,
+          name: 'Россия',
+          order: 1,
+          domains: 'domain:ru, rule-set:https://lists.example.com/ru.srs?key=1',
+          ip: 'srs:https://lists.example.com/ru-ip.srs',
+          outbound: RuleOutbound.direct,
+        ),
+        const RuleRow(
+          id: 2,
+          name: 'Реклама',
+          order: 2,
+          domains: 'rule-set:https://lists.example.com/ads.srs',
+          outbound: RuleOutbound.block,
+        ),
+        // the core's own download: the daemon lists no row for a list over http
+        const RuleRow(
+          id: 3,
+          name: 'Старое',
+          order: 3,
+          domains: 'rule-set:http://lists.example.com/old.srs',
+          outbound: RuleOutbound.direct,
+        ),
+      ];
+      daemon.ruleSetRows = [
+        fetched('rule-set:https://lists.example.com/ru.srs?key=1', at: updatedAt),
+        fetched('srs:https://lists.example.com/ru-ip.srs', at: updatedAt),
+        fetched('rule-set:https://lists.example.com/ads.srs'),
+      ];
+      daemon.storeEvents.add(const StoreChange(revision: 2, reset: true));
+      await settle(tester);
+
+      Future<void> check(String host) async {
+        await tester.enterText(find.byType(EditableText), host);
+        await tester.pump();
+        await tester.tap(find.text('Проверить'));
+        await settle(tester);
+      }
+
+      daemon.onRouteTest = (host, port, network, inbound, resolve) async => switch (host) {
+            // one tag, then several in the brackets, the tag with an `=` among them
+            'ru.example' => const RouteVerdict(
+                index: 0,
+                rule: 'rule_set=[srs:https://lists.example.com/other.srs rule-set:https://lists.example.com/ru.srs?key=1]',
+                action: 'route',
+                outbound: 'direct',
+              ),
+            'ads.example' => const RouteVerdict(
+                index: 1,
+                rule: 'rule_set=rule-set:https://lists.example.com/ads.srs',
+                action: 'reject',
+                outbound: 'block',
+              ),
+            // another tag that holds a rule's item as its start: not that rule's list
+            'near.example' => const RouteVerdict(
+                index: 0,
+                rule: 'rule_set=srs:https://lists.example.com/ru-ip.srs.bak',
+                action: 'route',
+                outbound: 'direct',
+              ),
+            _ => const RouteVerdict(index: -1, rule: '', action: 'final', outbound: 'proxy'),
+          };
+
+      await check('ru.example');
+      expect(find.text('Напрямую: «Россия»'), findsOneWidget);
+      expect(find.textContaining('«Россия» обновлён сегодня,'), findsOneWidget);
+
+      await check('ads.example');
+      expect(find.text('Блок: «Реклама»'), findsOneWidget);
+      expect(find.text('«Реклама» ещё не скачан'), findsOneWidget);
+
+      await check('near.example');
+      expect(find.text('Напрямую: «Россия»'), findsNothing, reason: 'the tag is another list\'s');
+      expect(find.text('Напрямую: «Правило 1»'), findsOneWidget);
+      expect(find.textContaining('обновлён'), findsNothing);
+
+      // the final outbound: the proxy took it, the direct rules' lists named; the one over http has no file to date
+      await check('other.example');
+      expect(find.text('Через прокси: не в «Россия, Старое»'), findsOneWidget);
+      expect(find.textContaining('«Россия, Старое» обновлён сегодня,'), findsOneWidget, reason: 'the http one is left out');
+      expect(find.textContaining('ещё не скачан'), findsNothing);
     });
 
     testWidgets('states: old daemon without NikoService and stopped core disable check', (tester) async {

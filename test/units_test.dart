@@ -13,6 +13,7 @@ import 'package:niko_desktop/daemon/endpoint.dart';
 import 'package:niko_desktop/platform/places.dart';
 import 'package:niko_desktop/state/connection_controller.dart';
 import 'package:niko_desktop/state/route_check.dart';
+import 'package:niko_desktop/state/rule_set_items.dart';
 import 'package:niko_desktop/state/window_settings.dart';
 import 'package:niko_desktop/ui/format.dart';
 import 'package:niko_desktop/ui/icons.dart';
@@ -33,6 +34,7 @@ Rect drawnBounds(Path path) {
 }
 
 void main() {
+  ruleSetItemTests();
   group('the development endpoint', () {
     test('is 127.0.0.1 and a port', () {
       expect(DevEndpoint.parse('127.0.0.1:18080')?.port, 18080);
@@ -501,4 +503,47 @@ class _DelayedSaveSettings extends ChangeNotifier implements WindowSettings {
 
   @override
   Future<void> save() => _gate.future;
+}
+
+void ruleSetItemTests() {
+  group('a rule\'s rule-sets, srs: and rule-set: (D-RULES-03, D-CHECK-06)', () {
+    test('the items of the domains and the addresses, split as the daemon splits them, each once', () {
+      const rule = RuleRow(
+        domains: 'domain:ru\r\n  srs:https://a.example/a.srs ,rule-set:https://a.example/b.srs\nsrs:https://a.example/a.srs\n',
+        ip: 'geoip:ru, 203.0.113.0/24,rule-set:http://a.example/c.srs\nRULE-SET:https://a.example/d.srs\nsrs:',
+      );
+      expect(ruleSetItems(rule), [
+        'srs:https://a.example/a.srs',
+        'rule-set:https://a.example/b.srs',
+        'rule-set:http://a.example/c.srs',
+        'srs:',
+      ], reason: 'the prefixes are case-sensitive, as the daemon\'s');
+      expect(ruleSetItems(const RuleRow(domains: 'domain:ru')), isEmpty);
+    });
+
+    test('which the daemon downloads, and the address of each', () {
+      expect(isRuleSetItem('srs:https://a.example/a.srs'), isTrue);
+      expect(isRuleSetItem('rule-set:https://a.example/a.srs'), isTrue);
+      expect(isRuleSetItem('geosite:ru'), isFalse);
+      // an srs: one over http is listed (and never fetched); a rule-set: one over http stays the core's own
+      expect(isStoredRuleSetItem('srs:http://a.example/a.srs'), isTrue);
+      expect(isStoredRuleSetItem('rule-set:https://a.example/a.srs'), isTrue);
+      expect(isStoredRuleSetItem('rule-set:HTTPS://a.example/a.srs'), isTrue);
+      expect(isStoredRuleSetItem('rule-set:http://a.example/a.srs'), isFalse);
+      expect(ruleSetItemUrl('srs: https://a.example/a.srs '), 'https://a.example/a.srs');
+      expect(ruleSetItemUrl('rule-set:https://a.example/a.srs?k=1'), 'https://a.example/a.srs?k=1');
+    });
+
+    test('the core\'s rule text names an item whole, and not a longer tag', () {
+      const item = 'rule-set:https://a.example/a.srs?k=1';
+      expect(ruleTextNamesItem('rule_set=$item', item), isTrue);
+      expect(ruleTextNamesItem('rule_set=[srs:https://a.example/z.srs $item]', item), isTrue);
+      expect(ruleTextNamesItem('domain_suffix=ru rule_set=$item', item), isTrue);
+      expect(ruleTextNamesItem('rule_set=$item.bak', item), isFalse);
+      expect(ruleTextNamesItem('rule_set=x$item', item), isFalse);
+      expect(ruleTextNamesItem('rule_set=srs:https://a.example/a.srs', 'srs:https://a.example/a.srs'), isTrue);
+      expect(ruleTextNamesItem('rule_set=rule-set:https://a.example/a.srs', 'srs:https://a.example/a.srs'), isFalse);
+      expect(ruleTextNamesItem('', item), isFalse);
+    });
+  });
 }
