@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../app_info.dart';
@@ -13,6 +14,7 @@ import '../ui/fields.dart';
 import '../ui/icons.dart';
 import '../ui/list.dart';
 import '../ui/pressable.dart';
+import 'lan_password.dart';
 import 'setting_values.dart';
 
 /// Настройки (B-Settings), made by hand on the settings components: the window's own choices (theme, language —
@@ -28,7 +30,12 @@ class SettingsScreen extends StatefulWidget {
     this.coreVersion = '',
     this.nikoVersion = '',
     this.notice,
+    this.newPassword = newLanPassword,
   });
+
+  /// Makes the password of the local proxy's login where «Пускать из локальной сети» is on and none is set (D-SET-27):
+  /// the secure generator's; a test gives its own.
+  final String Function() newPassword;
 
   /// The settings by the app's names (SettingsFeed: the daemon's).
   final SettingValues values;
@@ -77,6 +84,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
   _Section _current = _Section.general;
   _Dialog? _dialog;
 
+  // «Пускать из локальной сети» (D-SET-27): the port open beyond 127.0.0.1 always asks for a login, and with no
+  // password the only user is the daemon's own, which no other device knows: a password is made as the switch goes on
+  // (written in the same UpdateSettings), and for the settings that come with the access on and none set
+  bool _lanMaking = false;
+  // the daemon refused the one made: not tried again until the state changes (the access off, a password set)
+  bool _lanRefused = false;
+  String _lanError = '';
+  // the password shows in the clear after it was made here, so it can be given to the other devices; else dots
+  bool _lanShown = false;
+  // which row was copied last, for a moment
+  String _lanCopied = '';
+  Timer? _lanCopiedTimer;
+
   WindowSettings get _window => widget.window ?? (_ownedWindow ??= WindowSettings.memory());
 
   @override
@@ -90,6 +110,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   void dispose() {
+    _lanCopiedTimer?.cancel();
     _ownedWindow?.dispose();
     _scroll.dispose();
     super.dispose();
@@ -173,6 +194,90 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (_v.text('mixedPassword').isEmpty) return _s.setLoginNone;
     final user = _v.text('mixedUsername');
     return user.isEmpty ? _s.setLoginSet : user;
+  }
+
+  bool get _lanNeedsPassword => _v.text('mixedPassword').trim().isEmpty;
+
+  /// The switch of the LAN's access: on with no password set makes one and writes both at once, so there is no
+  /// moment of access with no login of the user's (the daemon builds a port open to the network with the daemon's own
+  /// user alone otherwise).
+  void _lanAccess(bool on) {
+    _lanError = '';
+    if (on && _lanNeedsPassword) {
+      unawaited(_makeLanPassword(withAccess: true));
+    } else {
+      _v.setFlag('allowAccess', on);
+    }
+  }
+
+  Future<void> _makeLanPassword({required bool withAccess}) async {
+    if (_lanMaking) return;
+    _lanMaking = true;
+    _lanError = '';
+    final password = widget.newPassword();
+    final error = await _v.save(
+      flags: withAccess ? const {'allowAccess': true} : const {},
+      texts: {'mixedPassword': password},
+    );
+    _lanMaking = false;
+    if (!mounted) return;
+    setState(() {
+      if (error == null) {
+        _lanError = '';
+        _lanShown = true;
+      } else {
+        // the daemon's words, never with the password in them
+        _lanError = error.replaceAll(password, '…');
+        // access already on and no password: not tried again at every frame
+        _lanRefused = !withAccess;
+      }
+    });
+  }
+
+  // Settings that come with the access on and no password (restored, or from before the daemon asked for one): the
+  // password is made as the screen shows them, as the phone does (StoreSettingValues.ensureLanPassword)
+  void _ensureLanPassword() {
+    if (!(_v.flag('allowAccess') && _lanNeedsPassword)) {
+      if (_lanRefused) {
+        setState(() {
+          _lanRefused = false;
+          _lanError = '';
+        });
+      }
+      return;
+    }
+    if (_lanMaking || _lanRefused) return;
+    unawaited(_makeLanPassword(withAccess: false));
+  }
+
+  List<Widget> _lanLogin() {
+    final user = _v.text('mixedUsername').trim();
+    final password = _v.text('mixedPassword').trim();
+    return [
+      _CopyRow(
+        title: _s.inboundUser,
+        value: _lanCopied == 'user' ? _s.copied : (user.isEmpty ? 'user' : user),
+        copyLabel: _s.copy,
+        onPressed: () => _copyLan('user', user.isEmpty ? 'user' : user),
+      ),
+      if (password.isNotEmpty)
+        _CopyRow(
+          title: _s.inboundPassword,
+          value: _lanCopied == 'password' ? _s.copied : (_lanShown ? password : '••••••••'),
+          copyLabel: _s.copy,
+          onPressed: () => _copyLan('password', password),
+        ),
+    ];
+  }
+
+  Future<void> _copyLan(String what, String text) async {
+    await Clipboard.setData(ClipboardData(text: text));
+    if (!mounted) return;
+    _lanCopiedTimer?.cancel();
+    setState(() => _lanCopied = what);
+    _lanCopiedTimer = Timer(const Duration(seconds: 3), () {
+      if (mounted) setState(() => _lanCopied = '');
+    });
   }
 
   Widget _switch(String key, String title, {String? sub, bool divider = true}) => NikoSwitchRow(
@@ -274,7 +379,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ], hint: _s.setLoginHint),
             mono: false,
           ),
-          _switch('allowAccess', _s.setLanAccess),
+          NikoSwitchRow(
+            title: _s.setLanAccess,
+            sub: _v.flag('allowAccess') ? _s.setLanAccessSub : null,
+            on: _v.flag('allowAccess'),
+            onChanged: _lanAccess,
+            divider: true,
+          ),
+          if (_v.flag('allowAccess')) ..._lanLogin(),
         ]),
         _section(_Section.experiments, _s.setExperiments, [
           _switch('refuseQuicOverStreams', _s.setRefuseQuic, divider: false),
@@ -327,7 +439,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       color: colors.surface0,
       child: ListenableBuilder(
         listenable: Listenable.merge([_v, _window]),
-        builder: (context, _) => Stack(
+        builder: (context, _) {
+          // after each change of the values: the access on with no password has one made (D-SET-27)
+          if (hasDaemon) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _ensureLanPassword() : null);
+          return Stack(
           children: [
             ExcludeSemantics(
               excluding: _dialog != null,
@@ -343,6 +458,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         if (hasDaemon && _v.error.isNotEmpty) ...[
                           const SizedBox(height: NikoSpace.s6),
                           NikoBanner(icon: NikoIcons.alert, title: _s.settingsNotKept, text: _v.error, danger: true),
+                        ],
+                        if (hasDaemon && _lanError.isNotEmpty && _v.error != _lanError) ...[
+                          const SizedBox(height: NikoSpace.s6),
+                          NikoBanner(icon: NikoIcons.alert, title: _s.settingsNotKept, text: _lanError, danger: true),
                         ],
                         const SizedBox(height: NikoSpace.s8),
                         _generalSection(withDaemon: hasDaemon),
@@ -425,7 +544,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   onClose: _closeDialog,
                 ),
           ],
-        ),
+          );
+        },
       ),
     );
   }
@@ -629,6 +749,60 @@ class _LanguageDialogState extends State<_LanguageDialog> {
           ),
           const SizedBox(height: NikoSpace.s5),
         ],
+      ),
+    );
+  }
+}
+
+/// A row of the login the local proxy asks the LAN for (D-SET-27): its title, its value and the copy icon at its end;
+/// a press copies the value.
+class _CopyRow extends StatelessWidget {
+  const _CopyRow({required this.title, required this.value, required this.copyLabel, required this.onPressed});
+
+  final String title;
+  final String value;
+  final String copyLabel;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = NikoTheme.of(context);
+    return Semantics(
+      button: true,
+      label: '$title, $value, $copyLabel',
+      excludeSemantics: true,
+      child: NikoPressable(
+        radius: 0,
+        onPressed: onPressed,
+        builder: (context, state) => CustomPaint(
+          foregroundPainter: _AboutHairline(colors.line),
+          child: ColoredBox(
+            color: state.pressed ? colors.surface2 : const Color(0x00000000),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 56),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: NikoSpace.s4, vertical: NikoSpace.s3),
+                child: Row(
+                  children: [
+                    Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: NikoType.body.style(colors.ink)),
+                    const SizedBox(width: NikoSpace.s3),
+                    Expanded(
+                      child: Text(
+                        value,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.end,
+                        style: NikoType.code.style(colors.ink2),
+                      ),
+                    ),
+                    const SizedBox(width: NikoSpace.s2),
+                    NikoIcon(NikoIcons.copy, size: 20, color: colors.ink2),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

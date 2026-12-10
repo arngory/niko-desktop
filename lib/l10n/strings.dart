@@ -254,6 +254,10 @@ class NikoStrings {
   String get setLoginHint =>
       _ru ? 'Без пароля вход открыт. Пустой пользователь — user' : 'With no password, no login is asked. An empty user is “user”';
   String get setLanAccess => _ru ? 'Пускать из локальной сети' : 'Let the LAN in';
+  // as the phone's inbound_lan_sub: the port open to the network always asks for a login
+  String get setLanAccessSub => _ru ? 'Только с пользователем и паролем' : 'Only with the user and the password';
+  String get copied => _ru ? 'Скопировано' : 'Copied';
+  String get copy => _ru ? 'Копировать' : 'Copy';
   String get setExperiments => _ru ? 'Опыты' : 'Experiments';
   String get setRefuseQuic => _ru ? 'QUIC → TCP на потоковых профилях' : 'QUIC → TCP on stream profiles';
   String get setNoPingReply => _ru ? 'Не отвечать на ping за сервер' : 'No ping reply for the server';

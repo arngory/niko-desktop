@@ -1,9 +1,12 @@
+import 'dart:async';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:niko_desktop/l10n/strings.dart';
+import 'package:niko_desktop/settings/lan_password.dart';
 import 'package:niko_desktop/settings/setting_values.dart';
 import 'package:niko_desktop/settings/settings_screen.dart';
 import 'package:niko_desktop/state/window_settings.dart';
@@ -40,6 +43,7 @@ void main() {
     Brightness brightness = Brightness.light,
     Size size = const Size(1040, 2240),
     String locale = 'ru',
+    String Function()? newPassword,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -55,6 +59,7 @@ void main() {
           nikoVersion: nikoVersion,
           notice: notice,
           strings: NikoStrings.of(Locale(locale)),
+          newPassword: newPassword ?? newLanPassword,
         ),
       ),
     );
@@ -86,6 +91,8 @@ void main() {
     await tester.tap(find.text('Пускать из локальной сети'));
     await tester.pump();
     expect(values.flag('allowAccess'), isTrue);
+    // a port open to the network always asks for a login: the password made with the switch (D-SET-27)
+    expect(values.text('mixedPassword'), hasLength(lanPasswordLength));
     await tester.tap(find.text('Сниффинг'));
     await tester.pump();
     expect(values.flag('trafficSniffing'), isFalse);
@@ -148,6 +155,198 @@ void main() {
     expect(values.text('domainStrategyForRemote'), 'ipv4_only');
     expect(values.text('domainStrategyForDirect'), 'auto');
     expect(find.text('разные'), findsOneWidget);
+  });
+
+  // «Пускать из локальной сети» (D-SET-27): the port open beyond 127.0.0.1 always asks for a login; with no password
+  // the only user is the daemon's own, which no other device knows, so the window makes a password as the phone does
+  group('the LAN\'s access and its login (D-SET-27, arngory/niko#247)', () {
+    // a password the test knows, which no log line or error may hold
+    const made = 'Zz9kKmNpQrStUvWx';
+
+    Future<void> turnOn(WidgetTester tester) async {
+      await tester.tap(find.text('Пускать из локальной сети'));
+      await tester.pump();
+      await tester.pump();
+    }
+
+    testWidgets('on with no password: one write carries the switch and a password; the login is shown', (tester) async {
+      final values = _Recording(flags: _defaultFlags, texts: _defaultTexts);
+      await show(tester, values, newPassword: () => made);
+      expect(find.text('Только с пользователем и паролем'), findsNothing, reason: 'off: nothing under the switch');
+      expect(find.text('Пароль'), findsNothing);
+
+      await turnOn(tester);
+      // ONE UpdateSettings: no moment with the access on and no user's login
+      expect(values.saves, [
+        {'flags': {'allowAccess': true}, 'texts': {'mixedPassword': made}},
+      ]);
+      expect(values.flagSets, isEmpty, reason: 'the switch alone is never written');
+      expect(values.flag('allowAccess'), isTrue);
+      expect(values.text('mixedPassword'), made);
+      expect(find.text('Только с пользователем и паролем'), findsOneWidget);
+      // the user (the daemon's default where none is set) and the password, which the user can copy
+      expect(find.text('Пользователь'), findsOneWidget);
+      expect(find.text('user'), findsOneWidget);
+      expect(find.text('Пароль'), findsOneWidget);
+      expect(find.text(made), findsOneWidget, reason: 'made here: shown, to give to the other devices');
+      expect(tester.takeException(), isNull);
+
+      // a press copies it, and says so for a moment (fake time)
+      String? clipboard;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') clipboard = (call.arguments as Map)['text'] as String;
+        return null;
+      });
+      addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+      await tester.tap(find.text(made));
+      await tester.pump();
+      expect(clipboard, made);
+      expect(find.text('Скопировано'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 4));
+      expect(find.text('Скопировано'), findsNothing);
+      await tester.tap(find.text('user'));
+      await tester.pump();
+      expect(clipboard, 'user');
+      await tester.pump(const Duration(seconds: 4));
+
+      // off again: the login goes from under the switch, the password stays (as on the phone)
+      await tester.tap(find.text('Пускать из локальной сети'));
+      await tester.pump();
+      expect(values.flag('allowAccess'), isFalse);
+      expect(find.text('Пароль'), findsNothing);
+      expect(values.text('mixedPassword'), made);
+      expect(values.saves, hasLength(1));
+    });
+
+    testWidgets('on with a password of the user\'s: only the switch is written, the password kept and in dots', (tester) async {
+      final values = _Recording(flags: _defaultFlags, texts: {..._defaultTexts, 'mixedPassword': 'aaaa1111', 'mixedUsername': 'niko'});
+      await show(tester, values, newPassword: () => made);
+      await turnOn(tester);
+      expect(values.saves, isEmpty);
+      expect(values.flagSets, [('allowAccess', true)]);
+      expect(values.text('mixedPassword'), 'aaaa1111');
+      // the user as set; the password not in the clear unless it was made here
+      expect(find.text('niko'), findsWidgets);
+      expect(find.textContaining('aaaa1111'), findsNothing);
+      expect(find.text('••••••••'), findsOneWidget);
+    });
+
+    testWidgets('already on with no password (restored, or from before): made as the screen is shown, once', (tester) async {
+      final values = _Recording(flags: {..._defaultFlags, 'allowAccess': true}, texts: _defaultTexts);
+      var asked = 0;
+      await show(tester, values, newPassword: () => '$made${++asked}');
+      await tester.pump();
+      await tester.pump();
+      expect(values.saves, [
+        {'flags': <String, Object>{}, 'texts': {'mixedPassword': '${made}1'}},
+      ]);
+      expect(asked, 1);
+      expect(find.text('${made}1'), findsOneWidget);
+      // rebuilt again and again: nothing more is made
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(values.saves, hasLength(1));
+    });
+
+    testWidgets('already on with a password: nothing is made', (tester) async {
+      final values = _Recording(flags: {..._defaultFlags, 'allowAccess': true}, texts: {..._defaultTexts, 'mixedPassword': 'bbbb2222'});
+      await show(tester, values, newPassword: () => made);
+      await tester.pump();
+      await tester.pump();
+      expect(values.saves, isEmpty);
+      expect(find.text('Пароль'), findsOneWidget);
+      expect(find.textContaining('bbbb2222'), findsNothing, reason: 'in dots, until asked to copy');
+    });
+
+    testWidgets('a password cleared with the access on is made again; a refusal is said and not tried at every frame', (
+      tester,
+    ) async {
+      final values = _Recording(flags: _defaultFlags, texts: _defaultTexts)..refuse = 'invalid: mixedPassword: $made is not kept';
+      final log = <String>[];
+      final previous = debugPrint;
+      debugPrint = (message, {wrapWidth}) => log.add(message ?? '');
+      addTearDown(() => debugPrint = previous);
+      await show(tester, values, newPassword: () => made);
+      await turnOn(tester);
+      expect(values.saves, hasLength(1));
+      expect(values.flag('allowAccess'), isFalse, reason: 'refused: nothing changed');
+      expect(find.text('Не сохранено'), findsOneWidget);
+      // the daemon's words, never with the password
+      expect(find.textContaining('invalid: mixedPassword: … is not kept'), findsOneWidget);
+      expect(find.textContaining(made), findsNothing);
+      expect(log.where((line) => line.contains(made)), isEmpty);
+
+      // the access on from the daemon, no password, and the daemon refuses the one made: once, not at every frame
+      values.external('allowAccess', true);
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+      expect(values.saves, hasLength(2));
+      // the access turned off from elsewhere: tried afresh when it is on again
+      values.external('allowAccess', false);
+      await tester.pump();
+      await tester.pump();
+      values.external('allowAccess', true);
+      await tester.pump();
+      await tester.pump();
+      expect(values.saves, hasLength(3));
+      expect(find.textContaining(made), findsNothing);
+    });
+
+    testWidgets('the password stays in dots in its dialog; no log line holds it', (tester) async {
+      final log = <String>[];
+      final previous = debugPrint;
+      debugPrint = (message, {wrapWidth}) => log.add(message ?? '');
+      addTearDown(() => debugPrint = previous);
+      final values = _Recording(flags: _defaultFlags, texts: _defaultTexts);
+      await runZoned(
+        () async {
+          await show(tester, values, newPassword: () => made);
+          await turnOn(tester);
+          await tester.tap(find.text('Пользователь и пароль'));
+          await tester.pump();
+          final fields = find.byType(EditableText);
+          expect(tester.widget<EditableText>(fields.at(1)).obscureText, isTrue);
+          expect(tester.widget<EditableText>(fields.at(1)).controller.text, made);
+        },
+        zoneSpecification: ZoneSpecification(print: (self, parent, zone, line) => log.add(line)),
+      );
+      expect(log.where((line) => line.contains(made)), isEmpty);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('English', (tester) async {
+      final values = _Recording(flags: _defaultFlags, texts: _defaultTexts);
+      await show(tester, values, newPassword: () => made, locale: 'en');
+      await tester.tap(find.text('Let the LAN in'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Only with the user and the password'), findsOneWidget);
+      expect(find.text('User'), findsOneWidget);
+      expect(find.text('Password'), findsOneWidget);
+    });
+
+    test('the generated password: 16 characters of the phone\'s alphabet, from the secure generator', () {
+      expect(lanPasswordAlphabet, 'abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789');
+      expect(lanPasswordAlphabet.length, 57);
+      for (final alike in ['l', 'I', 'O', '0', '1']) {
+        expect(lanPasswordAlphabet.contains(alike), isFalse, reason: alike);
+      }
+      final seen = <String>{};
+      for (var i = 0; i < 200; i++) {
+        final password = newLanPassword();
+        expect(password, hasLength(16));
+        expect(password.split('').every(lanPasswordAlphabet.contains), isTrue, reason: password);
+        seen.add(password);
+      }
+      expect(seen.length, 200, reason: 'a new one each time');
+      // every character is a draw of the generator over the whole alphabet
+      final random = _CountingRandom();
+      expect(newLanPassword(random), hasLength(16));
+      expect(random.asked, List.filled(16, 57));
+      expect(newLanPassword(_CountingRandom(first: 0)), startsWith('a'));
+      expect(newLanPassword(_CountingRandom(first: 56)), startsWith('9'));
+    });
   });
 
   testWidgets('the programs through Niko (D-RULES-06): the choice, and the list a line each', (tester) async {
@@ -331,4 +530,51 @@ class _Refusing extends MemorySettingValues {
     if (dns != null && dns.startsWith('ftp:')) return 'invalid: remoteDns: Unsupported DNS transport: ftp';
     return super.save(flags: flags, texts: texts);
   }
+}
+
+/// Values that keep what was written one by one, so a test sees whether a switch was written alone or with a password.
+class _Recording extends MemorySettingValues {
+  _Recording({super.flags, super.texts});
+
+  final saves = <Map<String, Map<String, Object>>>[];
+  final flagSets = <(String, bool)>[];
+
+  /// Set: a save is refused with these words.
+  String? refuse;
+
+  /// A change that comes from elsewhere (the daemon's Watch), not written by the screen.
+  void external(String key, bool value) => super.setFlag(key, value);
+
+  @override
+  void setFlag(String key, bool value) {
+    flagSets.add((key, value));
+    super.setFlag(key, value);
+  }
+
+  @override
+  Future<String?> save({Map<String, bool> flags = const {}, Map<String, String> texts = const {}}) async {
+    saves.add({'flags': {...flags}, 'texts': {...texts}});
+    if (refuse case final reason?) return reason;
+    return super.save(flags: flags, texts: texts);
+  }
+}
+
+/// A generator that says what it was asked, and gives a fixed run of numbers from [first].
+class _CountingRandom implements Random {
+  _CountingRandom({this.first = 3});
+
+  final int first;
+  final asked = <int>[];
+
+  @override
+  int nextInt(int max) {
+    asked.add(max);
+    return asked.length == 1 ? first : asked.length % max;
+  }
+
+  @override
+  bool nextBool() => false;
+
+  @override
+  double nextDouble() => 0;
 }
