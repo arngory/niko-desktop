@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
+import 'package:grpc/grpc.dart' show StatusCode;
 
 import '../daemon/daemon.dart';
 import '../l10n/strings.dart';
@@ -30,12 +31,20 @@ class MainScreen extends StatefulWidget {
     this.mode,
     this.onMode,
     this.node,
+    this.selectedId = 0,
+    this.selectedName = '',
   });
 
   final ConnectionController controller;
 
-  /// The raycontrol node of the selected profile, for its term, traffic and last update (D-MAIN-13); null for none.
+  /// The raycontrol node of the profile traffic goes through (the connected one where the daemon names it, else the
+  /// selected), for its term, traffic and last update (D-MAIN-13); null for none.
   final NodeRow? node;
+
+  /// The selected profile (the daemon's NikoService.Select, 0 and empty for none): what the next Connect takes, which
+  /// is not always what is connected (D-MAIN-01).
+  final int selectedId;
+  final String selectedName;
 
   /// The mode the button connects the selected profile in (D-NAV-02): the settings'; null where the button starts a
   /// config of the window's, or the settings are not read yet, and nothing is chosen here.
@@ -108,7 +117,7 @@ class _MainScreenState extends State<MainScreen> {
     final ConnectLook look;
     final String label, status;
     final StatusTone tone;
-    if (ready && phase == ServicePhase.stopping) {
+    if (ready && (phase == ServicePhase.stopping || state.cancelling)) {
       (look, label, status, tone) = (ConnectLook.connecting, strings.disconnect, strings.statusStopping, StatusTone.quiet);
     } else if (ready && phase == ServicePhase.started) {
       (look, label, status, tone) = (ConnectLook.on, strings.disconnect, strings.statusOn, StatusTone.on);
@@ -120,9 +129,31 @@ class _MainScreenState extends State<MainScreen> {
       (look, label, status, tone) = (ConnectLook.off, strings.connect, strings.statusOff, StatusTone.quiet);
     }
 
+    // the failure of a Connect in the window's words by its code, the daemon's sentence under it; what runs now is
+    // not read out of that sentence: Info.connection says it (below)
+    final failure = state.failure;
+    final connectFailed = failure != null && failure.connect;
+    final errorHead = connectFailed ? strings.connectFailure(failure.code) : strings.errorTitle;
+    final error = connectFailed
+        ? (failure.message.isEmpty ? (failure.code == null ? '' : StatusCode.name(failure.code!) ?? '') : failure.message)
+        : phase == ServicePhase.fatal && state.service.error.isNotEmpty
+            ? state.service.error
+            : state.actionError;
+    final connection = state.connection;
+    final notConnected = ready && failed && connection != null && !connection.running;
+    // connected through another profile than the selected one: both are said (D-MAIN-01)
+    final through = ready && phase == ServicePhase.started && (connection?.named ?? false) ? connection : null;
+    final selectedApart = through != null && widget.selectedId != 0 && widget.selectedId != through.profileId && widget.selectedName.isNotEmpty;
+    // a Connect on its way is cancelled by the button (the daemon answers it when its start has ended)
+    final canPress = ready &&
+        (!state.busy || (state.connecting && !state.cancelling)) &&
+        phase != ServicePhase.stopping &&
+        (state.canStart || phase == ServicePhase.started);
     final traffic = state.traffic;
     final startedAt = state.startedAt;
-    final detail = phase == ServicePhase.started && ready
+    final detail = notConnected
+        ? strings.statusNotConnected
+        : phase == ServicePhase.started && ready
         ? [
             if (startedAt != null) formatElapsed(widget.now().difference(startedAt)),
             if (traffic != null) '↓ ${formatRate(traffic.down)}',
@@ -130,8 +161,6 @@ class _MainScreenState extends State<MainScreen> {
           ].join(' · ')
         : '';
 
-    final error = phase == ServicePhase.fatal && state.service.error.isNotEmpty ? state.service.error : state.actionError;
-    final canPress = ready && !state.busy && phase != ServicePhase.stopping && (state.canStart || phase == ServicePhase.started);
     final mode = widget.mode;
 
     return SingleChildScrollView(
@@ -166,7 +195,32 @@ class _MainScreenState extends State<MainScreen> {
                     ),
                   ),
                 ],
-                // D-MAIN-13: the node of the selected profile, its term and traffic, when it was updated
+                // D-MAIN-01: the profile the core runs and in which mode, from Info.connection; where the selection is
+                // another, it is said beside: the next Connect takes it
+                if (through != null) ...[
+                  const SizedBox(height: NikoSpace.s6),
+                  NikoSection(
+                    overline: strings.mainThrough,
+                    rows: [
+                      NikoInfoRow(
+                        title: through.name.isEmpty ? '#${through.profileId}' : through.name,
+                        value: switch (through.connectMode) {
+                          ConnectMode.proxy => strings.setModeProxy,
+                          ConnectMode.vpn => strings.setModeVpn,
+                          null => '',
+                        },
+                      ),
+                    ],
+                  ),
+                  if (selectedApart) ...[
+                    const SizedBox(height: NikoSpace.s4),
+                    NikoSection(
+                      overline: strings.mainSelected,
+                      rows: [NikoInfoRow(title: widget.selectedName, value: strings.mainSelectedNotConnected)],
+                    ),
+                  ],
+                ],
+                // D-MAIN-13: the node of the profile traffic goes through, its term and traffic, when it was updated
                 if (widget.node case final node? when ready) ...[
                   const SizedBox(height: NikoSpace.s6),
                   NikoSection(
@@ -182,7 +236,7 @@ class _MainScreenState extends State<MainScreen> {
                 // D-MAIN-16
                 if (failed && error.isNotEmpty) ...[
                   const SizedBox(height: NikoSpace.s6),
-                  NikoBanner(icon: NikoIcons.alert, title: strings.errorTitle, text: error, danger: true),
+                  NikoBanner(icon: NikoIcons.alert, title: errorHead, text: error, danger: true),
                 ],
                 if (state.link == LinkPhase.none) ...[
                   const SizedBox(height: NikoSpace.s6),

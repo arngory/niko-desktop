@@ -5,7 +5,7 @@ import 'package:grpc/grpc.dart';
 import 'package:niko_desktop/gen/daemon/managed_service.pbgrpc.dart';
 import 'package:niko_desktop/gen/daemon/started_service.pbgrpc.dart';
 import 'package:niko_desktop/gen/experimental/boxdd/desktop_service.pbgrpc.dart';
-import 'package:niko_desktop/gen/niko/v1/niko_service.pbgrpc.dart' as niko;
+import 'package:niko_desktop/gen/niko/v1/niko_service.pbgrpc.dart' as nk;
 import 'package:protobuf/well_known_types/google/protobuf/empty.pb.dart';
 
 /// A daemon for tests: the three services over gRPC on 127.0.0.1, answering the calls the window makes as boxdd
@@ -21,6 +21,27 @@ class FakeDaemonServer {
 
   /// Set: StartService fails with these words, as for a config the core refuses.
   String? startError;
+
+  /// Set: NikoService answers GetInfo (API 15, with Info.connection) and Connect, as nikod 1.69.4 does; otherwise
+  /// UNIMPLEMENTED, as boxdd's own daemon.
+  bool niko = false;
+
+  /// What GetInfo says the core runs (Info.connection); null: it says nothing, as a daemon before 1.69.2.
+  nk.Connection? connection = nk.Connection(running: false);
+
+  /// The Connects the window made, and the deadline each came with.
+  final connects = <nk.ConnectRequest>[];
+  final connectDeadlines = <Duration?>[];
+
+  /// The deadlines of the stops that came while a Connect was on its way.
+  final stopDeadlines = <Duration?>[];
+
+  /// What a Connect does, and says: sets the core's state and [connection] as the daemon's start leaves them and
+  /// returns, or throws the error the daemon would answer with. Null: connects the profile (the selected one, id 7).
+  Future<void> Function(nk.ConnectRequest request)? onConnect;
+
+  /// Set while a Connect is on its way: the daemon's lifecycle lock, which a stop waits for.
+  Completer<void>? _lifecycle;
 
   /// The reports the daemon kept: crashes and memory run out, with their archives' bytes.
   final crashes = <CrashReportEntry>[];
@@ -86,15 +107,15 @@ class FakeDaemonServer {
   /// NikoService's rule-sets (ListRuleSets, UpdateRuleSets, Watch): the lists the daemon says, the requests it was
   /// asked, and what an update answers: refused with [ruleSetsRefusal] before anything is asked (as with no core
   /// running: FAILED_PRECONDITION), else the task's result [ruleSetsResult] (a done one with a line, or its code).
-  final ruleSets = <niko.RuleSet>[];
-  final ruleSetRequests = <niko.RuleSetRequest>[];
+  final ruleSets = <nk.RuleSet>[];
+  final ruleSetRequests = <nk.RuleSetRequest>[];
   GrpcError? ruleSetsRefusal;
-  niko.TaskProgress? ruleSetsResult;
+  nk.TaskProgress? ruleSetsResult;
   int ruleSetsAsked = 0;
-  final _storeChanges = StreamController<niko.Change>.broadcast();
+  final _storeChanges = StreamController<nk.Change>.broadcast();
 
   /// The store says RULE_SETS (or another kind) changed, to the windows watching it.
-  void storeChanged(niko.Change_Kind kind) => _storeChanges.add(niko.Change(kind: kind));
+  void storeChanged(nk.Change_Kind kind) => _storeChanges.add(nk.Change(kind: kind));
 
   final startedAt = DateTime.utc(2026, 11, 16, 20, 0, 0);
 
@@ -386,7 +407,13 @@ class _Managed extends ManagedServiceBase {
 
   @override
   Future<Empty> stopService(ServiceCall call, Empty request) async {
+    final lock = daemon._lifecycle;
+    if (lock != null) {
+      daemon.stopDeadlines.add(call.deadline?.difference(DateTime.now()));
+      await lock.future;
+    }
     daemon.stops++;
+    daemon.connection = nk.Connection(running: false);
     daemon.push(ServiceStatus_Type.STOPPING);
     await Future<void>.delayed(const Duration(milliseconds: 20));
     daemon.push(ServiceStatus_Type.IDLE);
@@ -397,19 +424,20 @@ class _Managed extends ManagedServiceBase {
   dynamic noSuchMethod(Invocation invocation) => throw GrpcError.unimplemented();
 }
 
-/// NikoService: the rule-sets and the store's changes, as the daemon answers them; everything else is refused as a
-/// boxdd-only daemon does, UNIMPLEMENTED, but through a registered service, so package:grpc drains unary requests
-/// cleanly (an unregistered service leaves the HTTP/2 stream open and blocks Server.shutdown).
-class _Niko extends niko.NikoServiceBase {
+/// NikoService of the fake: the rule-sets and the store's changes as the daemon answers them; for a boxdd-only daemon
+/// GetInfo and Connect stand in with UNIMPLEMENTED, and with [FakeDaemonServer.niko] they answer. Everything else is
+/// refused as a boxdd-only daemon does, UNIMPLEMENTED, but through a registered service, so package:grpc drains unary
+/// requests cleanly (an unregistered service leaves the HTTP/2 stream open and blocks Server.shutdown).
+class _Niko extends nk.NikoServiceBase {
   _Niko(this.daemon);
 
   final FakeDaemonServer daemon;
 
   @override
-  Stream<niko.Change> watch(ServiceCall call, niko.WatchRequest request) async* {
+  Stream<nk.Change> watch(ServiceCall call, nk.WatchRequest request) async* {
     daemon._open++;
     try {
-      yield niko.Change(revision: Int64(1), reset: true);
+      yield nk.Change(revision: Int64(1), reset: true);
       await for (final change in daemon._storeChanges.stream) {
         yield change;
       }
@@ -419,18 +447,53 @@ class _Niko extends niko.NikoServiceBase {
   }
 
   @override
-  Future<niko.RuleList> listRules(ServiceCall call, niko.Empty request) async => niko.RuleList();
+  Future<nk.RuleList> listRules(ServiceCall call, nk.Empty request) async => nk.RuleList();
 
   @override
-  Future<niko.RuleSetList> listRuleSets(ServiceCall call, niko.Empty request) async =>
-      niko.RuleSetList(ruleSets: daemon.ruleSets, updateHours: 24);
+  Future<nk.RuleSetList> listRuleSets(ServiceCall call, nk.Empty request) async =>
+      nk.RuleSetList(ruleSets: daemon.ruleSets, updateHours: 24);
 
   @override
-  Stream<niko.TaskProgress> updateRuleSets(ServiceCall call, niko.RuleSetRequest request) async* {
+  Stream<nk.TaskProgress> updateRuleSets(ServiceCall call, nk.RuleSetRequest request) async* {
     daemon.ruleSetsAsked++;
     daemon.ruleSetRequests.add(request);
     if (daemon.ruleSetsRefusal case final refusal?) throw refusal;
-    yield daemon.ruleSetsResult ?? niko.TaskProgress(done: true, line: 'rule-sets: ${request.items.length} fetched');
+    yield daemon.ruleSetsResult ?? nk.TaskProgress(done: true, line: 'rule-sets: ${request.items.length} fetched');
+  }
+
+  @override
+  Future<nk.Info> getInfo(ServiceCall call, nk.GetInfoRequest request) async {
+    if (!daemon.niko) throw GrpcError.unimplemented();
+    return nk.Info(
+      nikoVersion: '1.69.4',
+      coreVersion: '1.14.0-fake',
+      storeSchema: 1,
+      api: 15,
+      connection: daemon.connection,
+    );
+  }
+
+  @override
+  Future<nk.Empty> connect(ServiceCall call, nk.ConnectRequest request) async {
+    if (!daemon.niko) throw GrpcError.unimplemented();
+    daemon.connects.add(request);
+    daemon.connectDeadlines.add(call.deadline?.difference(DateTime.now()));
+    // nikod's Connect holds the daemon's lifecycle lock while its start runs
+    final lock = daemon._lifecycle = Completer<void>();
+    try {
+      final handler = daemon.onConnect;
+      if (handler != null) {
+        await handler(request);
+      } else {
+        daemon.push(ServiceStatus_Type.STARTING);
+        daemon.push(ServiceStatus_Type.STARTED);
+        daemon.connection = nk.Connection(running: true, profileId: Int64(7), name: 'Хельсинки', mode: 'proxy');
+      }
+    } finally {
+      daemon._lifecycle = null;
+      lock.complete();
+    }
+    return nk.Empty();
   }
 
   @override

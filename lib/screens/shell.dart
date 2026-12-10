@@ -233,10 +233,13 @@ class _NikoShellState extends State<NikoShell> {
           Expanded(
             child: switch (_section) {
               AppSection.home => ListenableBuilder(
-                listenable: Listenable.merge([_settings, _profiles]),
+                listenable: Listenable.merge([_settings, _profiles, state]),
                 builder: (context, _) => MainScreen(
                   controller: state,
-                  node: _profiles.selectedNode,
+                  // the node traffic goes through is the connected profile's where the daemon names it, else the selected
+                  node: (state.connection?.named ?? false) ? _profiles.connectedNode : _profiles.selectedNode,
+                  selectedId: _profiles.selected,
+                  selectedName: _profiles.selectedProfile?.name ?? '',
                   daemonAddress: widget.daemonAddress,
                   configName: widget.configName,
                   now: widget.now,
