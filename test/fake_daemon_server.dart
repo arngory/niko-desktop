@@ -127,6 +127,12 @@ class FakeDaemonServer {
   int ruleSetsAsked = 0;
   final _storeChanges = StreamController<nk.Change>.broadcast();
 
+  /// NikoService's profiles as GetProfile and SaveProfile see them: the stored ones by id, each save the window made,
+  /// and where set the refusal SaveProfile answers with (nikod's strict reading of a bean: INVALID_ARGUMENT).
+  final profiles = <int, nk.Profile>{};
+  final saves = <nk.Profile>[];
+  GrpcError? saveRefusal;
+
   /// The store says RULE_SETS (or another kind) changed, to the windows watching it.
   void storeChanged(nk.Change_Kind kind) => _storeChanges.add(nk.Change(kind: kind));
 
@@ -516,6 +522,28 @@ class _Niko extends nk.NikoServiceBase {
     daemon.ruleSetRequests.add(request);
     if (daemon.ruleSetsRefusal case final refusal?) throw refusal;
     yield daemon.ruleSetsResult ?? nk.TaskProgress(done: true, line: 'rule-sets: ${request.items.length} fetched');
+  }
+
+  @override
+  Future<nk.Profile> getProfile(ServiceCall call, nk.ProfileId request) async =>
+      daemon.profiles[request.id.toInt()] ?? (throw GrpcError.notFound('no such profile'));
+
+  // a new profile (id 0) at the end of its group, or the one of its id with its new bean, where it is
+  @override
+  Future<nk.Profile> saveProfile(ServiceCall call, nk.Profile request) async {
+    daemon.saves.add(request);
+    if (daemon.saveRefusal case final refusal?) throw refusal;
+    final old = daemon.profiles[request.id.toInt()];
+    if (request.id != 0 && old == null) throw GrpcError.notFound('no such profile');
+    final id = request.id != 0 ? request.id.toInt() : 100 + daemon.profiles.length;
+    final saved = nk.Profile(
+      id: Int64(id),
+      groupId: old?.groupId ?? request.groupId,
+      type: request.type,
+      beanJson: request.beanJson,
+    );
+    daemon.profiles[id] = saved;
+    return saved;
   }
 
   @override

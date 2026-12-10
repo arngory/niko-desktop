@@ -18,15 +18,29 @@ import '../ui/pressable.dart';
 /// window connects with; one is added from a link (+) and deleted, with a way back for a while. A subscription's
 /// group says its traffic, expiry and last update, and updates on demand (D-SUB-01…03). A raycontrol node's group is
 /// its card (D-NODE-01…07): its name, its owner's note, its traffic and term, when its subscription came and comes
-/// next, that it is signed, its ways to connect (the group's profiles), its update, its removal.
+/// next, that it is signed, its ways to connect (the group's profiles), its update, its removal. A profile opens in
+/// the editor (D-PROFILE-01), but a node's, which its subscription writes; a group of the user's takes a new one.
 class NodesScreen extends StatelessWidget {
-  const NodesScreen({super.key, required this.feed, required this.linked, required this.onAdd});
+  const NodesScreen({
+    super.key,
+    required this.feed,
+    required this.linked,
+    required this.onAdd,
+    this.onEdit,
+    this.onNew,
+  });
 
   final ProfilesFeed feed;
 
   /// The window talks to the daemon: without it the store cannot be read.
   final bool linked;
   final VoidCallback onAdd;
+
+  /// Opens a profile in the editor; null: no editor.
+  final ValueChanged<ProfileRow>? onEdit;
+
+  /// Opens the editor for a new profile in the group shown; null: no editor.
+  final VoidCallback? onNew;
 
   @override
   Widget build(BuildContext context) {
@@ -54,6 +68,7 @@ class NodesScreen extends StatelessWidget {
           onPressed: () => feed.select(p.id),
           onDelete: () => feed.delete(p),
           onShare: share ? () => feed.share(p, copyText) : null,
+          onEdit: share && onEdit != null ? () => onEdit!(p) : null,
         );
       }
 
@@ -83,16 +98,28 @@ class NodesScreen extends StatelessWidget {
       return scrollable ? Flexible(child: card) : card;
     }
 
+    final title = Semantics(
+      header: true,
+      child: Text(
+        group == null ? strings.sectionNodes : groupName(group, strings),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: NikoType.title.style(colors.ink),
+      ),
+    );
+
     List<Widget> detailChildren({required bool scrollable}) => [
-          Semantics(
-            header: true,
-            child: Text(
-              group == null ? strings.sectionNodes : groupName(group, strings),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: NikoType.title.style(colors.ink),
-            ),
-          ),
+          // D-PROFILE-01: a profile made by hand, in a group of the user's
+          if (onNew != null && linked && feed.shownTakesProfiles)
+            Row(
+              children: [
+                Expanded(child: title),
+                const SizedBox(width: NikoSpace.s3),
+                NikoTonalButton(label: strings.profileNew, onPressed: onNew),
+              ],
+            )
+          else
+            title,
           if (group != null && linked && feed.nodeOfGroup(group.id) != null) ...[
             const SizedBox(height: NikoSpace.s2),
             NodeCard(
@@ -501,6 +528,7 @@ class _ProfileRow extends StatelessWidget {
     required this.onPressed,
     required this.onDelete,
     this.onShare,
+    this.onEdit,
   });
 
   final ProfileRow profile;
@@ -513,6 +541,9 @@ class _ProfileRow extends StatelessWidget {
   final VoidCallback onDelete;
   /// null: no link to copy (a node's profile)
   final VoidCallback? onShare;
+
+  /// Opens it in the editor; null: not edited here (a node's profile)
+  final VoidCallback? onEdit;
 
   @override
   Widget build(BuildContext context) {
@@ -581,16 +612,23 @@ class _ProfileRow extends StatelessWidget {
               small: true,
               onPressed: onShare,
             ),
-          Padding(
-            padding: const EdgeInsets.only(right: NikoSpace.s2),
-            child: NikoIconButton(
-              icon: NikoIcons.trash,
-              label: strings.profileDelete(profile.name),
+          NikoIconButton(
+            icon: NikoIcons.trash,
+            label: strings.profileDelete(profile.name),
+            muted: true,
+            small: true,
+            onPressed: onDelete,
+          ),
+          // the chevron of a row that opens something: the profile in the editor
+          if (onEdit != null)
+            NikoIconButton(
+              icon: NikoIcons.chevronRight,
+              label: strings.profileEdit(profile.name),
               muted: true,
               small: true,
-              onPressed: onDelete,
+              onPressed: onEdit,
             ),
-          ),
+          const SizedBox(width: NikoSpace.s2),
         ],
       ),
     );

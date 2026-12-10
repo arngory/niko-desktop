@@ -1,0 +1,574 @@
+import 'dart:convert';
+
+import 'package:flutter/widgets.dart';
+import 'package:grpc/grpc.dart' show GrpcError;
+
+import '../daemon/daemon.dart';
+import '../l10n/strings.dart';
+import '../theme/niko_theme.dart';
+import '../ui/banner.dart';
+import '../ui/controls.dart';
+import '../ui/fields.dart';
+import '../ui/icons.dart';
+import '../ui/list.dart';
+
+/// A type of profile as the editor knows it: its name in the daemon's store (the app's TypeMap: VLESS is VMess's bean
+/// with alterId -1), its label, and whether the window has a form of its fields; the others are edited as JSON.
+class ProfileKind {
+  const ProfileKind(this.type, this.label, {this.vless = false, this.form = true});
+
+  final String type;
+  final String label;
+  final bool vless;
+  final bool form;
+
+  /// What a new profile's bean starts as: what makes it of this kind; the daemon gives the rest their defaults.
+  Map<String, Object?> get seed => {if (vless) 'alterId': -1, if (type == 'hysteria') 'protocolVersion': 2};
+
+  /// The kind of a profile: its type, VLESS told from VMess by its bean; a type the window has no form of under its
+  /// own name.
+  static ProfileKind of(String type, Map<String, Object?> bean) {
+    if (type == 'vmess') return bean['alterId'] == -1 ? all[0] : all[1];
+    return all.where((kind) => kind.type == type).firstOrNull ?? ProfileKind(type, type, form: false);
+  }
+
+  /// The kinds a new profile can be (nikofmt.NewBean's types, a plugin's and a custom config left out): those with a
+  /// form first, as the phone's editors have them (ui/profile/ProfileSpecs.kt).
+  static const all = [
+    ProfileKind('vmess', 'VLESS', vless: true),
+    ProfileKind('vmess', 'VMess'),
+    ProfileKind('trojan', 'Trojan'),
+    ProfileKind('ss', 'Shadowsocks'),
+    ProfileKind('hysteria', 'Hysteria2'),
+    ProfileKind('tuic', 'TUIC'),
+    ProfileKind('wg', 'WireGuard'),
+    ProfileKind('socks', 'SOCKS'),
+    ProfileKind('http', 'HTTP'),
+    ProfileKind('naive', 'naive'),
+    ProfileKind('anytls', 'AnyTLS'),
+    ProfileKind('trojan-go', 'Trojan-Go', form: false),
+    ProfileKind('mieru', 'Mieru', form: false),
+    ProfileKind('ssh', 'SSH', form: false),
+  ];
+}
+
+/// What the editor opens: a stored profile ([id], its type and bean as NikoService.GetProfile gave them), or a new one
+/// (id 0) for the group [groupId].
+class ProfileDraft {
+  const ProfileDraft({this.id = 0, this.groupId = 0, this.type = '', this.beanJson = ''});
+
+  final int id;
+  final int groupId;
+  final String type;
+  final String beanJson;
+
+  bool get isNew => id == 0;
+}
+
+/// Профиль (D-PROFILE-01…03): a profile's bean edited by hand, a stored one or a new one of a type chosen first. The
+/// common types have a form of the fields the phone shows; every type has its JSON, as the daemon keeps it, which a
+/// switch turns to. Only fields the bean has are written: the daemon reads the bean strictly (nikofmt.DecodeBean) and
+/// gives what is left out its defaults. Secrets are dots in the form. Nothing is written until Save, whose refusal is
+/// said in the window's words with the daemon's sentence under it; Cancel leaves the profile as it was.
+class ProfileEditor extends StatefulWidget {
+  const ProfileEditor({super.key, required this.draft, required this.onSave, required this.onDone});
+
+  final ProfileDraft draft;
+
+  /// Saves the bean, as JSON, of its type (NikoService.SaveProfile); throws the daemon's refusal.
+  final Future<void> Function(String type, String beanJson) onSave;
+
+  /// The editor is done: saved, or cancelled with nothing written.
+  final VoidCallback onDone;
+
+  @override
+  State<ProfileEditor> createState() => _ProfileEditorState();
+}
+
+class _ProfileEditorState extends State<ProfileEditor> {
+  /// The bean's type; empty while a new profile's is not chosen.
+  String _type = '';
+
+  /// The bean as the form edits it: what it was read as, every field kept, those of the form changed.
+  Map<String, Object?> _bean = {};
+
+  /// The JSON is edited, as [_json] text, in place of the form.
+  bool _raw = false;
+  String _json = '';
+
+  bool _saving = false;
+
+  /// The last refusal of Save: its gRPC code (null: not the daemon's answer) and sentence; null: none.
+  (int?, String)? _failure;
+
+  @override
+  void initState() {
+    super.initState();
+    final draft = widget.draft;
+    if (draft.isNew) return;
+    _type = draft.type;
+    final bean = _decode(draft.beanJson);
+    _bean = bean ?? {};
+    // a bean that does not read as an object (no daemon gives one) is shown as it came
+    if (bean == null || !_hasForm) {
+      _raw = true;
+      _json = bean == null ? draft.beanJson : _pretty(bean);
+    }
+  }
+
+  static Map<String, Object?>? _decode(String text) {
+    try {
+      final value = jsonDecode(text);
+      return value is Map ? {for (final MapEntry(:key, :value) in value.entries) '$key': value} : null;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  static String _pretty(Map<String, Object?> bean) => const JsonEncoder.withIndent('  ').convert(bean);
+
+  /// The form is there for the bean: a kind with one, and Hysteria of version 2 only (version 1's fields are others).
+  bool get _hasForm => ProfileKind.of(_type, _bean).form && !(_type == 'hysteria' && _bean['protocolVersion'] == 1);
+
+  /// Why the JSON cannot be saved, in the window's words; empty: it can. The parser's words alone, never the text.
+  String _jsonProblem(NikoStrings strings) {
+    try {
+      return jsonDecode(_json) is Map ? '' : strings.profileJsonNotObject;
+    } on FormatException catch (e) {
+      return strings.profileJsonBad(e.message);
+    }
+  }
+
+  void _pick(ProfileKind kind) => setState(() {
+    _type = kind.type;
+    _bean = kind.seed;
+    _raw = !kind.form;
+    _json = _pretty(_bean);
+  });
+
+  // the form's fields as JSON, or the JSON read back into the form (where it reads, and the bean has a form)
+  void _setRaw(bool on) {
+    if (on) {
+      setState(() {
+        _raw = true;
+        _json = _pretty(_bean);
+      });
+      return;
+    }
+    final bean = _decode(_json);
+    if (bean == null) return;
+    setState(() {
+      _bean = bean;
+      _raw = !_hasForm;
+    });
+  }
+
+  Future<void> _save() async {
+    final String json;
+    if (_raw) {
+      final bean = _decode(_json);
+      if (bean == null) return;
+      json = jsonEncode(bean);
+    } else {
+      json = jsonEncode(_bean);
+    }
+    setState(() {
+      _saving = true;
+      _failure = null;
+    });
+    try {
+      await widget.onSave(_type, json);
+      if (mounted) widget.onDone();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _failure = (e is GrpcError ? e.code : null, e is StateError ? e.message : daemonError(e));
+      });
+    }
+  }
+
+  // the bean's fields as the form shows and writes them: a text field the bean has not and that stays empty is left
+  // out, for the daemon's default; a number left empty is too
+  String _text(String key) => switch (_bean[key]) {
+    null => '',
+    final value => '$value',
+  };
+
+  void _setText(String key, String value) => setState(() {
+    if (value.isEmpty && !_bean.containsKey(key)) return;
+    _bean[key] = value;
+  });
+
+  void _setNumber(String key, String value) => setState(() {
+    final number = int.tryParse(value);
+    if (number == null) {
+      _bean.remove(key);
+    } else {
+      _bean[key] = number;
+    }
+  });
+
+  Widget _field(String key, String label, {bool mono = true, bool secret = false}) => NikoField(
+    key: ValueKey('field-$key'),
+    label: label,
+    value: _text(key),
+    input: secret ? FieldInput.secret : FieldInput.text,
+    mono: mono,
+    onChanged: (value) => _setText(key, value),
+  );
+
+  Widget _number(String key, String label) => NikoField(
+    key: ValueKey('field-$key'),
+    label: label,
+    value: _text(key),
+    input: FieldInput.port,
+    mono: true,
+    onChanged: (value) => _setNumber(key, value),
+  );
+
+  Widget _switch(String key, String title, {bool divider = false}) => NikoSwitchRow(
+    key: ValueKey('field-$key'),
+    title: title,
+    on: _bean[key] == true,
+    divider: divider,
+    onChanged: (on) => setState(() => _bean[key] = on),
+  );
+
+  /// One of a few values; [fallback] is shown where the bean has none: the daemon's default.
+  Widget _choice<T extends Object>(
+    String key,
+    String title,
+    List<(T, String)> choices,
+    T fallback, {
+    double cell = 104,
+    bool divider = false,
+  }) => NikoChoiceRow<T>(
+    key: ValueKey('field-$key'),
+    title: title,
+    choices: choices,
+    value: switch (_bean[key]) {
+      final T value => value,
+      _ => fallback,
+    },
+    cell: cell,
+    divider: divider,
+    onChanged: (value) => setState(() => _bean[key] = value),
+  );
+
+  /// A part of the form: its overline, its fields one under another, then its rows in a group.
+  List<Widget> _part(NikoColors colors, String? overline, List<Widget> fields, [List<Widget> rows = const []]) => [
+    const SizedBox(height: NikoSpace.s6),
+    if (overline != null) ...[
+      Semantics(header: true, child: Text(overline.toUpperCase(), style: NikoType.label.style(colors.ink2))),
+      const SizedBox(height: NikoSpace.s3),
+    ],
+    for (final (i, field) in fields.indexed) ...[if (i > 0) const SizedBox(height: NikoSpace.s4), field],
+    if (rows.isNotEmpty) ...[if (fields.isNotEmpty) const SizedBox(height: NikoSpace.s4), NikoGroup(rows: rows)],
+  ];
+
+  /// The form of the bean's fields, as the phone's editor of its type has them (ProfileSpecs.kt), the rarer ones left
+  /// to the JSON.
+  List<Widget> _form(NikoStrings s, NikoColors colors, ProfileKind kind) {
+    final type = kind.type;
+    final top = _part(colors, null, [
+      _field('name', s.profileName, mono: false),
+      NikoFieldsRow(
+        fields: [
+          (_field('serverAddress', s.profileServer), false),
+          // Hysteria's ports are a list and ranges (443,5000-6000); its serverPort is not read
+          (type == 'hysteria' ? _field('serverPorts', s.profilePorts) : _number('serverPort', s.profilePort), true),
+        ],
+      ),
+    ]);
+    // SNI, ALPN, the fingerprint and «insecure»: the TLS of those that have them
+    List<Widget> tls({
+      bool alpn = false,
+      bool fingerprint = false,
+      bool insecure = true,
+      List<Widget> more = const [],
+    }) => _part(
+      colors,
+      'TLS',
+      [
+        _field('sni', 'SNI'),
+        if (alpn) _field('alpn', 'ALPN'),
+        if (fingerprint) _field('utlsFingerprint', s.profileFingerprint),
+        ...more,
+      ],
+      [if (insecure) _switch('allowInsecure', s.profileInsecure)],
+    );
+    switch (type) {
+      case 'vmess' || 'trojan' || 'http':
+        // StandardV2RayBean's: VMess's «encryption» is its cipher, VLESS's its XTLS flow; TLS where security is "tls"
+        // (REALITY with its key under it), as nikoconf's v2rayTLS reads it
+        final network = _text('type').isEmpty ? 'tcp' : _text('type');
+        final secured = switch (_bean['security']) {
+          final String security when security.isNotEmpty => security == 'tls',
+          _ => type == 'trojan',
+        };
+        return [
+          ...top,
+          ..._part(
+            colors,
+            null,
+            switch (type) {
+              'trojan' => [_field('password', s.profilePassword, secret: true)],
+              'http' => [_field('username', s.profileUser), _field('password', s.profilePassword, secret: true)],
+              _ when kind.vless => [
+                _field('uuid', 'UUID', secret: true),
+                _field('vlessEncryption', s.profileVlessEncryption),
+              ],
+              _ => [_field('uuid', 'UUID', secret: true), _field('encryption', s.profileVmessEncryption)],
+            },
+            [
+              if (kind.vless)
+                _choice<String>(
+                  'encryption',
+                  'Flow',
+                  [('', s.profileNone), ('xtls-rprx-vision', 'xtls-rprx-vision')],
+                  '',
+                  cell: 160,
+                ),
+            ],
+          ),
+          if (type != 'http')
+            ..._part(colors, s.profileTransport, [
+              _field('type', s.profileNetwork),
+              if (const {'http', 'ws', 'httpupgrade', 'xhttp'}.contains(network)) _field('host', s.profileHost),
+              if (const {'http', 'ws', 'grpc', 'httpupgrade', 'xhttp'}.contains(network))
+                _field('path', network == 'grpc' ? s.profileGrpcService : s.profilePath),
+              if (network == 'xhttp') _field('xhttpMode', s.profileXhttpMode),
+            ]),
+          // the choice first, what it opens under it
+          ..._part(colors, 'TLS', [
+            NikoGroup(
+              rows: [
+                _choice<String>('security', s.profileSecurity, [
+                  ('none', s.profileNone),
+                  ('tls', 'TLS'),
+                ], type == 'trojan' ? 'tls' : 'none'),
+              ],
+            ),
+          ]),
+          if (secured)
+            ..._part(
+              colors,
+              null,
+              [
+                _field('sni', 'SNI'),
+                _field('alpn', 'ALPN'),
+                _field('utlsFingerprint', s.profileFingerprint),
+                NikoFieldsRow(
+                  fields: [
+                    (_field('realityPubKey', s.profileRealityKey), false),
+                    (_field('realityShortId', s.profileRealityShortId), false),
+                  ],
+                ),
+              ],
+              [_switch('allowInsecure', s.profileInsecure)],
+            ),
+        ];
+      case 'ss':
+        return [
+          ...top,
+          ..._part(
+            colors,
+            null,
+            [_field('method', s.profileMethod), _field('password', s.profilePassword, secret: true)],
+            [_switch('sUoT', s.profileUot)],
+          ),
+        ];
+      case 'socks':
+        // SOCKS4 has no password
+        final version = switch (_bean['protocol']) {
+          final int protocol => protocol,
+          _ => 2,
+        };
+        return [
+          ...top,
+          ..._part(
+            colors,
+            null,
+            [_field('username', s.profileUser), if (version == 2) _field('password', s.profilePassword, secret: true)],
+            [
+              _choice<int>('protocol', s.profileVersion, [(0, 'SOCKS4'), (1, 'SOCKS4A'), (2, 'SOCKS5')], 2, cell: 88),
+              _switch('sUoT', s.profileUot, divider: true),
+            ],
+          ),
+        ];
+      case 'hysteria':
+        return [
+          ...top,
+          ..._part(colors, null, [
+            _field('authPayload', s.profilePassword, secret: true),
+            _field('obfuscation', s.profileObfs, secret: true),
+          ]),
+          ...tls(),
+          ..._part(colors, s.profileSpeed, [
+            NikoFieldsRow(
+              fields: [
+                (_number('uploadMbps', s.profileUpload), false),
+                (_number('downloadMbps', s.profileDownload), false),
+              ],
+            ),
+            _number('hopInterval', s.profileHopInterval),
+          ]),
+        ];
+      case 'tuic':
+        return [
+          ...top,
+          ..._part(
+            colors,
+            null,
+            [_field('uuid', 'UUID', secret: true), _field('token', s.profilePassword, secret: true)],
+            [
+              _choice<String>('udpRelayMode', s.profileUdpRelay, [('native', 'native'), ('quic', 'quic')], 'native'),
+              _choice<String>(
+                'congestionController',
+                s.profileCongestion,
+                [('cubic', 'cubic'), ('new_reno', 'new_reno'), ('bbr', 'bbr')],
+                'bbr',
+                cell: 96,
+                divider: true,
+              ),
+            ],
+          ),
+          ...tls(alpn: true),
+        ];
+      case 'wg':
+        return [
+          ...top,
+          ..._part(colors, null, [
+            _field('localAddress', s.profileLocalAddress),
+            _field('privateKey', s.profilePrivateKey, secret: true),
+            _field('peerPublicKey', s.profilePeerKey),
+            _field('peerPreSharedKey', s.profilePsk, secret: true),
+            _number('mtu', 'MTU'),
+          ]),
+        ];
+      case 'naive':
+        return [
+          ...top,
+          ..._part(
+            colors,
+            null,
+            [_field('username', s.profileUser), _field('password', s.profilePassword, secret: true)],
+            [
+              _choice<String>('proto', s.profileProtocol, [('https', 'HTTPS'), ('quic', 'QUIC')], 'https'),
+            ],
+          ),
+          ...tls(insecure: false),
+        ];
+      case 'anytls':
+        return [
+          ...top,
+          ..._part(colors, null, [_field('password', s.profilePassword, secret: true)]),
+          ...tls(alpn: true, fingerprint: true),
+        ];
+    }
+    return top;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = NikoTheme.of(context);
+    final s = NikoStrings.of(Localizations.localeOf(context));
+    final picking = _type.isEmpty;
+    final kind = ProfileKind.of(_type, _bean);
+    final problem = !picking && _raw ? _jsonProblem(s) : '';
+    final name = _text('name').trim();
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 616),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(NikoSpace.s8, NikoSpace.s6, NikoSpace.s8, NikoSpace.s8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                (widget.draft.isNew ? s.profileNew : s.profileOverline).toUpperCase(),
+                style: NikoType.label.style(colors.ink2),
+              ),
+              const SizedBox(height: NikoSpace.s2),
+              Semantics(
+                header: true,
+                child: Text(
+                  picking ? s.profileTypeTitle : (name.isEmpty ? kind.label : name),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: NikoType.title.style(colors.ink),
+                ),
+              ),
+              const SizedBox(height: NikoSpace.s1),
+              Text(picking ? s.profileTypeSub : kind.label, style: NikoType.bodySm.style(colors.ink2)),
+              if (picking) ...[
+                const SizedBox(height: NikoSpace.s6),
+                NikoSection(
+                  overline: s.profileTypes,
+                  rows: [
+                    for (final (i, kind) in ProfileKind.all.indexed)
+                      NikoLinkRow(
+                        title: kind.label,
+                        value: kind.form ? null : 'JSON',
+                        divider: i > 0,
+                        onPressed: () => _pick(kind),
+                      ),
+                  ],
+                ),
+              ] else ...[
+                const SizedBox(height: NikoSpace.s6),
+                if (_hasForm)
+                  NikoGroup(
+                    rows: [
+                      NikoSwitchRow(
+                        title: s.profileJson,
+                        sub: s.profileJsonSub,
+                        on: _raw,
+                        enabled: problem.isEmpty,
+                        onChanged: _setRaw,
+                      ),
+                    ],
+                  )
+                else
+                  Text(s.profileJsonOnly, style: NikoType.bodySm.style(colors.ink2)),
+                if (_raw) ...[
+                  const SizedBox(height: NikoSpace.s6),
+                  NikoField(
+                    key: const ValueKey('field-json'),
+                    label: s.profileJson,
+                    value: _json,
+                    input: FieldInput.lines,
+                    lines: 16,
+                    mono: true,
+                    onChanged: (value) => setState(() => _json = value),
+                  ),
+                  if (problem.isNotEmpty) ...[
+                    const SizedBox(height: NikoSpace.s2),
+                    Semantics(liveRegion: true, child: Text(problem, style: NikoType.bodySm.style(colors.danger))),
+                  ],
+                ] else
+                  ..._form(s, colors, kind),
+              ],
+              if (_failure case (final code, final text)?) ...[
+                const SizedBox(height: NikoSpace.s6),
+                NikoBanner(icon: NikoIcons.alert, title: s.profileSaveFailure(code), text: text, danger: true),
+              ],
+              const SizedBox(height: NikoSpace.s6),
+              Row(
+                children: [
+                  if (!picking) ...[
+                    NikoPrimaryButton(label: s.save, onPressed: _saving || problem.isNotEmpty ? null : _save),
+                    const SizedBox(width: NikoSpace.s3),
+                  ],
+                  NikoGhostButton(label: s.cancel, onPressed: widget.onDone),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

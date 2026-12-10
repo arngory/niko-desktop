@@ -158,6 +158,82 @@ class NikoStrings {
   String linkCopied(String name) => _ru ? 'Ссылка на «$name» скопирована' : 'The link to “$name” copied';
   String profileDeleted(String name) => _ru ? 'Профиль «$name» удалён' : 'Profile “$name” deleted';
 
+  // the profile's editor (D-PROFILE-01…03): the bean's fields of the common types, its JSON for every type
+  String profileEdit(String name) => _ru ? 'Изменить «$name»' : 'Edit “$name”';
+  String get profileNew => _ru ? 'Новый профиль' : 'New profile';
+  String get profileOverline => _ru ? 'Профиль' : 'Profile';
+  String get profileTypeTitle => _ru ? 'Тип профиля' : 'The profile\'s type';
+  String get profileTypeSub => _ru
+      ? 'Сначала тип, затем его поля; профиль добавится в эту группу'
+      : 'The type first, then its fields; the profile goes into this group';
+  String get profileTypes => _ru ? 'Типы' : 'Types';
+  String get profileName => _ru ? 'Название' : 'Name';
+  String get profileServer => _ru ? 'Сервер' : 'Server';
+  String get profilePort => _ru ? 'Порт' : 'Port';
+  String get profilePorts => _ru ? 'Порты' : 'Ports';
+  String get profileUser => _ru ? 'Пользователь' : 'User';
+  String get profilePassword => _ru ? 'Пароль' : 'Password';
+  String get profileMethod => _ru ? 'Метод шифрования' : 'Encryption method';
+  String get profileVmessEncryption => _ru
+      ? 'Шифрование: auto, aes-128-gcm, chacha20-poly1305, none, zero'
+      : 'Encryption: auto, aes-128-gcm, chacha20-poly1305, none, zero';
+  String get profileVlessEncryption => _ru ? 'Шифрование VLESS' : 'VLESS encryption';
+  String get profileNone => _ru ? 'нет' : 'none';
+  String get profileTransport => _ru ? 'Транспорт' : 'Transport';
+  String get profileNetwork => _ru
+      ? 'Сеть: tcp, ws, grpc, http, httpupgrade, xhttp, quic'
+      : 'Network: tcp, ws, grpc, http, httpupgrade, xhttp, quic';
+  String get profileHost => _ru ? 'Хост' : 'Host';
+  String get profilePath => _ru ? 'Путь' : 'Path';
+  String get profileGrpcService => _ru ? 'Имя сервиса gRPC' : 'gRPC service name';
+  String get profileXhttpMode => _ru
+      ? 'Режим XHTTP: auto, packet-up, stream-up, stream-one'
+      : 'XHTTP mode: auto, packet-up, stream-up, stream-one';
+  String get profileSecurity => _ru ? 'Защита' : 'Security';
+  String get profileFingerprint =>
+      _ru ? 'Отпечаток uTLS: chrome, firefox, safari…' : 'uTLS fingerprint: chrome, firefox, safari…';
+  String get profileInsecure => _ru ? 'Не проверять сертификат' : 'Do not check the certificate';
+  String get profileRealityKey => _ru ? 'Открытый ключ REALITY' : 'REALITY public key';
+  String get profileRealityShortId => _ru ? 'Short ID REALITY' : 'REALITY short ID';
+  String get profileUot => _ru ? 'UDP через TCP' : 'UDP over TCP';
+  String get profileVersion => _ru ? 'Версия' : 'Version';
+  String get profileProtocol => _ru ? 'Протокол' : 'Protocol';
+  String get profileObfs => _ru ? 'Пароль обфускации' : 'Obfuscation password';
+  String get profileSpeed => _ru ? 'Скорость' : 'Speed';
+  String get profileUpload => _ru ? 'Отдача, Мбит/с' : 'Upload, Mbit/s';
+  String get profileDownload => _ru ? 'Загрузка, Мбит/с' : 'Download, Mbit/s';
+  String get profileHopInterval => _ru ? 'Смена порта, с' : 'Port hop interval, s';
+  String get profileUdpRelay => _ru ? 'Передача UDP' : 'UDP relay';
+  String get profileCongestion => _ru ? 'Управление перегрузкой' : 'Congestion control';
+  String get profileLocalAddress => _ru ? 'Локальный адрес' : 'Local address';
+  String get profilePrivateKey => _ru ? 'Закрытый ключ' : 'Private key';
+  String get profilePeerKey => _ru ? 'Открытый ключ пира' : 'The peer\'s public key';
+  String get profilePsk => _ru ? 'Общий ключ (PSK)' : 'Pre-shared key';
+  String get profileJson => _ru ? 'JSON профиля' : 'The profile\'s JSON';
+  String get profileJsonSub => _ru ? 'все поля, как их хранит служба' : 'every field, as the service keeps it';
+  String get profileJsonOnly => _ru
+      ? 'Для этого типа в окне нет формы: его поля — в JSON'
+      : 'The window has no form for this type: its fields are in the JSON';
+  String profileJsonBad(String why) => _ru ? 'JSON не читается: $why' : 'The JSON does not read: $why';
+  String get profileJsonNotObject => _ru ? 'JSON профиля — объект { … }' : 'A profile\'s JSON is an object { … }';
+
+  /// A refused NikoService.SaveProfile in the window's words by its code; the daemon's sentence goes under it.
+  String profileSaveFailure(int? code) => switch (code) {
+        StatusCode.invalidArgument => _ru
+            ? 'Служба не приняла профиль: поле или значение не подходят его типу'
+            : 'The service did not take the profile: a field or a value does not fit its type',
+        StatusCode.notFound => _ru ? 'Профиля или группы больше нет' : 'The profile or the group is gone',
+        StatusCode.failedPrecondition =>
+          _ru ? 'В эту группу профиль сохранить нельзя' : 'The profile cannot be saved in this group',
+        StatusCode.resourceExhausted => _ru ? 'Профилей слишком много' : 'There are too many profiles',
+        StatusCode.permissionDenied => _ru ? 'Службой владеет другой пользователь' : 'Another user owns the service',
+        StatusCode.unimplemented => _ru
+            ? 'Служба старее окна: этого вызова у неё нет'
+            : 'The service is older than the window: it has no such call',
+        StatusCode.unavailable => _ru ? 'Служба не отвечает' : 'The service does not answer',
+        _ => saveFailed,
+      };
+
   // D-MAIN-08, -12, D-PROFILE-06: the profiles' test without a connection
   String get testAll => _ru ? 'Проверить все' : 'Test all';
   String get testUrl => _ru ? 'URL-тест' : 'URL test';

@@ -402,6 +402,46 @@ class ProfilesFeed extends ChangeNotifier {
     return ids;
   }
 
+  /// Whether profiles may be made by hand in the group shown: a group of the user's, not a subscription's or a node's
+  /// (their profiles are their updates', and NikoService.SaveProfile refuses a new one there).
+  bool get shownTakesProfiles {
+    final group = groups.where((g) => g.id == groupId).firstOrNull;
+    return group != null && !group.subscription && group.nodeId.isEmpty;
+  }
+
+  /// A profile with its bean, for the editor; null where it cannot be read (deleted meanwhile, its secrets sealed on
+  /// another computer), the daemon's words for why in [error].
+  Future<SavedProfile?> open(int id) async {
+    final daemon = _link.daemon;
+    if (daemon == null) return null;
+    try {
+      final saved = await daemon.profile(id);
+      error = '';
+      return saved;
+    } catch (e) {
+      error = daemonError(e);
+      if (!_disposed) notifyListeners();
+      return null;
+    }
+  }
+
+  /// Saves the editor's bean (NikoService.SaveProfile): the profile of [id] where it is, or with [id] 0 a new one at
+  /// the end of [groupId] (0: the ungrouped one, which is then shown, as an import's). The daemon's refusal is thrown
+  /// as it came, for the editor to say; the list follows the store's change.
+  Future<void> save({required int id, int groupId = 0, required String type, required String beanJson}) async {
+    final daemon = _link.daemon;
+    if (daemon == null) throw StateError('no link to the service');
+    if (id != 0) {
+      await daemon.saveProfile(id, type: type, beanJson: beanJson);
+      return;
+    }
+    await daemon.addProfile(groupId: groupId, type: type, beanJson: beanJson);
+    if (groupId == 0) {
+      final ungrouped = groups.where((g) => g.ungrouped).firstOrNull;
+      if (ungrouped != null) await choose(ungrouped.id);
+    }
+  }
+
   /// Deletes a profile, keeping its bean and place to put it back for [undoFor].
   Future<void> delete(ProfileRow row) async {
     final daemon = _link.daemon;

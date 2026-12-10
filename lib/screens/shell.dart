@@ -26,6 +26,7 @@ import 'connections_screen.dart';
 import 'log_screen.dart';
 import 'main_screen.dart';
 import 'nodes_screen.dart';
+import 'profile_editor.dart';
 import 'rules_screen.dart';
 
 /// The sections the window has, in the canvas's order.
@@ -73,6 +74,9 @@ class _NikoShellState extends State<NikoShell> {
   late SettingsFeed _settings;
   late RouteCheckController _routeCheck;
   bool _adding = false;
+
+  /// The profile in the editor, in the section Узлы; null: none.
+  ProfileDraft? _editing;
   AppSection _section = AppSection.home;
   late bool _advanced = widget.settings.advanced;
   bool _localeSynced = false;
@@ -179,6 +183,7 @@ class _NikoShellState extends State<NikoShell> {
     setState(() {
       _section = section;
       _adding = false;
+      _editing = null;
     });
     // the section Узлы reads the store anew, as when it was not followed on the main screen
     if (section == AppSection.nodes) _profiles.hide();
@@ -195,6 +200,13 @@ class _NikoShellState extends State<NikoShell> {
       if (!advanced && (_section == AppSection.connections || _section == AppSection.rules)) _section = AppSection.home;
     });
     _read();
+  }
+
+  // a stored profile opens once its bean is read; where it is not, the list says why
+  Future<void> _edit(ProfileRow row) async {
+    final saved = await _profiles.open(row.id);
+    if (!mounted || saved == null || _section != AppSection.nodes) return;
+    setState(() => _editing = ProfileDraft(id: row.id, type: saved.row.type, beanJson: saved.beanJson));
   }
 
   // the settings' mode, once read
@@ -279,13 +291,23 @@ class _NikoShellState extends State<NikoShell> {
               ),
               AppSection.nodes => ListenableBuilder(
                 listenable: Listenable.merge([_profiles, state]),
-                builder: (context, _) => _adding
-                    ? AddScreen(feed: _profiles, onDone: (_) => setState(() => _adding = false))
-                    : NodesScreen(
-                        feed: _profiles,
-                        linked: state.link == LinkPhase.ready,
-                        onAdd: () => setState(() => _adding = true),
-                      ),
+                builder: (context, _) => switch (_editing) {
+                  final draft? => ProfileEditor(
+                      key: ObjectKey(draft),
+                      draft: draft,
+                      onSave: (type, beanJson) =>
+                          _profiles.save(id: draft.id, groupId: draft.groupId, type: type, beanJson: beanJson),
+                      onDone: () => setState(() => _editing = null),
+                    ),
+                  _ when _adding => AddScreen(feed: _profiles, onDone: (_) => setState(() => _adding = false)),
+                  _ => NodesScreen(
+                      feed: _profiles,
+                      linked: state.link == LinkPhase.ready,
+                      onAdd: () => setState(() => _adding = true),
+                      onEdit: (row) => unawaited(_edit(row)),
+                      onNew: () => setState(() => _editing = ProfileDraft(groupId: _profiles.importGroup)),
+                    ),
+                },
               ),
               AppSection.rules => ListenableBuilder(
                 listenable: Listenable.merge([_rules, state]),
