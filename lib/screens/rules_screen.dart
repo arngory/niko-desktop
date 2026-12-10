@@ -482,13 +482,16 @@ class _RuleSets extends StatelessWidget {
                 children: [
                   Semantics(header: true, child: Text(strings.ruleSetsTitle, style: NikoType.headline.style(colors.ink))),
                   Text(strings.ruleSetsSub(feed.ruleSets.updateHours), style: NikoType.bodySm.style(colors.ink2)),
+                  // why the update is not offered: the lists are fetched through a running core alone (D-RULES-03)
+                  if (!feed.coreRuns && sets.isNotEmpty)
+                    Text(strings.ruleSetsNoCore, style: NikoType.bodySm.style(colors.ink2)),
                 ],
               ),
             ),
             const SizedBox(width: NikoSpace.s3),
             NikoTonalButton(
               label: feed.updating ? strings.ruleSetsUpdating : strings.ruleSetsUpdate,
-              onPressed: feed.updating || sets.isEmpty ? null : feed.updateAll,
+              onPressed: !feed.canUpdate || sets.isEmpty ? null : feed.updateAll,
             ),
           ],
         ),
@@ -498,7 +501,13 @@ class _RuleSets extends StatelessWidget {
             liveRegion: true,
             container: true,
             child: Text(
-              feed.noticeFailed ? '${strings.ruleSetsFailed}: $notice' : notice,
+              switch (feed.noticeKind) {
+                RuleSetsNotice.done => notice,
+                RuleSetsNotice.failed => '${strings.ruleSetsFailed}: $notice',
+                // the daemon's refusals that are no list's failure, in the window's words
+                RuleSetsNotice.waits => strings.ruleSetsWaitNotice,
+                RuleSetsNotice.running => strings.ruleSetsRunningNotice,
+              },
               style: NikoType.bodySm.style(feed.noticeFailed ? colors.danger : colors.ink),
             ),
           ),
@@ -533,9 +542,14 @@ String ruleSetState(RuleSetRow set, NikoStrings strings) => [
         strings.ruleSetsUpdating
       else if (set.downloaded)
         strings.ruleSetFetched(formatBytes(set.size), formatMoment(DateTime.fromMillisecondsSinceEpoch(set.updated * 1000)))
+      else if (set.waiting)
+        // not here, and not fetched now: the daemon fetches through a running core alone (RuleSet.waiting)
+        strings.ruleSetWaiting
       else
         strings.ruleSetNotYet,
       if (set.downloaded) strings.ruleSetKinds(set.kinds),
+      // a newer version kept beside the file in use until the next Connect (RuleSet.pending)
+      if (set.pending) strings.ruleSetPending,
       if (!set.enabled) strings.ruleSetOff,
     ].where((part) => part.isNotEmpty).join(' · ');
 
@@ -563,7 +577,7 @@ class _RuleSetTile extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: NikoType.code.style(colors.ink)),
-              Text(state, maxLines: 1, overflow: TextOverflow.ellipsis, style: NikoType.bodySm.style(colors.ink2)),
+              Text(state, maxLines: 2, overflow: TextOverflow.ellipsis, style: NikoType.bodySm.style(colors.ink2)),
               if (set.error.isNotEmpty)
                 Text(set.error, maxLines: 2, overflow: TextOverflow.ellipsis, style: NikoType.bodySm.style(colors.danger)),
             ],

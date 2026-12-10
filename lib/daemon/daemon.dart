@@ -652,9 +652,12 @@ class RuleSetRow {
     this.kinds = 0,
     this.error = '',
     this.updating = false,
+    this.pending = false,
+    this.waiting = false,
   });
 
-  /// As the rules have it: `srs:` and its address.
+  /// As the rules have it: `srs:` or `rule-set:` and its address (a remote one is downloaded and checked by the
+  /// daemon too, as `srs:`; one over http is not listed at all, the core's own).
   final String item;
   final String url;
 
@@ -675,6 +678,14 @@ class RuleSetRow {
   /// Its last download's error; empty for none.
   final String error;
   final bool updating;
+
+  /// A newer version is here that the running core does not take yet, kept beside the file in use until the next
+  /// Connect (D-RULES-03; RuleSet.pending): the other fields are of the file in use.
+  final bool pending;
+
+  /// An enabled rule's list that is not here and is not fetched now: the daemon fetches through its user's own
+  /// running core alone, and none runs; it is fetched once that user connects (D-RULES-03; RuleSet.waiting).
+  final bool waiting;
 }
 
 /// The rule-sets and how often they are fetched again (NikoService.ListRuleSets).
@@ -852,7 +863,8 @@ abstract interface class Daemon {
   Future<RuleSetStatus> ruleSets();
 
   /// Downloads rule-sets: those of [items], or the enabled rules'; each only where it is missing or stale, unless
-  /// [force] (NikoService.UpdateRuleSets): what the task did, or why it failed.
+  /// [force] (NikoService.UpdateRuleSets): what the task did, or why it failed. Through the caller's own running core
+  /// alone: with none it is refused with FAILED_PRECONDITION, thrown, before anything is asked (D-RULES-03).
   Future<TaskResult> updateRuleSets({List<String> items = const [], bool force = false});
 
   /// Tells the daemon which locale to use for its own messages (DesktopService.SetLocale).
@@ -1520,6 +1532,8 @@ class GrpcDaemon implements Daemon {
             kinds: r.kinds,
             error: r.error,
             updating: r.updating,
+            pending: r.pending,
+            waiting: r.waiting,
           ),
         ),
       ),

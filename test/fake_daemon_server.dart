@@ -5,7 +5,7 @@ import 'package:grpc/grpc.dart';
 import 'package:niko_desktop/gen/daemon/managed_service.pbgrpc.dart';
 import 'package:niko_desktop/gen/daemon/started_service.pbgrpc.dart';
 import 'package:niko_desktop/gen/experimental/boxdd/desktop_service.pbgrpc.dart';
-import 'package:niko_desktop/gen/niko/v1/niko_service.pbgrpc.dart' show NikoServiceBase;
+import 'package:niko_desktop/gen/niko/v1/niko_service.pbgrpc.dart' as niko;
 import 'package:protobuf/well_known_types/google/protobuf/empty.pb.dart';
 
 /// A daemon for tests: the three services over gRPC on 127.0.0.1, answering the calls the window makes as boxdd
@@ -82,6 +82,20 @@ class FakeDaemonServer {
       ConnectionEvent(type: ConnectionEventType.CONNECTION_EVENT_CLOSED, id: id),
     ]));
   }
+
+  /// NikoService's rule-sets (ListRuleSets, UpdateRuleSets, Watch): the lists the daemon says, the requests it was
+  /// asked, and what an update answers: refused with [ruleSetsRefusal] before anything is asked (as with no core
+  /// running: FAILED_PRECONDITION), else the task's result [ruleSetsResult] (a done one with a line, or its code).
+  final ruleSets = <niko.RuleSet>[];
+  final ruleSetRequests = <niko.RuleSetRequest>[];
+  GrpcError? ruleSetsRefusal;
+  niko.TaskProgress? ruleSetsResult;
+  int ruleSetsAsked = 0;
+  final _storeChanges = StreamController<niko.Change>.broadcast();
+
+  /// The store says RULE_SETS (or another kind) changed, to the windows watching it.
+  void storeChanged(niko.Change_Kind kind) => _storeChanges.add(niko.Change(kind: kind));
+
   final startedAt = DateTime.utc(2026, 11, 16, 20, 0, 0);
 
   Server? _server;
@@ -109,7 +123,7 @@ class FakeDaemonServer {
       }
       parent.handleUncaughtError(zone, error, stack);
     })).run(() {
-      final server = Server.create(services: [_Desktop(this), _Started(this), _Managed(this), _NoNiko()]);
+      final server = Server.create(services: [_Desktop(this), _Started(this), _Managed(this), _Niko(this)]);
       server.serve(address: '127.0.0.1', port: onPort).then((_) {
         _server = server;
         port = server.port!;
@@ -132,6 +146,7 @@ class FakeDaemonServer {
   Future<void> shutdown() async {
     _closing = true;
     if (!_changes.isClosed) await _changes.close();
+    if (!_storeChanges.isClosed) await _storeChanges.close();
     if (!_logChanges.isClosed) await _logChanges.close();
     if (!_connectionChanges.isClosed) await _connectionChanges.close();
     while (_open > 0) {
@@ -382,9 +397,42 @@ class _Managed extends ManagedServiceBase {
   dynamic noSuchMethod(Invocation invocation) => throw GrpcError.unimplemented();
 }
 
-/// Stands in for a boxdd-only daemon without NikoService so package:grpc drains unary requests cleanly before
-/// answering UNIMPLEMENTED (an unregistered service leaves the HTTP/2 stream open and blocks Server.shutdown).
-class _NoNiko extends NikoServiceBase {
+/// NikoService: the rule-sets and the store's changes, as the daemon answers them; everything else is refused as a
+/// boxdd-only daemon does, UNIMPLEMENTED, but through a registered service, so package:grpc drains unary requests
+/// cleanly (an unregistered service leaves the HTTP/2 stream open and blocks Server.shutdown).
+class _Niko extends niko.NikoServiceBase {
+  _Niko(this.daemon);
+
+  final FakeDaemonServer daemon;
+
+  @override
+  Stream<niko.Change> watch(ServiceCall call, niko.WatchRequest request) async* {
+    daemon._open++;
+    try {
+      yield niko.Change(revision: Int64(1), reset: true);
+      await for (final change in daemon._storeChanges.stream) {
+        yield change;
+      }
+    } finally {
+      daemon._open--;
+    }
+  }
+
+  @override
+  Future<niko.RuleList> listRules(ServiceCall call, niko.Empty request) async => niko.RuleList();
+
+  @override
+  Future<niko.RuleSetList> listRuleSets(ServiceCall call, niko.Empty request) async =>
+      niko.RuleSetList(ruleSets: daemon.ruleSets, updateHours: 24);
+
+  @override
+  Stream<niko.TaskProgress> updateRuleSets(ServiceCall call, niko.RuleSetRequest request) async* {
+    daemon.ruleSetsAsked++;
+    daemon.ruleSetRequests.add(request);
+    if (daemon.ruleSetsRefusal case final refusal?) throw refusal;
+    yield daemon.ruleSetsResult ?? niko.TaskProgress(done: true, line: 'rule-sets: ${request.items.length} fetched');
+  }
+
   @override
   dynamic noSuchMethod(Invocation invocation) => throw GrpcError.unimplemented();
 }

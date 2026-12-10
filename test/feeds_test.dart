@@ -3,14 +3,17 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:fixnum/fixnum.dart';
+import 'package:grpc/grpc.dart' show GrpcError, StatusCode;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:niko_desktop/daemon/daemon.dart';
 import 'package:niko_desktop/daemon/endpoint.dart';
 import 'package:niko_desktop/gen/daemon/started_service.pb.dart' as pb;
 import 'package:niko_desktop/gen/experimental/boxdd/desktop_service.pb.dart' as desktop;
+import 'package:niko_desktop/gen/niko/v1/niko_service.pb.dart' as nikopb;
 import 'package:niko_desktop/state/connection_controller.dart';
 import 'package:niko_desktop/state/connections_feed.dart';
 import 'package:niko_desktop/state/log_feed.dart';
+import 'package:niko_desktop/state/rules_feed.dart';
 import 'package:niko_desktop/state/stun_tool.dart';
 
 import 'fake_daemon_server.dart';
@@ -481,6 +484,133 @@ void main() {
       server.open(connection('b', '10.0.0.7:22'));
       await Future<void>.delayed(const Duration(milliseconds: 100));
       expect(feed.open, isEmpty);
+    });
+  });
+
+  group('the rule-sets (D-RULES-03)', () {
+    nikopb.RuleSet list(String item, {bool waiting = false, bool pending = false, bool downloaded = false}) =>
+        nikopb.RuleSet(
+          item: item,
+          url: item.substring(item.indexOf(':') + 1),
+          fetchable: true,
+          enabled: true,
+          downloaded: downloaded,
+          size: Int64(downloaded ? 812000 : 0),
+          updated: Int64(downloaded ? 1790000000 : 0),
+          kinds: downloaded ? 1 : 0,
+          pending: pending,
+          waiting: waiting,
+        );
+
+    Future<RulesFeed> shown() async {
+      final feed = RulesFeed(controller);
+      addTearDown(feed.dispose);
+      feed.show();
+      await until(() => feed.loaded, 'the lists read');
+      return feed;
+    }
+
+    test('what the daemon says of a list: its form, and what waits and what is pending', () async {
+      server.ruleSets.addAll([
+        list('srs:https://lists.example.com/a.srs', downloaded: true, pending: true),
+        list('rule-set:https://lists.example.com/b.srs', waiting: true),
+        list('srs:https://lists.example.com/c.srs', downloaded: true),
+      ]);
+      final feed = await shown();
+      final sets = feed.ruleSets.ruleSets;
+      expect(sets.map((r) => r.item), [
+        'srs:https://lists.example.com/a.srs',
+        'rule-set:https://lists.example.com/b.srs',
+        'srs:https://lists.example.com/c.srs',
+      ]);
+      expect(sets.map((r) => (r.pending, r.waiting, r.downloaded)), [
+        (true, false, true),
+        (false, true, false),
+        (false, false, true),
+      ]);
+      expect(sets[1].url, 'https://lists.example.com/b.srs');
+    });
+
+    test('no core runs: the update is not asked, the lists wait for a connection', () async {
+      server.ruleSets.add(list('srs:https://lists.example.com/a.srs', waiting: true));
+      final feed = await shown();
+      expect(feed.coreRuns, isFalse);
+      expect(feed.canUpdate, isFalse);
+      await feed.updateAll();
+      expect(server.ruleSetsAsked, 0, reason: 'the daemon refuses it before anything is asked: the window does not ask');
+      expect(feed.noticeKind, RuleSetsNotice.waits);
+      expect(feed.noticeFailed, isFalse);
+    });
+
+    test('a core runs: the update is asked, forced; the daemon\'s line is the notice', () async {
+      server.ruleSets.add(list('rule-set:https://lists.example.com/a.srs'));
+      final feed = await shown();
+      server.push(pb.ServiceStatus_Type.STARTED);
+      await until(() => feed.coreRuns, 'the core');
+      expect(feed.canUpdate, isTrue);
+      await feed.updateAll();
+      expect(server.ruleSetRequests.single.force, isTrue);
+      expect(server.ruleSetRequests.single.items, isEmpty);
+      expect(feed.noticeKind, RuleSetsNotice.done);
+      expect(feed.notice, 'rule-sets: 0 fetched');
+    });
+
+    test('a refusal that still arrives is the lists waiting, not a failure; a running update is said', () async {
+      server.ruleSets.add(list('srs:https://lists.example.com/a.srs', waiting: true));
+      final feed = await shown();
+      server.push(pb.ServiceStatus_Type.STARTED);
+      await until(() => feed.coreRuns, 'the core');
+      // the daemon's: the running core is another user's, or it stopped between the status and the call
+      server.ruleSetsRefusal = GrpcError.failedPrecondition(
+        'the service\'s VPN is another user\'s: your rule-sets are downloaded once you connect',
+      );
+      await feed.updateAll();
+      expect(server.ruleSetsAsked, 1);
+      expect(feed.noticeKind, RuleSetsNotice.waits);
+      expect(feed.noticeFailed, isFalse);
+
+      server.ruleSetsRefusal = GrpcError.aborted('an update of the rule-sets runs already');
+      await feed.updateAll();
+      expect(feed.noticeKind, RuleSetsNotice.running);
+
+      // a task that ends with FAILED_PRECONDITION: the core stopped during it, and the lists not fetched wait
+      server
+        ..ruleSetsRefusal = null
+        ..ruleSetsResult = nikopb.TaskProgress(
+          done: true,
+          code: StatusCode.failedPrecondition,
+          error: 'rule-sets are downloaded through the connection: they wait until you connect',
+          line: 'rule-sets: 1 fetched, 2 wait for a connection',
+        );
+      await feed.updateAll();
+      expect(feed.noticeKind, RuleSetsNotice.waits);
+
+      // a list that failed is a failure, in the daemon's words
+      server.ruleSetsResult = nikopb.TaskProgress(done: true, code: StatusCode.unavailable, error: 'lists.example.com: no answer');
+      await feed.updateAll();
+      expect(feed.noticeKind, RuleSetsNotice.failed);
+      expect(feed.notice, 'lists.example.com: no answer');
+    });
+
+    test('the core starts or stops: the lists are read again, with what waits', () async {
+      server.ruleSets.add(list('srs:https://lists.example.com/a.srs', waiting: true));
+      final feed = await shown();
+      expect(feed.ruleSets.ruleSets.single.waiting, isTrue);
+      // the daemon fetches the list through the core that started, and says nothing of RULE_SETS here
+      server.ruleSets
+        ..clear()
+        ..add(list('srs:https://lists.example.com/a.srs', downloaded: true));
+      server.push(pb.ServiceStatus_Type.STARTED);
+      await until(() => !feed.ruleSets.ruleSets.single.waiting, 'the list read again');
+      expect(feed.ruleSets.ruleSets.single.downloaded, isTrue);
+      expect(feed.coreRuns, isTrue);
+
+      server.ruleSets
+        ..clear()
+        ..add(list('srs:https://lists.example.com/a.srs', waiting: true));
+      server.push(pb.ServiceStatus_Type.IDLE);
+      await until(() => feed.ruleSets.ruleSets.single.waiting, 'the list read again at the stop');
+      expect(feed.coreRuns, isFalse);
     });
   });
 }
