@@ -521,6 +521,9 @@ void main() {
     late Directory folder;
     late MemoryDaemon daemon;
 
+    // the dialog's own text: the screen under it has rows of the same names
+    Finder inDialog(String text) => find.descendant(of: find.byType(NikoDialog), matching: find.text(text));
+
     // real file work in the test's fake time: real time let pass until [done]
     Future<void> real(WidgetTester tester, bool Function() done) async {
       for (var i = 0; i < 150 && !done(); i++) {
@@ -565,7 +568,8 @@ void main() {
       expect(find.textContaining('test-password'), findsNothing);
     });
 
-    testWidgets('loaded: the path checked, the preview with the settings by name, applied once agreed', (tester) async {
+    testWidgets('loaded: the path checked, the preview with each setting and its value, applied once agreed',
+        (tester) async {
       await prepare(tester);
       final file = File('${folder.path}/niko-backup.json');
       await write(tester, file, {
@@ -581,7 +585,9 @@ void main() {
         ],
         'settings': {
           'mtu': 1400,
-          'remoteDns': 'https://dns.example.com/dns-query',
+          'remoteDns': 'https://dns.example.com/dns-query\nhttps://dns2.example.com/dns-query',
+          'dpiDirectCustom': '--split 1 ' * 10,
+          'dnsOptimisticCache': true,
           'allowAccess': true,
           'mixedPassword': '',
         },
@@ -599,7 +605,16 @@ void main() {
       await tester.tap(find.text('Проверить'));
       await real(tester, () => find.text('Будет добавлено').evaluate().isNotEmpty);
       expect(find.text('Будет добавлено'), findsOneWidget);
-      expect(find.text('mtu, remoteDns'), findsOneWidget, reason: 'the settings applied, by name');
+      // each setting applied, by the screen's label, with its value from the file
+      expect(inDialog('MTU'), findsOneWidget);
+      expect(inDialog('1400'), findsOneWidget);
+      expect(inDialog('Удалённый DNS'), findsOneWidget);
+      expect(inDialog('https://dns.example.com/dns-query, https://dns2.example.com/dns-query'), findsOneWidget,
+          reason: 'a list joined');
+      expect(inDialog('dpiDirectCustom'), findsOneWidget, reason: 'no label of the screen\'s: its key');
+      expect(inDialog('${'--split 1 ' * 7}--split 1…'), findsOneWidget, reason: 'cut at 80 characters');
+      expect(inDialog('Оптимистичный кэш'), findsOneWidget);
+      expect(inDialog('вкл.'), findsOneWidget);
       expect(find.text('Пропущено настроек не из списка переносимых: 2'), findsOneWidget);
       expect(find.text('В файле ключи и пароли профилей'), findsOneWidget);
       expect(find.textContaining('test-password'), findsNothing);
@@ -615,7 +630,12 @@ void main() {
       expect(daemon.groupRows.map((g) => g.name), ['', 'Работа']);
       expect(daemon.ruleRows.single.outbound, RuleOutbound.direct);
       expect(daemon.settingsChanged, [
-        {'mtu': 1400, 'remoteDns': 'https://dns.example.com/dns-query'},
+        {
+          'mtu': 1400,
+          'remoteDns': 'https://dns.example.com/dns-query\nhttps://dns2.example.com/dns-query',
+          'dpiDirectCustom': '--split 1 ' * 10,
+          'dnsOptimisticCache': true,
+        },
       ]);
       expect(daemon.settingValues['allowAccess'], isFalse);
     });
@@ -632,7 +652,8 @@ void main() {
       await tester.enterText(find.byType(EditableText), file.path);
       await tester.tap(find.text('Проверить'));
       await real(tester, () => find.text('Будет добавлено').evaluate().isNotEmpty);
-      expect(find.text('mtu'), findsOneWidget);
+      expect(inDialog('MTU'), findsOneWidget);
+      expect(inDialog('1400'), findsOneWidget);
       await tester.tap(find.text('Отмена'));
       await tester.pump();
       expect(find.text('Будет добавлено'), findsNothing);

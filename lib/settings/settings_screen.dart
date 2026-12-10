@@ -845,6 +845,45 @@ class _BackupDialog extends StatefulWidget {
   State<_BackupDialog> createState() => _BackupDialogState();
 }
 
+/// A carried setting as the preview names it: the settings screen's own label where it has one, else its key.
+String _settingLabel(NikoStrings s, String key) => switch (key) {
+      'tunImplementation' => s.setTun,
+      'mtu' => s.setMtu,
+      'ipv6Mode' => s.setIpv6,
+      'remoteDns' => s.setRemoteDns,
+      'directDns' => s.setDirectDns,
+      'enableFakeDns' => s.setFakeIp,
+      'domainStrategyForRemote' => '${s.setStrategy} (${s.setStrategyRemote})',
+      'domainStrategyForDirect' => '${s.setStrategy} (${s.setStrategyDirect})',
+      'domainStrategyForServer' => '${s.setStrategy} (${s.setStrategyServer})',
+      'dnsOptimisticCache' => s.setOptimisticCache,
+      'bypassLanInCore' => s.setLanDirect,
+      'trafficSniffing' => s.setSniffing,
+      'resolveDestination' => s.setResolveDestination,
+      'refuseQuicOverStreams' => s.setRefuseQuic,
+      'icmpNoLocalReply' => s.setNoPingReply,
+      'logLevel' => s.setLogLevel,
+      _ => key,
+    };
+
+/// The longest value the preview shows whole; a longer one ends in an ellipsis.
+const _previewValueLength = 80;
+
+/// A carried setting's value from the file, as the preview shows it: a switch in words, a list (a line an item) joined,
+/// an empty text said so, a long one cut.
+String _settingValue(NikoStrings s, Object value) {
+  final text = switch (value) {
+    bool() => value ? s.backupOn : s.backupOff,
+    String() => [
+      for (final line in value.split('\n'))
+        if (line.trim().isNotEmpty) line.trim(),
+    ].join(', '),
+    _ => '$value',
+  };
+  if (text.isEmpty) return s.backupEmpty;
+  return text.length <= _previewValueLength ? text : '${text.substring(0, _previewValueLength - 1)}…';
+}
+
 class _BackupDialogState extends State<_BackupDialog> {
   String _path = '';
   BackupPlan? _plan;
@@ -920,11 +959,15 @@ class _BackupDialogState extends State<_BackupDialog> {
                   (s.backupRules, plan.rules),
                 ])
                   NikoInfoRow(title: title, value: '$count'),
-                NikoTextRow(
-                  title: s.backupSettings,
-                  sub: plan.settings.isEmpty ? s.backupSettingsNone : plan.settings.keys.join(', '),
-                  mono: plan.settings.isNotEmpty,
-                ),
+                // each setting applied with its value from the file: a resolver of someone else's is seen
+                if (plan.settings.isEmpty)
+                  NikoInfoRow(title: s.backupSettings, value: s.backupSettingsNone)
+                else ...[
+                  const SizedBox(height: NikoSpace.s4),
+                  Text(s.backupSettings, style: NikoType.label.style(colors.ink2)),
+                  for (final MapEntry(:key, :value) in plan.settings.entries)
+                    NikoInfoRow(title: _settingLabel(s, key), value: _settingValue(s, value)),
+                ],
                 if (plan.skippedSettings > 0) ...[
                   Text(s.backupSettingsSkipped(plan.skippedSettings), style: NikoType.bodySm.style(colors.ink2)),
                   const SizedBox(height: NikoSpace.s4),

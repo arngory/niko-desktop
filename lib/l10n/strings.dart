@@ -550,6 +550,9 @@ class NikoStrings {
   String get backupRules => _ru ? 'Правила' : 'Rules';
   String get backupSettings => _ru ? 'Настройки' : 'Settings';
   String get backupSettingsNone => _ru ? 'нет' : 'none';
+  String get backupOn => _ru ? 'вкл.' : 'on';
+  String get backupOff => _ru ? 'выкл.' : 'off';
+  String get backupEmpty => _ru ? 'пусто' : 'empty';
   String backupSettingsSkipped(int count) => _ru
       ? 'Пропущено настроек не из списка переносимых: $count'
       : 'Settings skipped, not among those carried: $count';
