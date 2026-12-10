@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:async';
 import 'dart:io';
 import 'dart:math';
@@ -5,7 +6,9 @@ import 'dart:math';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:niko_desktop/daemon/daemon.dart';
 import 'package:niko_desktop/l10n/strings.dart';
+import 'package:niko_desktop/platform/config_backup.dart';
 import 'package:niko_desktop/settings/lan_password.dart';
 import 'package:niko_desktop/settings/setting_values.dart';
 import 'package:niko_desktop/settings/settings_screen.dart';
@@ -15,6 +18,7 @@ import 'package:niko_desktop/ui/dialog.dart';
 import 'package:niko_desktop/ui/fields.dart';
 
 import 'fonts.dart';
+import 'main_screen_test.dart' show MemoryDaemon;
 
 /// Настройки (SettingsScreen, B-Settings), made by hand on the settings components: its picture in both themes with a
 /// computer's defaults, and what its rows and dialogs do with the values; the daemon behind them is
@@ -44,6 +48,7 @@ void main() {
     Size size = const Size(1040, 2240),
     String locale = 'ru',
     String Function()? newPassword,
+    ConfigBackup? backup,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -60,6 +65,7 @@ void main() {
           notice: notice,
           strings: NikoStrings.of(Locale(locale)),
           newPassword: newPassword ?? newLanPassword,
+          backup: backup,
         ),
       ),
     );
@@ -509,6 +515,129 @@ void main() {
     expect(find.textContaining('sing-box'), findsNothing);
     expect(find.textContaining('nikod'), findsNothing);
     expect(find.text('minisign 0DCF3D8664BAC261'), findsOneWidget);
+  });
+
+  group('Резервная копия', () {
+    late Directory folder;
+    late MemoryDaemon daemon;
+
+    // real file work in the test's fake time: real time let pass until [done]
+    Future<void> real(WidgetTester tester, bool Function() done) async {
+      for (var i = 0; i < 150 && !done(); i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump();
+      }
+    }
+
+    Future<void> prepare(WidgetTester tester) async {
+      await tester.runAsync(() async => folder = await Directory.systemTemp.createTemp('niko-backup-'));
+      addTearDown(() => folder.deleteSync(recursive: true));
+      daemon = MemoryDaemon();
+    }
+
+    Future<void> write(WidgetTester tester, File file, Map<String, Object?> content) =>
+        tester.runAsync(() => file.writeAsString(jsonEncode({'format': backupFormat, 'version': 1, ...content})));
+
+    testWidgets('no section without a backup to make; the menu names it with one', (tester) async {
+      await show(tester, defaults());
+      expect(find.text('Резервная копия'), findsNothing);
+      await prepare(tester);
+      await show(tester, defaults(), backup: ConfigBackup(() => daemon, saveTo: () => folder));
+      expect(find.text('Резервная копия'), findsOneWidget, reason: 'in the menu');
+      expect(find.text('РЕЗЕРВНАЯ КОПИЯ'), findsOneWidget);
+      expect(find.text('Сохранить в файл…'), findsOneWidget);
+      expect(find.text('Загрузить из файла…'), findsOneWidget);
+    });
+
+    testWidgets('saved: the file\'s path and what it holds said under the section', (tester) async {
+      await prepare(tester);
+      daemon.profileRows = [
+        const ProfileRow(id: 10, groupId: 1, order: 1, type: 'socks', name: 'SOCKS', address: '192.0.2.10:1080'),
+      ];
+      daemon.profileBeans[10] = '{"serverAddress":"192.0.2.10","password":"test-password"}';
+      final backup = ConfigBackup(() => daemon, saveTo: () => folder, now: () => DateTime(2026, 12, 10, 9, 5, 7));
+      await show(tester, defaults(), backup: backup);
+      await tester.runAsync(() async => tester.tap(find.text('Сохранить в файл…')));
+      await real(tester, () => find.text('Резервная копия сохранена').evaluate().isNotEmpty);
+      expect(find.text('Резервная копия сохранена'), findsOneWidget);
+      expect(find.textContaining('niko-backup-20261210-090507.json'), findsOneWidget);
+      expect(find.textContaining('Профили: 1'), findsOneWidget);
+      expect(find.textContaining('test-password'), findsNothing);
+    });
+
+    testWidgets('loaded: the path checked, the preview with the settings by name, applied once agreed', (tester) async {
+      await prepare(tester);
+      final file = File('${folder.path}/niko-backup.json');
+      await write(tester, file, {
+        'groups': [
+          {'name': '', 'ungrouped': true},
+          {'name': 'Работа'},
+        ],
+        'profiles': [
+          {'groupIndex': 1, 'type': 'socks', 'beanJson': '{"password":"test-password"}'},
+        ],
+        'rules': [
+          {'name': 'Прямо', 'domains': 'domain:ru', 'outbound': 'direct'},
+        ],
+        'settings': {
+          'mtu': 1400,
+          'remoteDns': 'https://dns.example.com/dns-query',
+          'allowAccess': true,
+          'mixedPassword': '',
+        },
+      });
+      await show(tester, defaults(), backup: ConfigBackup(() => daemon, saveTo: () => folder));
+      await tester.tap(find.text('Загрузить из файла…'));
+      await tester.pump();
+      expect(find.text('Путь к файлу'), findsOneWidget);
+      await tester.enterText(find.byType(EditableText), '${folder.path}/none.json');
+      await tester.tap(find.text('Проверить'));
+      await real(tester, () => find.text('Такого файла нет').evaluate().isNotEmpty);
+      expect(find.text('Такого файла нет'), findsOneWidget);
+
+      await tester.enterText(find.byType(EditableText), file.path);
+      await tester.tap(find.text('Проверить'));
+      await real(tester, () => find.text('Будет добавлено').evaluate().isNotEmpty);
+      expect(find.text('Будет добавлено'), findsOneWidget);
+      expect(find.text('mtu, remoteDns'), findsOneWidget, reason: 'the settings applied, by name');
+      expect(find.text('Пропущено настроек не из списка переносимых: 2'), findsOneWidget);
+      expect(find.text('В файле ключи и пароли профилей'), findsOneWidget);
+      expect(find.textContaining('test-password'), findsNothing);
+      expect(daemon.groupRows, hasLength(1), reason: 'nothing written before Добавить');
+      expect(daemon.settingsChanged, isEmpty);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.text('Добавить'));
+      await real(tester, () => find.text('Резервная копия загружена').evaluate().isNotEmpty);
+      expect(find.text('Будет добавлено'), findsNothing, reason: 'the dialog closed');
+      expect(find.text('Резервная копия загружена'), findsOneWidget);
+      expect(find.textContaining('Профили: 1'), findsOneWidget);
+      expect(daemon.groupRows.map((g) => g.name), ['', 'Работа']);
+      expect(daemon.ruleRows.single.outbound, RuleOutbound.direct);
+      expect(daemon.settingsChanged, [
+        {'mtu': 1400, 'remoteDns': 'https://dns.example.com/dns-query'},
+      ]);
+      expect(daemon.settingValues['allowAccess'], isFalse);
+    });
+
+    testWidgets('Отмена after the preview applies nothing', (tester) async {
+      await prepare(tester);
+      final file = File('${folder.path}/b.json');
+      await write(tester, file, {
+        'settings': {'mtu': 1400},
+      });
+      await show(tester, defaults(), backup: ConfigBackup(() => daemon, saveTo: () => folder));
+      await tester.tap(find.text('Загрузить из файла…'));
+      await tester.pump();
+      await tester.enterText(find.byType(EditableText), file.path);
+      await tester.tap(find.text('Проверить'));
+      await real(tester, () => find.text('Будет добавлено').evaluate().isNotEmpty);
+      expect(find.text('mtu'), findsOneWidget);
+      await tester.tap(find.text('Отмена'));
+      await tester.pump();
+      expect(find.text('Будет добавлено'), findsNothing);
+      expect(daemon.settingsChanged, isEmpty);
+    });
   });
 }
 

@@ -550,10 +550,26 @@ class SubscriptionInfo {
     this.lastUpdated = 0,
     this.announce = '',
     this.updating = false,
+    this.deduplication = false,
+    this.forceResolve = false,
+    this.updateWhenConnectedOnly = false,
+    this.customUserAgent = '',
+    this.autoUpdate = false,
+    this.autoUpdateDelay = 0,
   });
 
   /// Where the profiles come from; empty where its address was sealed on another machine.
   final String link;
+
+  /// Its settings, as the user set them (NikoService's Subscription): one profile of each server; the servers' names
+  /// resolved at each update; the timed update waits for a connection; the User-Agent asked with (empty: the app's);
+  /// the timed update, every [autoUpdateDelay] minutes.
+  final bool deduplication;
+  final bool forceResolve;
+  final bool updateWhenConnectedOnly;
+  final String customUserAgent;
+  final bool autoUpdate;
+  final int autoUpdateDelay;
 
   /// The traffic used and allowed, in bytes; 0: the provider did not say.
   final int used;
@@ -1022,6 +1038,12 @@ abstract interface class Daemon {
 
   /// The groups, in their order (NikoService.ListGroups).
   Future<List<GroupRow>> groups();
+
+  /// Saves a group (NikoService.SaveGroup): a new one ([GroupRow.id] 0) of the user's own, or of a subscription with
+  /// its address and settings ([GroupRow.info]), which is not updated by the saving; or the name and settings of one.
+  /// The group as saved. Fails with INVALID_ARGUMENT for an address that is no http(s) URL or an interval under 15
+  /// minutes, FAILED_PRECONDITION for a group of the other type.
+  Future<GroupRow> saveGroup(GroupRow group);
 
   /// The selected profile's id; 0: none (NikoService.GetSelected).
   Future<int> selected();
@@ -1614,30 +1636,60 @@ class GrpcDaemon implements Daemon {
     }
   }
 
+  static GroupRow _group(niko.Group g) => GroupRow(
+        id: g.id.toInt(),
+        name: g.name,
+        ungrouped: g.ungrouped,
+        subscription: g.type == niko.Group_Type.SUBSCRIPTION,
+        profiles: g.profiles,
+        nodeId: g.nodeId,
+        info: g.type != niko.Group_Type.SUBSCRIPTION
+            ? null
+            : SubscriptionInfo(
+                link: g.subscription.link,
+                used: g.subscription.used.toInt(),
+                total: g.subscription.total.toInt(),
+                expire: g.subscription.expire.toInt(),
+                lastUpdated: g.subscription.lastUpdated.toInt(),
+                announce: g.subscription.announce,
+                updating: g.subscription.updating,
+                deduplication: g.subscription.deduplication,
+                forceResolve: g.subscription.forceResolve,
+                updateWhenConnectedOnly: g.subscription.updateWhenConnectedOnly,
+                customUserAgent: g.subscription.customUserAgent,
+                autoUpdate: g.subscription.autoUpdate,
+                autoUpdateDelay: g.subscription.autoUpdateDelay,
+              ),
+      );
+
   @override
   Future<List<GroupRow>> groups() async {
     final list = await _niko.listGroups(niko.Empty(), options: _short);
-    return List.unmodifiable(
-      list.groups.map(
-        (g) => GroupRow(
-          id: g.id.toInt(),
-          name: g.name,
-          ungrouped: g.ungrouped,
-          subscription: g.type == niko.Group_Type.SUBSCRIPTION,
-          profiles: g.profiles,
-          nodeId: g.nodeId,
-          info: g.type != niko.Group_Type.SUBSCRIPTION
+    return List.unmodifiable(list.groups.map(_group));
+  }
+
+  @override
+  Future<GroupRow> saveGroup(GroupRow group) async {
+    final info = group.info;
+    return _group(
+      await _niko.saveGroup(
+        niko.Group(
+          id: Int64(group.id),
+          name: group.name,
+          type: group.subscription ? niko.Group_Type.SUBSCRIPTION : niko.Group_Type.BASIC,
+          subscription: !group.subscription || info == null
               ? null
-              : SubscriptionInfo(
-                  link: g.subscription.link,
-                  used: g.subscription.used.toInt(),
-                  total: g.subscription.total.toInt(),
-                  expire: g.subscription.expire.toInt(),
-                  lastUpdated: g.subscription.lastUpdated.toInt(),
-                  announce: g.subscription.announce,
-                  updating: g.subscription.updating,
+              : niko.Subscription(
+                  link: info.link,
+                  deduplication: info.deduplication,
+                  forceResolve: info.forceResolve,
+                  updateWhenConnectedOnly: info.updateWhenConnectedOnly,
+                  customUserAgent: info.customUserAgent,
+                  autoUpdate: info.autoUpdate,
+                  autoUpdateDelay: info.autoUpdateDelay,
                 ),
         ),
+        options: _short,
       ),
     );
   }
