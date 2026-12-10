@@ -1819,7 +1819,7 @@ void main() {
   });
 
   testWidgets('Настройки: the daemon\'s settings; a change written at once, a refused one read back', (tester) async {
-    await show(tester, brightness: Brightness.light, size: const Size(1040, 1800));
+    await show(tester, brightness: Brightness.light, size: const Size(1040, 2240));
     await core(tester, ServicePhase.idle);
     Future<void> settle() async {
       for (var i = 0; i < 6; i++) {
@@ -1833,10 +1833,19 @@ void main() {
     expect(find.text('2081'), findsOneWidget);
     expect(find.text('Прокси'), findsOneWidget);
 
-    // a switch: written at once, by its name alone
+    // «Пускать из локальной сети» with no password set: one write of the switch and a password made for the login
+    // (D-SET-27): a port open to the network always asks for one
     await tester.tap(find.text('Пускать из локальной сети'));
     await settle();
-    expect(daemon.settingsChanged.last, {'allowAccess': true});
+    expect(daemon.settingsChanged, hasLength(1));
+    expect(daemon.settingsChanged.single.keys, unorderedEquals(['allowAccess', 'mixedPassword']));
+    expect(daemon.settingsChanged.single['allowAccess'], isTrue);
+    expect(daemon.settingsChanged.single['mixedPassword'], matches(RegExp(r'^[a-km-zA-HJ-NP-Z2-9]{16}$')));
+    expect(find.text(daemon.settingsChanged.single['mixedPassword'] as String), findsOneWidget);
+    // a switch: written at once, by its name alone
+    await tester.tap(find.text('Оптимистичный кэш'));
+    await settle();
+    expect(daemon.settingsChanged.last, {'dnsOptimisticCache': true});
     // a setting the app keeps as a number, shown as a switch
     await tester.tap(find.text('Сниффинг'));
     await settle();
