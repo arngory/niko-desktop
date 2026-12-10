@@ -2,7 +2,7 @@ import 'dart:ui' show Locale;
 
 import 'package:grpc/grpc.dart' show StatusCode;
 
-import '../daemon/daemon.dart' show NatBehaviour;
+import '../daemon/daemon.dart' show EchoOutcome, NatBehaviour, TraceEnd, TraceNode;
 
 /// The window's words, in Russian and English. A stopgap: the texts move to the shared layer with Android's
 /// (docs/ui/platforms.md, one file a language), and this file is then generated from it.
@@ -200,6 +200,117 @@ class NikoStrings {
         NatBehaviour.addressAndPortDependent => _ru ? 'зависит от адреса и порта' : 'depends on the address and port',
         NatBehaviour.unknown => _ru ? 'не определено' : 'not known',
       };
+  // D-LOG-03: Ping and Trace, the tools beside the NAT's (the spec has no rows of their own for them yet)
+  String get echoRun => _ru ? 'Запустить' : 'Run';
+  String get echoStop => _ru ? 'Остановить' : 'Stop';
+  String get ms => _ru ? 'мс' : 'ms';
+  String get echoHost => _ru ? 'Адрес или имя' : 'Address or name';
+  String get echoNeedsCore =>
+      _ru ? 'Идёт через подключение: сначала подключитесь' : 'Goes through the connection: connect first';
+  String get echoStopped => _ru
+      ? 'Подключение остановилось во время запуска: подключитесь и запустите снова'
+      : 'The connection stopped during the run: connect and run again';
+  String get echoNoTarget => _ru ? 'Укажите адрес или имя' : 'Enter an address or a name';
+  String get echoNoWayHint => _ru
+      ? 'Ping и трассировка идут через узел профиля: в режиме прокси, если узел пропускает ICMP; в режиме VPN узел raycontrol — только при включённой настройке «ICMP через узел» (и ICMP на узле). Профиль WireGuard — всегда.'
+      : 'Ping and trace go through the profile\'s node: in proxy mode where the node carries ICMP; in VPN mode a raycontrol node only with the setting "ICMP through the node" on (and ICMP on the node). A WireGuard profile always.';
+
+  /// What the window says of a Ping or a Trace the daemon refused or ended with an error, by the code (the proto's
+  /// list of Ping); the daemon's own sentence stands under it.
+  String echoFailure(int? code, {required bool trace}) => switch (code) {
+        StatusCode.invalidArgument => _ru ? 'Запрос не принят' : 'The request was refused',
+        StatusCode.failedPrecondition =>
+          _ru ? 'Через это подключение ICMP не идёт' : 'ICMP does not go through this connection',
+        StatusCode.notFound => _ru ? 'У имени нет адреса' : 'The name has no address',
+        StatusCode.deadlineExceeded => _ru ? 'DNS ядра не ответил вовремя' : 'The core\'s DNS did not answer in time',
+        StatusCode.aborted => trace
+            ? (_ru ? 'Трассировка прервана: ядро остановилось, или другая уже идёт' : 'The trace was interrupted: the core stopped, or another is running')
+            : (_ru ? 'Пинг прерван: ядро остановилось' : 'The ping was interrupted: the core stopped'),
+        StatusCode.permissionDenied => _ru ? 'Службой владеет другой пользователь' : 'Another user owns the service',
+        StatusCode.unavailable => _ru ? 'Служба не отвечает' : 'The service does not answer',
+        StatusCode.unimplemented => _ru ? 'Служба старее окна: этого вызова у неё нет' : 'The service is older than the window: it has no such call',
+        _ => trace ? (_ru ? 'Трассировка не удалась' : 'The trace failed') : (_ru ? 'Пинг не удался' : 'The ping failed'),
+      };
+
+  /// A probe that was not a reply, in words ([code] is the ICMP code, [mtu] the largest packet that passes, 0: not said).
+  String echoProblem(EchoOutcome outcome, {int code = 0, int mtu = 0}) => switch (outcome) {
+        EchoOutcome.reply => '',
+        EchoOutcome.timeout => _ru ? 'нет ответа' : 'no answer',
+        EchoOutcome.unreachable => _ru ? 'недоступно (код $code)' : 'unreachable (code $code)',
+        EchoOutcome.timeExceeded => _ru ? 'время жизни пакета истекло' : 'time to live exceeded',
+        EchoOutcome.tooBig => mtu > 0
+            ? (_ru ? 'пакет слишком велик (MTU $mtu)' : 'packet too big (MTU $mtu)')
+            : (_ru ? 'пакет слишком велик' : 'packet too big'),
+      };
+
+  String get pingTitle => _ru ? 'Пинг' : 'Ping';
+  String get pingCount => _ru ? 'Проб' : 'Count';
+  String get pingBadCount => _ru ? 'Число проб — целое число' : 'The count is a whole number';
+  String pingStart(String outbound, String type, int size, int ttl) =>
+      _ru ? 'через $outbound ($type) · $size байт · TTL $ttl' : 'through $outbound ($type) · $size bytes · TTL $ttl';
+  String pingEarlier(int count) => _ru ? 'Ещё $count выше' : '$count more above';
+  String get pingSentReceived => _ru ? 'Отправлено / получено' : 'Sent / received';
+  String get pingLoss => _ru ? 'Потери' : 'Loss';
+  String get pingErrors => _ru ? 'Ответов с ошибкой' : 'Answered with an error';
+  String get pingTimes => _ru ? 'Мин / сред / макс' : 'Min / avg / max';
+  String get pingCut => _ru ? 'Остановлено: итог по ответам, которые успели прийти' : 'Stopped: the totals are of the answers that came';
+
+  String get traceTitle => _ru ? 'Трассировка' : 'Trace';
+  String traceStart(String outbound, String type, int cycles, int maxHops, int size) => _ru
+      ? 'через $outbound ($type) · циклов $cycles · хопов до $maxHops · $size байт'
+      : 'through $outbound ($type) · $cycles rounds · up to $maxHops hops · $size bytes';
+
+  /// How the profile shows its node, which is hop 0 (TraceStart.node).
+  String traceNode(TraceNode node) => switch (node) {
+        TraceNode.sends => _ru
+            ? 'Хоп 0 — сам узел: время до него по туннелю. Хоп 1 — первый маршрутизатор за узлом, пробы шлёт узел.'
+            : 'Hop 0 is the node itself: the time to it through the tunnel. Hop 1 is the first router after the node, which sends the probes.',
+        TraceNode.routes => _ru
+            ? 'Хоп 0 — дальний конец туннеля: он сам отвечает на предел хопов 1. Хоп 1 — первый маршрутизатор за ним.'
+            : 'Hop 0 is the tunnel\'s far end, which answers the hop limit 1 itself. Hop 1 is the first router after it.',
+        TraceNode.none => _ru
+            ? 'Узла на пути нет: выход шлёт с этого компьютера, хоп 1 — первый маршрутизатор отсюда.'
+            : 'There is no node on the way: the outbound sends from this computer, hop 1 is its first router.',
+      };
+  String get traceNodeLabel => _ru ? 'узел' : 'node';
+  String get traceSilent => _ru ? 'нет ответа' : 'no answer';
+  String traceStats(int sent, double loss, String last, String avg, String best) => _ru
+      ? 'потери ${percent(loss)} из $sent · посл. $last · сред. $avg · лучш. $best мс'
+      : 'loss ${percent(loss)} of $sent · last $last · avg $avg · best $best ms';
+  String traceStatsSilent(int sent) => _ru ? 'потери ${percent(100)} из $sent' : 'loss ${percent(100)} of $sent';
+  String get traceCut => _ru
+      ? 'Остановлено: таблица по пробам, исход которых успел прийти'
+      : 'Stopped: the table is of the probes whose outcome came';
+
+  /// How a trace's way ended, said at its last hop.
+  String traceEnded(TraceEnd end, int hop, {required bool answered}) => switch (end) {
+        TraceEnd.destination => _ru ? 'Назначение ответило на хопе $hop.' : 'The destination answered at hop $hop.',
+        TraceEnd.unreachable => _ru
+            ? 'Путь кончается на хопе $hop: маршрутизатор отвечает, что назначение недостижимо.'
+            : 'The way ends at hop $hop: a router says the destination is unreachable.',
+        TraceEnd.tooBig => _ru
+            ? 'Путь кончается на хопе $hop: маршрутизатор отвечает, что проба слишком велика.'
+            : 'The way ends at hop $hop: a router says the probe is too big.',
+        TraceEnd.prohibited => _ru ? 'Ни одна проба не ушла: хопов нет.' : 'No probe was sent: there are no hops.',
+        TraceEnd.none => answered
+            ? (_ru
+                ? 'Назначение не ответило: путь показан, пока кто-то отвечал.'
+                : 'The destination did not answer: the way is shown as far as anyone answered.')
+            : (_ru ? 'Никто не ответил: ни маршрутизатор за узлом, ни назначение.' : 'Nobody answered: no router after the node, and not the destination.'),
+      };
+
+  /// The destination answered the smallest hop limit there is (TraceSummary.first_limit_reached): this is no path.
+  String traceFirstLimit(TraceNode node) => _ru
+      ? (node == TraceNode.routes
+          ? 'Оно ответило на пробу с пределом хопов 1: это сам дальний конец туннеля, или он отвечает за него и не маршрутизирует пробы дальше. Тогда это не путь.'
+          : 'Оно ответило на пробу с пределом хопов 1: оно рядом с узлом, или узел не передаёт предел хопов. Тогда любое назначение выглядит как один хоп, и это не путь.')
+      : (node == TraceNode.routes
+          ? 'It answered the probe with the hop limit 1: it is the tunnel\'s far end itself, or that end answers for it and does not route the probes on. Then this is no path.'
+          : 'It answered the probe with the hop limit 1: it is next to the node, or the node does not pass the hop limit on. Then every destination looks one hop away, and this is no path.');
+  String percent(double value) {
+    final text = value == value.truncateToDouble() ? value.toStringAsFixed(0) : value.toStringAsFixed(1);
+    return _ru ? '$text %' : '$text%';
+  }
   String get saved => _ru ? 'Сохранено' : 'Saved';
   String get saveFailed => _ru ? 'Не сохранено' : 'Not saved';
   String get reportCrash => _ru ? 'Прошлый запуск завершился сбоем' : 'The last run crashed';

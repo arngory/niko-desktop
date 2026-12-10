@@ -4,7 +4,9 @@ import 'package:flutter/widgets.dart';
 import '../daemon/daemon.dart';
 import '../l10n/strings.dart';
 import '../state/log_feed.dart';
+import '../state/ping_tool.dart';
 import '../state/stun_tool.dart';
+import '../state/trace_tool.dart';
 import '../theme/niko_theme.dart';
 import '../ui/banner.dart';
 import '../ui/controls.dart';
@@ -15,10 +17,12 @@ import 'tools_panel.dart';
 /// The core's log (D-LOG-01): its lines as the core writes them, the newest at the bottom and in view until the
 /// user scrolls up; a button empties the daemon's log. The tools stand beside it, or under it in a narrow window.
 class LogScreen extends StatefulWidget {
-  const LogScreen({super.key, required this.feed, this.stun});
+  const LogScreen({super.key, required this.feed, this.stun, this.ping, this.trace});
 
   final LogFeed feed;
   final StunTool? stun;
+  final PingTool? ping;
+  final TraceTool? trace;
 
   /// The content's width from which the tools stand beside the log.
   static const double aside = 760;
@@ -36,6 +40,11 @@ class _LogScreenState extends State<LogScreen> {
   final _boxKey = GlobalKey();
   final _toolsKey = GlobalKey();
   bool? _wide;
+
+  // the tools, scrolled within where the window leaves them less room than they take; the key keeps what was typed
+  // in them when the window crosses the width
+  Widget _tools(StunTool stun, PingTool ping, TraceTool trace) =>
+      SingleChildScrollView(child: ToolsPanel(key: _toolsKey, stun: stun, ping: ping, trace: trace));
 
   // the end is kept in view while the user is at it
   bool _follow = true;
@@ -213,10 +222,10 @@ class _LogScreenState extends State<LogScreen> {
               ),
       ),
     );
-    final stun = widget.stun;
+    final stun = widget.stun, ping = widget.ping, trace = widget.trace;
     return Padding(
       padding: const EdgeInsets.fromLTRB(NikoSpace.s8, NikoSpace.s4, NikoSpace.s8, NikoSpace.s8),
-      child: stun == null
+      child: stun == null || ping == null || trace == null
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [...head, Expanded(child: box)],
@@ -235,7 +244,7 @@ class _LogScreenState extends State<LogScreen> {
                         const SizedBox(width: NikoSpace.s6),
                         SizedBox(
                           width: LogScreen.asideWidth,
-                          child: SingleChildScrollView(child: ToolsPanel(key: _toolsKey, stun: stun)),
+                          child: _tools(stun, ping, trace),
                         ),
                       ],
                     )
@@ -247,7 +256,7 @@ class _LogScreenState extends State<LogScreen> {
                         ...head,
                         Expanded(flex: 3, child: box),
                         const SizedBox(height: NikoSpace.s4),
-                        Flexible(flex: 2, child: SingleChildScrollView(child: ToolsPanel(key: _toolsKey, stun: stun))),
+                        Flexible(flex: 2, child: _tools(stun, ping, trace)),
                       ],
                     ),
             ),
