@@ -52,6 +52,9 @@ class ProfilesFeed extends ChangeNotifier {
   /// The name of the profile whose link was copied last, while its notice shows; null after [noticeFor].
   String? copied;
 
+  /// The profile whose share dialog is open; null: none.
+  ProfileRow? sharing;
+
   /// How long the notice of a copied link shows.
   static const noticeFor = Duration(seconds: 4);
   Timer? _copiedTimer;
@@ -95,6 +98,8 @@ class ProfilesFeed extends ChangeNotifier {
   void hide() {
     if (!_shown) return;
     _shown = false;
+    // the dialog is of the screen that is left
+    sharing = null;
     _link.removeListener(_sync);
     _stop();
   }
@@ -448,6 +453,24 @@ class ProfilesFeed extends ChangeNotifier {
       error = '$e';
     }
     if (!_disposed) notifyListeners();
+  }
+
+  void openShare(ProfileRow row) {
+    sharing = row;
+    notifyListeners();
+  }
+
+  void closeShare() {
+    sharing = null;
+    if (!_disposed) notifyListeners();
+  }
+
+  /// The link to give a profile by (NikoService.ShareProfile), for the dialog that shows it. A failure is the caller's
+  /// to say; the link is kept nowhere here.
+  Future<String> linkOf(ProfileRow row) {
+    final daemon = _link.daemon;
+    if (daemon == null) return Future.error(StateError('no daemon'));
+    return daemon.shareLink(row.id);
   }
 
   /// Puts the profile deleted last back where it was, selected again if it was.
