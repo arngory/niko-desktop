@@ -52,6 +52,66 @@ class ProfileKind {
   ];
 }
 
+/// A profile's bean as the editor changes it: its type and its fields as read, every one kept, those of the form set
+/// one by one. The form writes through these alone (and a test against the real daemon fills a bean through them as
+/// the form would): a text field the bean has not and that stays empty is left out, for the daemon's default; a number
+/// left empty is too.
+class ProfileBean {
+  ProfileBean(this.type, [Map<String, Object?>? fields]) : fields = fields ?? {};
+
+  /// A new profile's bean of [kind]: what makes it of that kind, nothing more.
+  ProfileBean.of(ProfileKind kind) : type = kind.type, fields = kind.seed;
+
+  /// The bean's type, as the daemon's store names it; empty for none chosen yet.
+  final String type;
+  Map<String, Object?> fields;
+
+  /// A bean's JSON read as its fields; null where it is no JSON object.
+  static Map<String, Object?>? decode(String text) {
+    try {
+      final value = jsonDecode(text);
+      return value is Map ? {for (final MapEntry(:key, :value) in value.entries) '$key': value} : null;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  ProfileKind get kind => ProfileKind.of(type, fields);
+
+  /// The form is there for the bean: a kind with one, and Hysteria of version 2 only (version 1's fields are others).
+  bool get hasForm => kind.form && !(type == 'hysteria' && fields['protocolVersion'] == 1);
+
+  /// The JSON the daemon is given.
+  String get json => jsonEncode(fields);
+
+  /// The JSON as the editor shows it: indented, a field a line.
+  String get pretty => const JsonEncoder.withIndent('  ').convert(fields);
+
+  String text(String key) => switch (fields[key]) {
+    null => '',
+    final value => '$value',
+  };
+
+  void setText(String key, String value) {
+    if (value.isEmpty && !fields.containsKey(key)) return;
+    fields[key] = value;
+  }
+
+  void setNumber(String key, String value) {
+    final number = int.tryParse(value);
+    if (number == null) {
+      fields.remove(key);
+    } else {
+      fields[key] = number;
+    }
+  }
+
+  void setFlag(String key, bool on) => fields[key] = on;
+
+  /// One of a choice's values (a string's or a number's).
+  void choose(String key, Object value) => fields[key] = value;
+}
+
 /// What the editor opens: a stored profile ([id], its type and bean as NikoService.GetProfile gave them), or a new one
 /// (id 0) for the group [groupId].
 class ProfileDraft {
@@ -86,11 +146,8 @@ class ProfileEditor extends StatefulWidget {
 }
 
 class _ProfileEditorState extends State<ProfileEditor> {
-  /// The bean's type; empty while a new profile's is not chosen.
-  String _type = '';
-
-  /// The bean as the form edits it: what it was read as, every field kept, those of the form changed.
-  Map<String, Object?> _bean = {};
+  /// The bean as the form edits it; of no type while a new profile's is not chosen.
+  ProfileBean _bean = ProfileBean('');
 
   /// The JSON is edited, as [_json] text, in place of the form.
   bool _raw = false;
@@ -106,29 +163,14 @@ class _ProfileEditorState extends State<ProfileEditor> {
     super.initState();
     final draft = widget.draft;
     if (draft.isNew) return;
-    _type = draft.type;
-    final bean = _decode(draft.beanJson);
-    _bean = bean ?? {};
+    final fields = ProfileBean.decode(draft.beanJson);
+    _bean = ProfileBean(draft.type, fields);
     // a bean that does not read as an object (no daemon gives one) is shown as it came
-    if (bean == null || !_hasForm) {
+    if (fields == null || !_bean.hasForm) {
       _raw = true;
-      _json = bean == null ? draft.beanJson : _pretty(bean);
+      _json = fields == null ? draft.beanJson : _bean.pretty;
     }
   }
-
-  static Map<String, Object?>? _decode(String text) {
-    try {
-      final value = jsonDecode(text);
-      return value is Map ? {for (final MapEntry(:key, :value) in value.entries) '$key': value} : null;
-    } on FormatException {
-      return null;
-    }
-  }
-
-  static String _pretty(Map<String, Object?> bean) => const JsonEncoder.withIndent('  ').convert(bean);
-
-  /// The form is there for the bean: a kind with one, and Hysteria of version 2 only (version 1's fields are others).
-  bool get _hasForm => ProfileKind.of(_type, _bean).form && !(_type == 'hysteria' && _bean['protocolVersion'] == 1);
 
   /// Why the JSON cannot be saved, in the window's words; empty: it can. The parser's words alone, never the text.
   String _jsonProblem(NikoStrings strings) {
@@ -140,10 +182,9 @@ class _ProfileEditorState extends State<ProfileEditor> {
   }
 
   void _pick(ProfileKind kind) => setState(() {
-    _type = kind.type;
-    _bean = kind.seed;
+    _bean = ProfileBean.of(kind);
     _raw = !kind.form;
-    _json = _pretty(_bean);
+    _json = _bean.pretty;
   });
 
   // the form's fields as JSON, or the JSON read back into the form (where it reads, and the bean has a form)
@@ -151,33 +192,33 @@ class _ProfileEditorState extends State<ProfileEditor> {
     if (on) {
       setState(() {
         _raw = true;
-        _json = _pretty(_bean);
+        _json = _bean.pretty;
       });
       return;
     }
-    final bean = _decode(_json);
-    if (bean == null) return;
+    final fields = ProfileBean.decode(_json);
+    if (fields == null) return;
     setState(() {
-      _bean = bean;
-      _raw = !_hasForm;
+      _bean.fields = fields;
+      _raw = !_bean.hasForm;
     });
   }
 
   Future<void> _save() async {
     final String json;
     if (_raw) {
-      final bean = _decode(_json);
-      if (bean == null) return;
-      json = jsonEncode(bean);
+      final fields = ProfileBean.decode(_json);
+      if (fields == null) return;
+      json = jsonEncode(fields);
     } else {
-      json = jsonEncode(_bean);
+      json = _bean.json;
     }
     setState(() {
       _saving = true;
       _failure = null;
     });
     try {
-      await widget.onSave(_type, json);
+      await widget.onSave(_bean.type, json);
       if (mounted) widget.onDone();
     } catch (e) {
       if (!mounted) return;
@@ -188,26 +229,8 @@ class _ProfileEditorState extends State<ProfileEditor> {
     }
   }
 
-  // the bean's fields as the form shows and writes them: a text field the bean has not and that stays empty is left
-  // out, for the daemon's default; a number left empty is too
-  String _text(String key) => switch (_bean[key]) {
-    null => '',
-    final value => '$value',
-  };
-
-  void _setText(String key, String value) => setState(() {
-    if (value.isEmpty && !_bean.containsKey(key)) return;
-    _bean[key] = value;
-  });
-
-  void _setNumber(String key, String value) => setState(() {
-    final number = int.tryParse(value);
-    if (number == null) {
-      _bean.remove(key);
-    } else {
-      _bean[key] = number;
-    }
-  });
+  // the bean's fields as the form shows them, each change through the bean's own setters
+  String _text(String key) => _bean.text(key);
 
   Widget _field(String key, String label, {bool mono = true, bool secret = false}) => NikoField(
     key: ValueKey('field-$key'),
@@ -215,7 +238,7 @@ class _ProfileEditorState extends State<ProfileEditor> {
     value: _text(key),
     input: secret ? FieldInput.secret : FieldInput.text,
     mono: mono,
-    onChanged: (value) => _setText(key, value),
+    onChanged: (value) => setState(() => _bean.setText(key, value)),
   );
 
   Widget _number(String key, String label) => NikoField(
@@ -224,15 +247,15 @@ class _ProfileEditorState extends State<ProfileEditor> {
     value: _text(key),
     input: FieldInput.port,
     mono: true,
-    onChanged: (value) => _setNumber(key, value),
+    onChanged: (value) => setState(() => _bean.setNumber(key, value)),
   );
 
   Widget _switch(String key, String title, {bool divider = false}) => NikoSwitchRow(
     key: ValueKey('field-$key'),
     title: title,
-    on: _bean[key] == true,
+    on: _bean.fields[key] == true,
     divider: divider,
-    onChanged: (on) => setState(() => _bean[key] = on),
+    onChanged: (on) => setState(() => _bean.setFlag(key, on)),
   );
 
   /// One of a few values; [fallback] is shown where the bean has none: the daemon's default.
@@ -247,13 +270,13 @@ class _ProfileEditorState extends State<ProfileEditor> {
     key: ValueKey('field-$key'),
     title: title,
     choices: choices,
-    value: switch (_bean[key]) {
+    value: switch (_bean.fields[key]) {
       final T value => value,
       _ => fallback,
     },
     cell: cell,
     divider: divider,
-    onChanged: (value) => setState(() => _bean[key] = value),
+    onChanged: (value) => setState(() => _bean.choose(key, value)),
   );
 
   /// A part of the form: its overline, its fields one under another, then its rows in a group.
@@ -303,7 +326,7 @@ class _ProfileEditorState extends State<ProfileEditor> {
         // StandardV2RayBean's: VMess's «encryption» is its cipher, VLESS's its XTLS flow; TLS where security is "tls"
         // (REALITY with its key under it), as nikoconf's v2rayTLS reads it
         final network = _text('type').isEmpty ? 'tcp' : _text('type');
-        final secured = switch (_bean['security']) {
+        final secured = switch (_bean.fields['security']) {
           final String security when security.isNotEmpty => security == 'tls',
           _ => type == 'trojan',
         };
@@ -381,7 +404,7 @@ class _ProfileEditorState extends State<ProfileEditor> {
         ];
       case 'socks':
         // SOCKS4 has no password
-        final version = switch (_bean['protocol']) {
+        final version = switch (_bean.fields['protocol']) {
           final int protocol => protocol,
           _ => 2,
         };
@@ -474,8 +497,8 @@ class _ProfileEditorState extends State<ProfileEditor> {
   Widget build(BuildContext context) {
     final colors = NikoTheme.of(context);
     final s = NikoStrings.of(Localizations.localeOf(context));
-    final picking = _type.isEmpty;
-    final kind = ProfileKind.of(_type, _bean);
+    final picking = _bean.type.isEmpty;
+    final kind = _bean.kind;
     final problem = !picking && _raw ? _jsonProblem(s) : '';
     final name = _text('name').trim();
     return Align(
@@ -519,7 +542,7 @@ class _ProfileEditorState extends State<ProfileEditor> {
                 ),
               ] else ...[
                 const SizedBox(height: NikoSpace.s6),
-                if (_hasForm)
+                if (_bean.hasForm)
                   NikoGroup(
                     rows: [
                       NikoSwitchRow(

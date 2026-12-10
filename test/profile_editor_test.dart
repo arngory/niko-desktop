@@ -5,11 +5,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:grpc/grpc.dart' show GrpcError;
 import 'package:niko_desktop/app.dart';
 import 'package:niko_desktop/daemon/daemon.dart';
+import 'package:niko_desktop/screens/profile_editor.dart';
 import 'package:niko_desktop/state/connection_controller.dart';
 import 'package:niko_desktop/ui/controls.dart';
 
 import 'fonts.dart';
 import 'main_screen_test.dart' show MemoryDaemon;
+import 'profile_forms.dart';
 
 /// The profile's editor (D-PROFILE-01…03) in the section Узлы, on a daemon in memory: a profile opened from its row,
 /// edited and saved as its bean; a refusal said; the JSON of every type, which must read before it is saved; a new
@@ -119,6 +121,44 @@ void main() {
     expect(bean(saved.beanJson), {...vless, 'sni': 'www.example.com', 'serverPort': 8443});
     expect(find.text('ПРОФИЛЬ'), findsNothing, reason: 'saved: the list again');
     expect(find.text('Хельсинки'), findsOneWidget);
+  });
+
+  testWidgets('every form filled field by field as a user would: the bean saved is the one the editor\'s setters make '
+      'from formFills, and the form has no field formFills leaves out', (tester) async {
+    await show(tester);
+    daemon.groupRows = [const GroupRow(id: 1, name: '', ungrouped: true)];
+    await nodes(tester);
+    // the form's fields, by the bean key each is under (field-<key>); the JSON's is not one
+    String? fieldKey(Widget w) => switch (w.key) {
+      ValueKey<String>(:final value) when value.startsWith('field-') && value != 'field-json' => value.substring(6),
+      _ => null,
+    };
+    final fields = find.byWidgetPredicate((w) => fieldKey(w) != null);
+    for (final kind in ProfileKind.all.where((kind) => kind.form)) {
+      await press(tester, find.text('Новый профиль'));
+      await press(tester, find.text(kind.label));
+      for (final fill in formFills[kind.label]!) {
+        final field = find.byKey(ValueKey('field-${fill.key}'));
+        switch (fill.input) {
+          case FillInput.text || FillInput.number:
+            await type(tester, fill.key, fill.value as String);
+          case FillInput.flag:
+            await press(tester, field);
+          case FillInput.choice:
+            await press(tester, find.descendant(of: field, matching: find.text(fill.label)));
+        }
+      }
+      expect(
+        tester.widgetList(fields).map(fieldKey).toSet(),
+        formFills[kind.label]!.map((fill) => fill.key).toSet(),
+        reason: '${kind.label}: the form\'s fields',
+      );
+      await press(tester, find.text('Сохранить'));
+      final saved = daemon.savedProfiles.last;
+      expect((saved.id, saved.type), (0, kind.type), reason: kind.label);
+      expect(bean(saved.beanJson), filledBean(kind).fields, reason: kind.label);
+    }
+    expect(daemon.savedProfiles, hasLength(ProfileKind.all.where((kind) => kind.form).length));
   });
 
   testWidgets(
