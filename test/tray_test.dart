@@ -376,7 +376,9 @@ void main() {
         ].join('\n'),
       );
       expect(entry.statSync().mode & 0x1ff, 0x1a4); // 0644
-      expect(ran.single, ['chmod', '0644', '--', '${entry.path}.new']);
+      expect(ran.single, [LinuxAutostart.chmodPath(), '0644', '--', '${entry.path}.new']);
+      // the system's chmod by its path, never a name looked up
+      expect(LinuxAutostart.chmodPath(), anyOf('/bin/chmod', '/usr/bin/chmod'));
       expect(File('${entry.path}.new').existsSync(), isFalse);
       expect(await autostart.isEnabled(), isTrue);
 
@@ -456,13 +458,13 @@ void main() {
 
     test('the Run value of this user, the path in quotes; off deletes that value only', () async {
       final autostart = Autostart(
-        backend: WindowsAutostart(run: run),
+        backend: WindowsAutostart(environment: const {'SystemRoot': r'D:\WINDOWS'}, run: run),
         executable: r'C:\Program Files\Niko\niko.exe',
       );
       expect(await autostart.isEnabled(), isFalse);
       await autostart.setEnabled(true);
       expect(ran.last, [
-        'reg',
+        r'D:\WINDOWS\System32\reg.exe',
         'add',
         r'HKCU\Software\Microsoft\Windows\CurrentVersion\Run',
         '/v',
@@ -476,21 +478,47 @@ void main() {
       queryExit = 0;
       expect(await autostart.isEnabled(), isTrue);
       await autostart.setEnabled(false);
-      expect(ran.last, ['reg', 'delete', r'HKCU\Software\Microsoft\Windows\CurrentVersion\Run', '/v', 'Niko', '/f']);
-      // never the machine's key
+      expect(ran.last, [
+        r'D:\WINDOWS\System32\reg.exe',
+        'delete',
+        r'HKCU\Software\Microsoft\Windows\CurrentVersion\Run',
+        '/v',
+        'Niko',
+        '/f',
+      ]);
+      // never the machine's key, and always System32's reg.exe, never one found by its name
       for (final call in ran) {
+        expect(call.first, r'D:\WINDOWS\System32\reg.exe');
         expect(call.join(' '), isNot(contains('HKLM')));
         expect(call.join(' '), isNot(contains('HKEY_LOCAL_MACHINE')));
       }
     });
 
+    test('reg.exe is System32\'s by its full path; a SystemRoot that is not a drive\'s path is not taken', () {
+      String reg(Map<String, String> environment) => WindowsAutostart(environment: environment, run: run).reg;
+      expect(reg({'SystemRoot': r'C:\Windows'}), r'C:\Windows\System32\reg.exe');
+      expect(reg({'SystemRoot': r'E:\Win\'}), r'E:\Win\System32\reg.exe');
+      for (final root in [
+        '',
+        r'Windows',
+        r'.\evil',
+        r'\\server\share',
+        r'C:\Win"dows',
+        r'C:\%TEMP%',
+        'C:\\Windows\r\nX',
+      ]) {
+        expect(reg({'SystemRoot': root}), r'C:\Windows\System32\reg.exe', reason: root);
+      }
+      expect(reg(const {}), r'C:\Windows\System32\reg.exe');
+    });
+
     test('off with no value: nothing deleted', () async {
-      await WindowsAutostart(run: run).disable();
+      await WindowsAutostart(environment: const {'SystemRoot': r'D:\WINDOWS'}, run: run).disable();
       expect(ran.map((call) => call[1]), ['query']);
     });
 
     test('a path with a quote, a percent sign, a line break, or not absolute is refused', () async {
-      final backend = WindowsAutostart(run: run);
+      final backend = WindowsAutostart(environment: const {'SystemRoot': r'D:\WINDOWS'}, run: run);
       for (final path in [
         r'C:\Niko\ni"ko.exe',
         r'C:\Users\%USERNAME%\niko.exe',

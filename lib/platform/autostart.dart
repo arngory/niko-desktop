@@ -1,6 +1,8 @@
 import 'dart:io';
 
-/// Runs a program with its arguments as they are, no shell between: `reg` on Windows, `chmod` on Linux.
+/// Runs a program by its absolute path with its arguments as they are, no shell between: System32's `reg.exe` on
+/// Windows, `chmod` of /bin or /usr/bin on Linux. Never a name to look up: Windows looks in the application's folder
+/// and the current one before System32.
 typedef ProcessRunner = Future<ProcessResult> Function(String executable, List<String> arguments);
 
 Future<ProcessResult> _runProcess(String executable, List<String> arguments) => Process.run(executable, arguments);
@@ -90,8 +92,8 @@ class LinuxAutostart implements AutostartBackend {
       ].join('\n'),
       flush: true,
     );
-    // 0644 whatever the umask; chmod with its arguments as they are, the path after `--`
-    final chmod = await _run('chmod', ['0644', '--', beside.path]);
+    // 0644 whatever the umask; the system's chmod by its path, with its arguments as they are, the path after `--`
+    final chmod = await _run(chmodPath(), ['0644', '--', beside.path]);
     if (chmod.exitCode != 0) {
       await beside.delete();
       throw FileSystemException('chmod: ${chmod.stderr}'.trim(), beside.path);
@@ -116,6 +118,9 @@ class LinuxAutostart implements AutostartBackend {
         break;
     }
   }
+
+  /// The system's chmod: /bin's, or /usr/bin's where /bin has none.
+  static String chmodPath() => File('/bin/chmod').existsSync() ? '/bin/chmod' : '/usr/bin/chmod';
 
   /// The `Exec` value that runs [path] with no arguments: the path in double quotes, `"`, `` ` ``, `$` and `\` escaped
   /// in them by a backslash (the Desktop Entry Specification's quoting), that backslash and `\` escaped once more as a
@@ -144,20 +149,41 @@ class LinuxAutostart implements AutostartBackend {
 }
 
 /// Windows: the value `Niko` of `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, this user's, which needs no
-/// administrator; never HKLM. Written and removed by `reg.exe` with its arguments as they are (no shell); the value is
-/// the executable's path in double quotes.
+/// administrator; never HKLM. Written and removed by `<SystemRoot>\System32\reg.exe` with its arguments as they are (no
+/// shell); the value is the executable's path in double quotes.
 class WindowsAutostart implements AutostartBackend {
-  WindowsAutostart({ProcessRunner? run}) : _run = run ?? _runProcess;
+  WindowsAutostart({Map<String, String>? environment, ProcessRunner? run})
+    : reg = regPath(environment ?? Platform.environment),
+      _run = run ?? _runProcess;
+
+  /// System32's reg.exe, by its full path.
+  final String reg;
 
   static const runKey = r'HKCU\Software\Microsoft\Windows\CurrentVersion\Run';
   static const valueName = 'Niko';
 
   final ProcessRunner _run;
 
+  /// `<SystemRoot>\System32\reg.exe`; SystemRoot that is not a drive's absolute path, or has a quote, `%` or a control
+  /// character, is not taken: `C:\Windows` then.
+  static String regPath(Map<String, String> environment) {
+    var root = environment['SystemRoot'] ?? '';
+    final valid =
+        RegExp(r'^[A-Za-z]:\\').hasMatch(root) &&
+        !root.contains('"') &&
+        !root.contains('%') &&
+        !_control.hasMatch(root);
+    if (!valid) root = r'C:\Windows';
+    while (root.endsWith(r'\')) {
+      root = root.substring(0, root.length - 1);
+    }
+    return '$root\\System32\\reg.exe';
+  }
+
   @override
   Future<bool> isEnabled() async {
     try {
-      final result = await _run('reg', ['query', runKey, '/v', valueName]);
+      final result = await _run(reg, ['query', runKey, '/v', valueName]);
       return result.exitCode == 0;
     } on ProcessException {
       return false;
@@ -167,14 +193,14 @@ class WindowsAutostart implements AutostartBackend {
   @override
   Future<void> enable(String executable) async {
     final value = runValue(executable);
-    final result = await _run('reg', ['add', runKey, '/v', valueName, '/t', 'REG_SZ', '/d', value, '/f']);
+    final result = await _run(reg, ['add', runKey, '/v', valueName, '/t', 'REG_SZ', '/d', value, '/f']);
     if (result.exitCode != 0) throw ProcessException('reg', const ['add'], '${result.stderr}'.trim(), result.exitCode);
   }
 
   @override
   Future<void> disable() async {
     if (!await isEnabled()) return;
-    final result = await _run('reg', ['delete', runKey, '/v', valueName, '/f']);
+    final result = await _run(reg, ['delete', runKey, '/v', valueName, '/f']);
     if (result.exitCode != 0) {
       throw ProcessException('reg', const ['delete'], '${result.stderr}'.trim(), result.exitCode);
     }
