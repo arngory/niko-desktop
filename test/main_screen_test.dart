@@ -458,6 +458,26 @@ class MemoryDaemon implements Daemon {
 
   @override
   Future<List<GroupRow>> groups() async => groupRows;
+
+  /// A group the window saved (NikoService.SaveGroup): a new one gets the next id, one of its id is changed where it
+  /// is; a subscription's address that is no http(s) URL is refused, as the daemon refuses it.
+  @override
+  Future<GroupRow> saveGroup(GroupRow group) async {
+    final link = group.info?.link ?? '';
+    if (group.subscription && !link.startsWith('https://') && !link.startsWith('http://')) {
+      throw GrpcError.invalidArgument('invalid: the subscription\'s address is no http(s) URL');
+    }
+    final saved = GroupRow(
+      id: group.id == 0 ? ++_nextId : group.id,
+      name: group.name,
+      subscription: group.subscription,
+      info: group.info,
+    );
+    final at = groupRows.indexWhere((g) => g.id == saved.id);
+    groupRows = at < 0 ? [...groupRows, saved] : [...groupRows.take(at), saved, ...groupRows.skip(at + 1)];
+    _changed(StoreKind.groups, [saved.id]);
+    return saved;
+  }
   @override
   Future<int> selected() async => selectedId;
   @override
@@ -1957,6 +1977,10 @@ void main() {
     for (var i = 0; i < 6; i++) {
       await tester.pump();
     }
+    // the shell gives the settings their backup: its section stands above About
+    expect(find.text('Сохранить в файл…'), findsOneWidget);
+    await tester.ensureVisible(find.text('Справка и частые вопросы'));
+    await tester.pump();
     await tester.tap(find.text('Справка и частые вопросы'));
     await tester.pump();
     expect(find.text('Частые вопросы'), findsOneWidget);

@@ -6,6 +6,8 @@ import 'package:flutter/widgets.dart';
 
 import '../daemon/daemon.dart';
 import '../l10n/strings.dart';
+import '../platform/config_backup.dart';
+import '../platform/places.dart' as places;
 import '../state/connection_controller.dart';
 import '../state/connections_feed.dart';
 import '../state/log_feed.dart';
@@ -74,6 +76,7 @@ class _NikoShellState extends State<NikoShell> {
   late RulesFeed _rules;
   late SettingsFeed _settings;
   late RouteCheckController _routeCheck;
+  late ConfigBackup _backup;
   bool _adding = false;
   // the help shown in the place of the settings
   bool _faq = false;
@@ -112,6 +115,11 @@ class _NikoShellState extends State<NikoShell> {
     _rules = RulesFeed(widget.controller);
     _settings = SettingsFeed(widget.controller);
     _routeCheck = RouteCheckController(widget.controller, widget.settings);
+    final controller = widget.controller;
+    _backup = ConfigBackup(
+      () => controller.link == LinkPhase.ready ? controller.daemon : null,
+      saveTo: widget.saveTo ?? places.saveDirectory,
+    );
     widget.controller.addListener(_changed);
   }
 
@@ -326,6 +334,7 @@ class _NikoShellState extends State<NikoShell> {
                   window: widget.settings,
                   strings: strings,
                   onFaq: () => setState(() => _faq = true),
+                  backup: _backup,
                   coreVersion: state.link == LinkPhase.ready ? state.coreVersion : '',
                   nikoVersion: state.link == LinkPhase.ready ? state.nikoVersion : '',
                   onLanguage: (lang) {

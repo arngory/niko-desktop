@@ -1,10 +1,14 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:grpc/grpc.dart' show GrpcError;
 import 'package:flutter/widgets.dart';
 
 import '../app_info.dart';
+import '../daemon/daemon.dart' show daemonError;
 import '../l10n/strings.dart';
+import '../platform/config_backup.dart';
 import '../state/window_settings.dart';
 import '../theme/niko_theme.dart';
 import '../ui/banner.dart';
@@ -31,8 +35,13 @@ class SettingsScreen extends StatefulWidget {
     this.nikoVersion = '',
     this.notice,
     this.onFaq,
+    this.backup,
     this.newPassword = newLanPassword,
   });
+
+  /// The configuration's backup (Резервная копия): saved to a file, loaded from one after a preview; null: no section
+  /// for it.
+  final ConfigBackup? backup;
 
   /// Makes the password of the local proxy's login where «Пускать из локальной сети» is on and none is set (D-SET-27):
   /// the secure generator's; a test gives its own.
@@ -64,7 +73,7 @@ class SettingsScreen extends StatefulWidget {
 }
 
 /// The sections, in the canvas's order.
-enum _Section { general, connection, dns, programs, inbound, experiments, log, about }
+enum _Section { general, connection, dns, programs, inbound, experiments, log, backup, about }
 
 /// A dialog of a settings row: a daemon value row (fields or domain strategies) or the window's language choice.
 class _Dialog {
@@ -100,6 +109,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
   // which row was copied last, for a moment
   String _lanCopied = '';
   Timer? _lanCopiedTimer;
+
+  // the backup: a save under way; what the last save or load came to (its title, its lines, whether it failed); the
+  // dialog of a load open
+  bool _backupBusy = false;
+  (String, String, bool)? _backupNotice;
+  bool _backupLoading = false;
+
+  bool get _modal => _dialog != null || _backupLoading;
 
   WindowSettings get _window => widget.window ?? (_ownedWindow ??= WindowSettings.memory());
 
@@ -153,6 +170,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _Section.inbound => _s.setInboundMenu,
         _Section.experiments => _s.setExperiments,
         _Section.log => _s.setLog,
+        _Section.backup => _s.backupSection,
         _Section.about => _s.setAboutMenu,
       };
 
@@ -404,6 +422,92 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ]),
       ];
 
+  String _backupProblem(Object error) => switch (error) {
+        BackupException(:final problem) => _s.backupProblem(problem),
+        // the file's own words never: the system's, of the folder or the path
+        FileSystemException(:final message, :final path) => path == null ? message : '$message: $path',
+        UnsupportedError() => _s.backupProblem(BackupProblem.noFolder),
+        // the daemon's words of a list it did not give
+        GrpcError() => daemonError(error),
+        _ => _s.backupFailed,
+      };
+
+  Future<void> _saveBackup() async {
+    final backup = widget.backup;
+    if (backup == null || _backupBusy) return;
+    setState(() {
+      _backupBusy = true;
+      _backupNotice = null;
+    });
+    (String, String, bool) notice;
+    try {
+      final w = await backup.save();
+      final counts = _s.backupCounts(
+        groups: w.groups,
+        subscriptions: w.subscriptions,
+        profiles: w.profiles,
+        rules: w.rules,
+        settings: w.settings,
+      );
+      notice = (_s.backupSaved, _s.backupSavedText(w.path, counts, w.nodes, w.other), false);
+    } catch (error) {
+      notice = (_s.backupNotSaved, _backupProblem(error), true);
+    }
+    if (!mounted) return;
+    setState(() {
+      _backupBusy = false;
+      _backupNotice = notice;
+    });
+  }
+
+  void _openBackupLoad() {
+    if (widget.backup == null || _backupBusy) return;
+    _returnFocus = FocusManager.instance.primaryFocus;
+    setState(() {
+      _backupLoading = true;
+      _backupNotice = null;
+    });
+  }
+
+  void _closeBackupLoad([BackupApplied? applied]) {
+    if (applied != null) {
+      final counts = _s.backupCounts(
+        groups: applied.groups,
+        subscriptions: applied.subscriptions,
+        profiles: applied.profiles,
+        rules: applied.rules,
+        settings: applied.settings,
+      );
+      // which kinds the daemon refused and how many, the settings by name: never what they held
+      final refused = [
+        for (final MapEntry(:key, :value) in applied.refused.entries)
+          key == BackupItem.setting && applied.refusedSettings.isNotEmpty
+              ? '${_s.backupItem(key)} $value (${applied.refusedSettings.join(', ')})'
+              : '${_s.backupItem(key)} $value',
+      ].join(', ');
+      _backupNotice = (_s.backupLoaded, _s.backupLoadedText(counts, applied.existing, refused), refused.isNotEmpty);
+    }
+    final target = _returnFocus;
+    _returnFocus = null;
+    setState(() => _backupLoading = false);
+    if (target != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && target.context != null && target.canRequestFocus) target.requestFocus();
+      });
+    }
+  }
+
+  List<Widget> _backupSection() => [
+        _section(_Section.backup, _s.backupSection, [
+          NikoLinkRow(title: _s.backupSave, sub: _s.backupSaveSub, onPressed: _saveBackup),
+          NikoLinkRow(title: _s.backupLoad, sub: _s.backupLoadSub, divider: true, onPressed: _openBackupLoad),
+        ]),
+        if (_backupNotice case (final title, final text, final failed)) ...[
+          const SizedBox(height: NikoSpace.s4),
+          NikoBanner(icon: failed ? NikoIcons.alert : NikoIcons.export, title: title, text: text, danger: failed),
+        ],
+      ];
+
   // D-SET-12: window version, connected core/nikod versions, and update signing key; always shown
   Widget _aboutSection(NikoColors colors) => _section(_Section.about, _s.setAbout, [
         MergeSemantics(
@@ -439,7 +543,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     final colors = NikoTheme.of(context);
     final hasDaemon = widget.notice == null;
-    final menuSections = hasDaemon ? _Section.values : const [_Section.general, _Section.about];
+    final menuSections = hasDaemon
+        ? [for (final s in _Section.values) if (s != _Section.backup || widget.backup != null) s]
+        : const [_Section.general, _Section.about];
     return ColoredBox(
       color: colors.surface0,
       child: ListenableBuilder(
@@ -450,9 +556,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
           return Stack(
           children: [
             ExcludeSemantics(
-              excluding: _dialog != null,
+              excluding: _modal,
               child: ExcludeFocus(
-                excluding: _dialog != null,
+                excluding: _modal,
                 child: LayoutBuilder(
                   builder: (context, constraints) {
                     final wide = constraints.maxWidth >= 840;
@@ -477,6 +583,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ],
                         ] else ...[
                           for (final section in _daemonSections()) ...[const SizedBox(height: NikoSpace.s8), section],
+                          if (widget.backup != null) ...[const SizedBox(height: NikoSpace.s8), ..._backupSection()],
                         ],
                         const SizedBox(height: NikoSpace.s8),
                         _aboutSection(colors),
@@ -525,6 +632,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
             ),
+            if (_backupLoading && widget.backup != null)
+              _BackupDialog(
+                key: const ValueKey('backup'),
+                backup: widget.backup!,
+                strings: _s,
+                problem: _backupProblem,
+                onClose: _closeBackupLoad,
+                onApplied: _closeBackupLoad,
+              ),
             if (_dialog case final dialog?)
               if (dialog.language)
                 _LanguageDialog(
@@ -702,6 +818,168 @@ class _ValueDialogState extends State<_ValueDialog> {
           ],
         ],
       ),
+    );
+  }
+}
+
+/// The dialog of a backup's load: the file's path pasted and checked, then what its import would add (the counts,
+/// the settings by name, the settings skipped, whether it holds keys) and Добавить, which applies it. Nothing is
+/// written before Добавить; Отмена and Escape close it.
+class _BackupDialog extends StatefulWidget {
+  const _BackupDialog({
+    super.key,
+    required this.backup,
+    required this.strings,
+    required this.problem,
+    required this.onClose,
+    required this.onApplied,
+  });
+
+  final ConfigBackup backup;
+  final NikoStrings strings;
+  final String Function(Object error) problem;
+  final VoidCallback onClose;
+  final ValueChanged<BackupApplied> onApplied;
+
+  @override
+  State<_BackupDialog> createState() => _BackupDialogState();
+}
+
+/// A carried setting as the preview names it: the settings screen's own label where it has one, else its key.
+String _settingLabel(NikoStrings s, String key) => switch (key) {
+      'tunImplementation' => s.setTun,
+      'mtu' => s.setMtu,
+      'ipv6Mode' => s.setIpv6,
+      'remoteDns' => s.setRemoteDns,
+      'directDns' => s.setDirectDns,
+      'enableFakeDns' => s.setFakeIp,
+      'domainStrategyForRemote' => '${s.setStrategy} (${s.setStrategyRemote})',
+      'domainStrategyForDirect' => '${s.setStrategy} (${s.setStrategyDirect})',
+      'domainStrategyForServer' => '${s.setStrategy} (${s.setStrategyServer})',
+      'dnsOptimisticCache' => s.setOptimisticCache,
+      'bypassLanInCore' => s.setLanDirect,
+      'trafficSniffing' => s.setSniffing,
+      'resolveDestination' => s.setResolveDestination,
+      'refuseQuicOverStreams' => s.setRefuseQuic,
+      'icmpNoLocalReply' => s.setNoPingReply,
+      'logLevel' => s.setLogLevel,
+      _ => key,
+    };
+
+/// The longest value the preview shows whole; a longer one ends in an ellipsis.
+const _previewValueLength = 80;
+
+/// A carried setting's value from the file, as the preview shows it: a switch in words, a list (a line an item) joined,
+/// an empty text said so, a long one cut.
+String _settingValue(NikoStrings s, Object value) {
+  final text = switch (value) {
+    bool() => value ? s.backupOn : s.backupOff,
+    String() => [
+      for (final line in value.split('\n'))
+        if (line.trim().isNotEmpty) line.trim(),
+    ].join(', '),
+    _ => '$value',
+  };
+  if (text.isEmpty) return s.backupEmpty;
+  return text.length <= _previewValueLength ? text : '${text.substring(0, _previewValueLength - 1)}…';
+}
+
+class _BackupDialogState extends State<_BackupDialog> {
+  String _path = '';
+  BackupPlan? _plan;
+  String _error = '';
+  bool _busy = false;
+
+  Future<void> _check() async {
+    setState(() {
+      _busy = true;
+      _error = '';
+    });
+    try {
+      final plan = await widget.backup.open(_path);
+      if (mounted) setState(() => _plan = plan);
+    } catch (error) {
+      if (mounted) setState(() => _error = widget.problem(error));
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  Future<void> _apply(BackupPlan plan) async {
+    setState(() {
+      _busy = true;
+      _error = '';
+    });
+    try {
+      final applied = await widget.backup.apply(plan);
+      if (mounted) widget.onApplied(applied);
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _error = widget.problem(error);
+          _busy = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = NikoTheme.of(context);
+    final s = widget.strings;
+    final plan = _plan;
+    return NikoDialog(
+      title: s.backupLoadTitle,
+      maxWidth: 560,
+      cancelLabel: s.cancel,
+      saveLabel: plan == null ? s.backupCheck : s.backupApply,
+      errorTitle: plan == null ? s.backupNotRead : s.backupNotLoaded,
+      error: _error,
+      onClose: widget.onClose,
+      onSave: _busy ? null : (plan == null ? _check : () => _apply(plan)),
+      body: plan == null
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                NikoField(label: s.backupPath, value: _path, mono: true, onChanged: (v) => _path = v),
+                const SizedBox(height: NikoSpace.s4),
+                Text(s.backupPathHint, style: NikoType.bodySm.style(colors.ink2)),
+                const SizedBox(height: NikoSpace.s4),
+              ],
+            )
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(s.backupPreview, style: NikoType.label.style(colors.ink2)),
+                for (final (title, count) in [
+                  (s.backupGroups, plan.groups),
+                  (s.backupSubscriptions, plan.subscriptions),
+                  (s.backupProfiles, plan.profiles),
+                  (s.backupRules, plan.rules),
+                ])
+                  NikoInfoRow(title: title, value: '$count'),
+                // each setting applied with its value from the file: a resolver of someone else's is seen
+                if (plan.settings.isEmpty)
+                  NikoInfoRow(title: s.backupSettings, value: s.backupSettingsNone)
+                else ...[
+                  const SizedBox(height: NikoSpace.s4),
+                  Text(s.backupSettings, style: NikoType.label.style(colors.ink2)),
+                  for (final MapEntry(:key, :value) in plan.settings.entries)
+                    NikoInfoRow(title: _settingLabel(s, key), value: _settingValue(s, value)),
+                ],
+                if (plan.skippedSettings > 0) ...[
+                  Text(s.backupSettingsSkipped(plan.skippedSettings), style: NikoType.bodySm.style(colors.ink2)),
+                  const SizedBox(height: NikoSpace.s4),
+                ],
+                if (plan.containsSecrets) ...[
+                  NikoBanner(icon: NikoIcons.alert, title: s.backupSecrets, text: s.backupSecretsText),
+                  const SizedBox(height: NikoSpace.s4),
+                ],
+                Text(s.backupHowAdded, style: NikoType.bodySm.style(colors.ink2)),
+                const SizedBox(height: NikoSpace.s4),
+              ],
+            ),
     );
   }
 }

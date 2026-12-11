@@ -3,6 +3,7 @@ import 'dart:ui' show Locale;
 import 'package:grpc/grpc.dart' show StatusCode;
 
 import '../daemon/daemon.dart' show EchoOutcome, NatBehaviour, TraceEnd, TraceNode;
+import '../platform/config_backup.dart' show BackupItem, BackupProblem;
 
 /// The window's words, in Russian and English. A stopgap: the texts move to the shared layer with Android's
 /// (docs/ui/platforms.md, one file a language), and this file is then generated from it.
@@ -505,6 +506,101 @@ class NikoStrings {
   String get setAbout => _ru ? 'О программе и обновления' : 'About and updates';
   String get setAboutMenu => _ru ? 'О программе' : 'About';
   String get setUpdateKey => _ru ? 'Подпись обновлений' : 'Update signing key';
+
+  // the configuration's backup (Настройки → Резервная копия)
+  String get backupSection => _ru ? 'Резервная копия' : 'Backup';
+  String get backupSave => _ru ? 'Сохранить в файл…' : 'Save to a file…';
+  String get backupSaveSub => _ru
+      ? 'Группы, подписки, профили, правила и часть настроек — в «Загрузки». '
+          'В файле ключи профилей: храните его как пароль'
+      : 'Groups, subscriptions, profiles, rules and some settings, into Downloads. The file holds the profiles\' keys: '
+          'keep it as a password';
+  String get backupLoad => _ru ? 'Загрузить из файла…' : 'Load from a file…';
+  String get backupLoadSub => _ru
+      ? 'Сначала покажет, что будет добавлено. Ничего не удаляется'
+      : 'Shows first what would be added. Nothing is deleted';
+  String get backupSaved => _ru ? 'Резервная копия сохранена' : 'The backup is saved';
+  String backupSavedText(String path, String counts, int nodes, int other) => [
+        path,
+        counts,
+        if (nodes > 0)
+          _ru
+              ? 'Без узлов raycontrol: $nodes (на другом компьютере нужно своё приглашение)'
+              : 'Without raycontrol nodes: $nodes (another computer needs an invite of its own)',
+        if (other > 0) _ru ? 'Не вошло: $other' : 'Left out: $other',
+        _ru
+            ? 'В файле ключи профилей: не пересылайте его'
+            : 'The file holds the profiles\' keys: do not send it around',
+      ].join('\n');
+  String get backupNotSaved => _ru ? 'Резервная копия не сохранена' : 'The backup was not saved';
+  String get backupLoadTitle => _ru ? 'Загрузить из файла' : 'Load from a file';
+  String get backupPath => _ru ? 'Путь к файлу' : 'The file\'s path';
+  String get backupPathHint => _ru
+      ? 'Вставьте полный путь к файлу резервной копии (niko-backup-….json). Выбор файла в окне появится позже'
+      : 'Paste the full path of the backup file (niko-backup-….json). Choosing it in a window comes later';
+  String get backupCheck => _ru ? 'Проверить' : 'Check';
+  String get backupApply => _ru ? 'Добавить' : 'Add';
+  String get backupNotRead => _ru ? 'Файл не прочитан' : 'The file was not read';
+  String get backupFailed => _ru ? 'Что-то пошло не так' : 'Something went wrong';
+  String get backupNotLoaded => _ru ? 'Резервная копия не загружена' : 'The backup was not loaded';
+  String get backupPreview => _ru ? 'Будет добавлено' : 'What will be added';
+  String get backupGroups => _ru ? 'Группы' : 'Groups';
+  String get backupSubscriptions => _ru ? 'Подписки' : 'Subscriptions';
+  String get backupProfiles => _ru ? 'Профили' : 'Profiles';
+  String get backupRules => _ru ? 'Правила' : 'Rules';
+  String get backupSettings => _ru ? 'Настройки' : 'Settings';
+  String get backupSettingsNone => _ru ? 'нет' : 'none';
+  String get backupOn => _ru ? 'вкл.' : 'on';
+  String get backupOff => _ru ? 'выкл.' : 'off';
+  String get backupEmpty => _ru ? 'пусто' : 'empty';
+  String backupSettingsSkipped(int count) => _ru
+      ? 'Пропущено настроек не из списка переносимых: $count'
+      : 'Settings skipped, not among those carried: $count';
+  String get backupSecrets =>
+      _ru ? 'В файле ключи и пароли профилей' : 'The file holds the profiles\' keys and passwords';
+  String get backupSecretsText => _ru
+      ? 'Загружайте только свой файл. После загрузки его можно удалить'
+      : 'Load only a file of your own. Once loaded, it may be deleted';
+  String get backupHowAdded => _ru
+      ? 'Ничего не удаляется и не заменяется. Профили группы попадают в группу с тем же именем, если она есть; '
+          'такой же профиль, подписка или правило второй раз не добавляются. Профили подписок придут с их обновлением'
+      : 'Nothing is deleted or replaced. A group\'s profiles go into the group of the same name where there is one; '
+          'the same profile, subscription or rule is not added twice. Subscriptions\' profiles come with their update';
+  String get backupLoaded => _ru ? 'Резервная копия загружена' : 'The backup is loaded';
+  String backupCounts({int groups = 0, int subscriptions = 0, int profiles = 0, int rules = 0, int settings = 0}) => [
+        '$backupGroups: $groups',
+        '$backupSubscriptions: $subscriptions',
+        '$backupProfiles: $profiles',
+        '$backupRules: $rules',
+        '$backupSettings: $settings',
+      ].join(' · ');
+  String backupLoadedText(String counts, int existing, String refused) => [
+        _ru ? 'Добавлено — $counts' : 'Added: $counts',
+        if (existing > 0) _ru ? 'Уже были: $existing' : 'There already: $existing',
+        if (refused.isNotEmpty) _ru ? 'Служба не приняла: $refused' : 'The service refused: $refused',
+      ].join('\n');
+  String backupItem(BackupItem item) => switch (item) {
+        BackupItem.group => _ru ? 'группы' : 'groups',
+        BackupItem.subscription => _ru ? 'подписки' : 'subscriptions',
+        BackupItem.profile => _ru ? 'профили' : 'profiles',
+        BackupItem.rule => _ru ? 'правила' : 'rules',
+        BackupItem.setting => _ru ? 'настройки' : 'settings',
+      };
+  String backupProblem(BackupProblem problem) => switch (problem) {
+        BackupProblem.noDaemon => _ru ? 'Нет связи со службой' : 'No link to the service',
+        BackupProblem.noFolder => _ru ? 'Нет папки, куда сохранить' : 'No folder to save into',
+        BackupProblem.notFound => _ru ? 'Такого файла нет' : 'There is no such file',
+        BackupProblem.notFile => _ru ? 'Это не файл' : 'This is not a file',
+        BackupProblem.tooLarge =>
+          _ru ? 'Файл слишком большой для резервной копии' : 'The file is too large for a backup',
+        BackupProblem.unreadable => _ru ? 'Файл не читается' : 'The file cannot be read',
+        BackupProblem.notJson ||
+        BackupProblem.notBackup =>
+          _ru ? 'Это не резервная копия Niko' : 'This is not a Niko backup',
+        BackupProblem.newerVersion =>
+          _ru ? 'Копия другой версии: обновите Niko' : 'A backup of another version: update Niko',
+        BackupProblem.malformed => _ru ? 'Файл повреждён' : 'The file is damaged',
+      };
 
   String get inboundUser => _ru ? 'Пользователь' : 'User';
   String get inboundPort => _ru ? 'Порт' : 'Port';
