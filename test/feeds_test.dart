@@ -129,6 +129,10 @@ class TracedDaemon implements Daemon {
     },
   );
   @override
+  Future<int> testConnection() => _inner.testConnection();
+  @override
+  Future<ExitAddress> exitAddress(String provider) => _inner.exitAddress(provider);
+  @override
   Stream<TraceStep> trace(String host) => _traced(
     'trace',
     _inner.trace(host),

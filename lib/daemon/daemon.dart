@@ -386,6 +386,27 @@ class TraceSummary extends TraceStep {
   final bool firstLimitReached;
 }
 
+/// The lookup services an exit address may be asked of (NikoService.ExitAddress, libcore/exitlookup): their ids and the
+/// names shown (the Android app's, Cloudflare's without its domain: a segment of the choice is narrow).
+const exitProviders = [
+  ('cloudflare', 'Cloudflare'),
+  ('ipinfo', 'ipinfo.io'),
+  ('ipwho', 'ipwho.is'),
+  ('ipapi-co', 'ipapi.co'),
+];
+
+/// What a lookup service saw the running core's traffic come from (NikoService.ExitAddress): the address and, where
+/// the service names them, the country (its ISO code, its name) and the city.
+class ExitAddress {
+  const ExitAddress({required this.provider, required this.ip, this.countryCode = '', this.country = '', this.city = ''});
+
+  final String provider;
+  final String ip;
+  final String countryCode;
+  final String country;
+  final String city;
+}
+
 /// What Niko's daemon, nikod, is (NikoService.GetInfo).
 class NikoInfo {
   const NikoInfo({
@@ -1023,6 +1044,15 @@ abstract interface class Daemon {
   /// hops' table. One trace runs at a time (ABORTED for a second one); otherwise as [ping].
   Stream<TraceStep> trace(String host);
 
+  /// The running core's connection test (NikoService.TestConnection, API 16, D-MAIN-18): the settings' test URL
+  /// through the profile's exit, its time in milliseconds as the profiles' URL test counts it. The daemon refuses with
+  /// the codes the proto lists (a [GrpcError]): no core, another user's, the request failed.
+  Future<int> testConnection();
+
+  /// Which address a lookup service ([exitProviders]) sees the running core's traffic come from (NikoService.
+  /// ExitAddress, API 16, D-MAIN-03/14). The service learns the node's address: asked only on the user's word.
+  Future<ExitAddress> exitAddress(String provider);
+
   /// What Niko's daemon is (nikod's NikoService). Fails with UNIMPLEMENTED against the core's daemon alone.
   Future<NikoInfo> nikoInfo();
 
@@ -1451,6 +1481,21 @@ class GrpcDaemon implements Daemon {
 
   @override
   Stream<TraceStep> trace(String host) => _niko.trace(niko.TraceRequest(host: host)).map(_traceStep);
+
+  @override
+  Future<int> testConnection() async => (await _niko.testConnection(niko.Empty())).pingMs;
+
+  @override
+  Future<ExitAddress> exitAddress(String provider) async {
+    final reply = await _niko.exitAddress(niko.ExitAddressRequest(provider: provider));
+    return ExitAddress(
+      provider: reply.provider,
+      ip: reply.ip,
+      countryCode: reply.countryCode,
+      country: reply.country,
+      city: reply.city,
+    );
+  }
 
   static TraceStep _traceStep(niko.TraceReply reply) {
     if (reply.hasStart()) {

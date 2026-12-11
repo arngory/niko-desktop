@@ -128,6 +128,28 @@ class MemoryDaemon implements Daemon {
     return run.steps.stream;
   }
 
+  /// The connection test and the exit lookup: what each call answers (a value, or an error it fails with), and what
+  /// was asked.
+  Object connectionTest = 42;
+  Object exitAnswer = const ExitAddress(provider: 'ipinfo', ip: '203.0.113.9', countryCode: 'NL', city: 'Amsterdam');
+  int connectionTests = 0;
+  final exitLookups = <String>[];
+  @override
+  Future<int> testConnection() async {
+    connectionTests++;
+    final answer = connectionTest;
+    if (answer is int) return answer;
+    throw answer;
+  }
+
+  @override
+  Future<ExitAddress> exitAddress(String provider) async {
+    exitLookups.add(provider);
+    final answer = exitAnswer;
+    if (answer is ExitAddress) return answer;
+    throw answer;
+  }
+
   @override
   Stream<TraceStep> trace(String host) {
     final refusal = echoRefusal;
@@ -815,6 +837,85 @@ void main() {
     await tester.tap(find.byType(ConnectButton));
     await settle();
     expect(daemon.stopped, 1);
+  });
+
+  group('the connection check and the exit address (API 16)', () {
+    Future<void> settle(WidgetTester tester) async {
+      for (var i = 0; i < 6; i++) {
+        await tester.pump();
+      }
+    }
+
+    // the main screen scrolls: what is pressed is brought into view first
+    Future<void> press(WidgetTester tester, String text) async {
+      // a button's label, where the same words title a row too
+      final buttons = find.ancestor(of: find.text(text), matching: find.byType(NikoTonalButton));
+      final target = buttons.evaluate().isEmpty ? find.text(text) : buttons;
+      await tester.ensureVisible(target);
+      await tester.pump();
+      await tester.tap(target);
+      await settle(tester);
+    }
+
+    testWidgets('offered while connected on API 16; the check shows the time, the exit only after the notice', (
+      tester,
+    ) async {
+      await show(tester, withConfig: false, api: 16);
+      await core(tester, ServicePhase.idle);
+      await settle(tester);
+      expect(find.text('Проверить соединение'), findsNothing, reason: 'nothing runs to check');
+
+      await core(tester, ServicePhase.started);
+      await settle(tester);
+      await press(tester, 'Проверить соединение');
+      expect(daemon.connectionTests, 1);
+      expect(find.text('42 ms'), findsOneWidget);
+
+      // the exit: the notice and the choice of the service first, nothing asked
+      await press(tester, 'Адрес выхода');
+      expect(find.text('Сервис узнает адрес ноды'), findsOneWidget);
+      expect(daemon.exitLookups, isEmpty);
+      await press(tester, 'ipinfo.io');
+      await press(tester, 'Спросить');
+      expect(daemon.exitLookups, ['ipinfo']);
+      expect(find.text('Сервис узнает адрес ноды'), findsNothing);
+      expect(find.textContaining('203.0.113.9 · NL · Amsterdam'), findsOneWidget);
+      expect(find.textContaining('Ответил ipinfo.io'), findsOneWidget);
+
+      // cancelled: nothing asked
+      await press(tester, 'Адрес выхода');
+      await press(tester, 'Отмена');
+      expect(daemon.exitLookups, ['ipinfo']);
+
+      // a stop forgets what was measured
+      await core(tester, ServicePhase.idle);
+      await settle(tester);
+      expect(find.text('42 ms'), findsNothing);
+      expect(find.textContaining('203.0.113.9'), findsNothing);
+    });
+
+    testWidgets('a refusal is said in the daemon\'s words; an older daemon is not offered either', (tester) async {
+      await show(tester, withConfig: false, api: 16);
+      daemon.connectionTest = GrpcError.unavailable('the test URL did not answer');
+      daemon.exitAnswer = GrpcError.permissionDenied('another user\'s core');
+      await core(tester, ServicePhase.started);
+      await settle(tester);
+      await press(tester, 'Проверить соединение');
+      expect(find.textContaining('the test URL did not answer'), findsOneWidget);
+      await press(tester, 'Адрес выхода');
+      await press(tester, 'Спросить');
+      expect(daemon.exitLookups, ['cloudflare'], reason: 'the first service by default');
+      expect(find.textContaining('Cloudflare не ответил: '), findsOneWidget);
+      expect(find.textContaining('another user\'s core'), findsOneWidget);
+    });
+
+    testWidgets('API 15: not offered', (tester) async {
+      await show(tester, withConfig: false, api: 15);
+      await core(tester, ServicePhase.started);
+      await settle(tester);
+      expect(find.text('Проверить соединение'), findsNothing);
+      expect(find.text('Адрес выхода'), findsNothing);
+    });
   });
 
   group('Connect through NikoService (API 15)', () {
