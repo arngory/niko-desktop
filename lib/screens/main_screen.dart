@@ -10,6 +10,7 @@ import '../theme/niko_theme.dart';
 import '../ui/banner.dart';
 import '../ui/connect_button.dart';
 import '../ui/controls.dart';
+import '../ui/fields.dart';
 import '../ui/format.dart';
 import '../ui/icons.dart';
 import '../ui/list.dart';
@@ -58,12 +59,29 @@ class MainScreen extends StatefulWidget {
   /// The clock the time in the status is counted by (a test's own).
   final DateTime Function() now;
 
+  /// The daemon's API from which it tests the running core's connection and asks for its exit address (NikoService.
+  /// TestConnection, ExitAddress).
+  static const checkApi = 16;
+
   @override
   State<MainScreen> createState() => _MainScreenState();
 }
 
 class _MainScreenState extends State<MainScreen> {
   Timer? _clock;
+
+  // D-MAIN-18: the connection test's answer (ms) or why it failed, while it runs
+  bool _checking = false;
+  int? _checkMs;
+  String _checkError = '';
+
+  // D-MAIN-03/14: the exit lookup: the notice with the service's choice before anything is sent, the service, the
+  // answer or why there is none
+  bool _exitNotice = false;
+  String _exitProvider = exitProviders.first.$1;
+  bool _exitAsking = false;
+  ExitAddress? _exit;
+  String _exitError = '';
 
   @override
   void initState() {
@@ -90,7 +108,58 @@ class _MainScreenState extends State<MainScreen> {
 
   void _changed() {
     _syncClock();
+    // what was measured belongs to the core that ran: a stop or another start forgets it
+    if (widget.controller.service.phase != ServicePhase.started) _forgetChecks();
     setState(() {});
+  }
+
+  void _forgetChecks() {
+    _checkMs = null;
+    _checkError = '';
+    _exitNotice = false;
+    _exit = null;
+    _exitError = '';
+  }
+
+  String _serviceName(String id) =>
+      exitProviders.firstWhere((p) => p.$1 == id, orElse: () => (id, id)).$2;
+
+  Future<void> _check() async {
+    final daemon = widget.controller.daemon;
+    if (daemon == null || _checking) return;
+    setState(() {
+      _checking = true;
+      _checkMs = null;
+      _checkError = '';
+    });
+    try {
+      final ms = await daemon.testConnection();
+      if (mounted) setState(() => _checkMs = ms);
+    } catch (e) {
+      if (mounted) setState(() => _checkError = daemonError(e));
+    } finally {
+      if (mounted) setState(() => _checking = false);
+    }
+  }
+
+  Future<void> _askExit() async {
+    final daemon = widget.controller.daemon;
+    if (daemon == null || _exitAsking) return;
+    final provider = _exitProvider;
+    setState(() {
+      _exitNotice = false;
+      _exitAsking = true;
+      _exit = null;
+      _exitError = '';
+    });
+    try {
+      final answer = await daemon.exitAddress(provider);
+      if (mounted) setState(() => _exit = answer);
+    } catch (e) {
+      if (mounted) setState(() => _exitError = daemonError(e));
+    } finally {
+      if (mounted) setState(() => _exitAsking = false);
+    }
   }
 
   // the time in the status ticks by itself while connected, and nothing ticks otherwise
@@ -186,6 +255,84 @@ class _MainScreenState extends State<MainScreen> {
                       onChanged: ready && !state.busy ? (m) => widget.onMode?.call(m) : (_) {},
                     ),
                   ),
+                ],
+                // D-MAIN-18, D-MAIN-03/14: the running core's connection test and exit address; the lookup only
+                // after the notice that the service learns the node's address, and the user's Ask
+                if (ready && phase == ServicePhase.started && state.nikoApi >= MainScreen.checkApi) ...[
+                  const SizedBox(height: NikoSpace.s6),
+                  Center(
+                    child: Wrap(
+                      spacing: NikoSpace.s3,
+                      runSpacing: NikoSpace.s2,
+                      alignment: WrapAlignment.center,
+                      children: [
+                        NikoTonalButton(
+                          label: _checking ? strings.mainChecking : strings.mainCheck,
+                          onPressed: _checking ? null : () => unawaited(_check()),
+                        ),
+                        NikoTonalButton(
+                          label: _exitAsking ? strings.mainChecking : strings.mainExitAddress,
+                          onPressed: _exitAsking || _exitNotice ? null : () => setState(() => _exitNotice = true),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (_exitNotice) ...[
+                    const SizedBox(height: NikoSpace.s4),
+                    NikoBanner(icon: NikoIcons.alert, title: strings.mainExitNotice, text: strings.mainExitMessage),
+                    const SizedBox(height: NikoSpace.s3),
+                    NikoSection(
+                      overline: strings.mainExitAddress,
+                      rows: [
+                        NikoChoiceRow<String>(
+                          title: strings.mainExitService,
+                          choices: exitProviders,
+                          value: _exitProvider,
+                          onChanged: (id) => setState(() => _exitProvider = id),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: NikoSpace.s3),
+                    Center(
+                      child: Wrap(
+                        spacing: NikoSpace.s3,
+                        alignment: WrapAlignment.center,
+                        children: [
+                          NikoGhostButton(label: strings.cancel, onPressed: () => setState(() => _exitNotice = false)),
+                          NikoPrimaryButton(label: strings.mainExitAsk, onPressed: () => unawaited(_askExit())),
+                        ],
+                      ),
+                    ),
+                  ],
+                  if (_checkMs != null || _checkError.isNotEmpty || _exit != null || _exitError.isNotEmpty) ...[
+                    const SizedBox(height: NikoSpace.s4),
+                    NikoSection(
+                      overline: strings.mainResults,
+                      rows: [
+                        if (_checkMs case final ms?)
+                          NikoInfoRow(title: strings.mainConnection, value: '$ms ms')
+                        else if (_checkError.isNotEmpty)
+                          NikoTextRow(title: strings.mainConnection, sub: _checkError),
+                        if (_exit case final exit?)
+                          NikoTextRow(
+                            title: strings.mainExitAddress,
+                            sub: [
+                              [
+                                exit.ip,
+                                if (exit.country.isNotEmpty) exit.country else if (exit.countryCode.isNotEmpty) exit.countryCode,
+                                if (exit.city.isNotEmpty) exit.city,
+                              ].join(' · '),
+                              strings.mainExitAnswered(_serviceName(exit.provider)),
+                            ].join('\n'),
+                          )
+                        else if (_exitError.isNotEmpty)
+                          NikoTextRow(
+                            title: strings.mainExitAddress,
+                            sub: strings.mainExitFailed(_serviceName(_exitProvider), _exitError),
+                          ),
+                      ],
+                    ),
+                  ],
                 ],
                 // D-MAIN-01: the profile the core runs and in which mode, from Info.connection; where the selection is
                 // another, it is said beside: the next Connect takes it

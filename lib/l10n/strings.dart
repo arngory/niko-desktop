@@ -151,6 +151,23 @@ class NikoStrings {
       : 'The node\'s keys were sealed on another computer: add it again by a new invite';
   String get mainNode => _ru ? 'Узел' : 'Node';
   String get mainThrough => _ru ? 'Трафик идёт через' : 'Traffic goes through';
+  // D-MAIN-18, D-MAIN-03/14: the connection test and the exit address (the Android app's words)
+  String get mainCheck => _ru ? 'Проверить соединение' : 'Check connection';
+  String get mainExitAddress => _ru ? 'Адрес выхода' : 'Exit address';
+  String get mainChecking => _ru ? 'Проверяем…' : 'Checking…';
+  String get mainExitMessage => _ru
+      ? 'Спросить у сервиса определения адреса через работающий профиль, с какого адреса и из какой страны выходит '
+            'ваше соединение. Сервис узнает адрес ноды и время запроса. Ничего не отправляется, пока вы не нажмёте '
+            '«Спросить».'
+      : 'Ask a lookup service, through the running profile, which address and country your connection leaves from. '
+            'The service learns the node\'s address and when you asked. Nothing is sent until you press Ask.';
+  String get mainExitService => _ru ? 'Сервис' : 'Service';
+  String get mainExitNotice => _ru ? 'Сервис узнает адрес ноды' : 'The service learns the node\'s address';
+  String get mainExitAsk => _ru ? 'Спросить' : 'Ask';
+  String get mainResults => _ru ? 'Проверка' : 'Check';
+  String get mainConnection => _ru ? 'Соединение' : 'Connection';
+  String mainExitAnswered(String service) => _ru ? 'Ответил $service' : 'Answered by $service';
+  String mainExitFailed(String service, String why) => _ru ? '$service не ответил: $why' : '$service did not answer: $why';
   String get mainSelected => _ru ? 'Выбран' : 'Selected';
   String get mainSelectedNotConnected => _ru ? 'не подключён' : 'not connected';
   String get nodeDelete => _ru ? 'Удалить узел' : 'Remove the node';
