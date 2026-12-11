@@ -4,6 +4,7 @@ import 'package:grpc/grpc.dart' show StatusCode;
 
 import '../daemon/daemon.dart' show EchoOutcome, NatBehaviour, TraceEnd, TraceNode;
 import '../platform/config_backup.dart' show BackupItem, BackupProblem;
+import '../platform/links.dart' show LinksFileProblem;
 
 /// The window's words, in Russian and English. A stopgap: the texts move to the shared layer with Android's
 /// (docs/ui/platforms.md, one file a language), and this file is then generated from it.
@@ -76,6 +77,20 @@ class NikoStrings {
   String get addSub => _ru ? 'Ссылка на профиль или несколько, по одной в строке' : 'A profile\'s link, or several, one a line';
   String get addField => _ru ? 'Ссылка' : 'Link';
   String get addPaste => _ru ? 'Вставить' : 'Paste';
+  String get addFromFile => _ru ? 'Из файла…' : 'From a file…';
+  String get addFileTitle => _ru ? 'Файл со ссылками' : 'A file of links';
+  String get addFileFilter => _ru ? 'Текстовые файлы' : 'Text files';
+  String get allFiles => _ru ? 'Все файлы' : 'All files';
+  String get addFileFailed => _ru ? 'Файл не прочитан' : 'The file was not read';
+  String addFileProblem(LinksFileProblem problem) => switch (problem) {
+        LinksFileProblem.notAFile => _ru ? 'Это не файл' : 'This is not a file',
+        LinksFileProblem.tooLarge => _ru ? 'Файл больше 1 МиБ' : 'The file is over 1 MiB',
+        LinksFileProblem.notText => _ru ? 'В файле не текст UTF-8' : 'The file is not UTF-8 text',
+      };
+  String get addLinkCame => _ru ? 'Ссылка из другой программы' : 'A link from another program';
+  String get addLinkCameText => _ru
+      ? 'Ничего не добавлено. Проверьте, что в ней, и нажмите «Добавить»'
+      : 'Nothing is added yet. Check what it holds, then press Add';
   String addFound(int count) => _ru ? 'Профилей в ссылке: $count' : 'Profiles in the link: $count';
   String addButton(int count) => _ru ? 'Добавить: $count' : 'Add $count';
   String get addSubscriptionFound => _ru ? 'Это ссылка подписки' : 'This is a subscription\'s link';
@@ -438,6 +453,14 @@ class NikoStrings {
   String get setCloseToTrayNone =>
       _ru ? 'Трея нет: крестик закрывает окно' : 'No tray here: the close button closes the window';
   String get setNotifications => _ru ? 'Уведомления о подключении' : 'Connection notifications';
+  String get setLinks => _ru ? 'Открывать ссылки Niko в этом окне' : 'Open Niko links in this window';
+  String get setLinksSub => _ru
+      ? 'sn:// и приглашения узлов. Ссылка откроет «Добавление», добавится только после вашего нажатия'
+      : 'sn:// and node invites. A link opens Adding; nothing is added until you press Add';
+  String get setLinksFailed => _ru ? 'Обработчик ссылок не изменён' : 'The link handler was not changed';
+  String setLinksTaken(List<String> schemes) => _ru
+      ? 'Заняты другой программой, оставлены ей: ${schemes.join(', ')}'
+      : 'Handled by another program, left to it: ${schemes.join(', ')}';
 
   /// The tray's menu (D-TRAY) and the notifications: the window's short words, a profile's name at most.
   String get trayShow => _ru ? 'Показать окно' : 'Show window';
@@ -533,6 +556,14 @@ class NikoStrings {
           'В файле ключи профилей: храните его как пароль'
       : 'Groups, subscriptions, profiles, rules and some settings, into Downloads. The file holds the profiles\' keys: '
           'keep it as a password';
+  String get backupSaveSubPick => _ru
+      ? 'Группы, подписки, профили, правила и часть настроек — в папку, которую выберете. '
+          'В файле ключи профилей: храните его как пароль'
+      : 'Groups, subscriptions, profiles, rules and some settings, into a folder you choose. The file holds the '
+          'profiles\' keys: keep it as a password';
+  String get backupFolderTitle => _ru ? 'Папка для резервной копии' : 'A folder for the backup';
+  String get backupFileTitle => _ru ? 'Файл резервной копии' : 'The backup file';
+  String get backupFileFilter => _ru ? 'Резервная копия Niko' : 'Niko backup';
   String get backupLoad => _ru ? 'Загрузить из файла…' : 'Load from a file…';
   String get backupLoadSub => _ru
       ? 'Сначала покажет, что будет добавлено. Ничего не удаляется'
@@ -554,8 +585,8 @@ class NikoStrings {
   String get backupLoadTitle => _ru ? 'Загрузить из файла' : 'Load from a file';
   String get backupPath => _ru ? 'Путь к файлу' : 'The file\'s path';
   String get backupPathHint => _ru
-      ? 'Вставьте полный путь к файлу резервной копии (niko-backup-….json). Выбор файла в окне появится позже'
-      : 'Paste the full path of the backup file (niko-backup-….json). Choosing it in a window comes later';
+      ? 'Вставьте полный путь к файлу резервной копии (niko-backup-….json)'
+      : 'Paste the full path of the backup file (niko-backup-….json)';
   String get backupCheck => _ru ? 'Проверить' : 'Check';
   String get backupApply => _ru ? 'Добавить' : 'Add';
   String get backupNotRead => _ru ? 'Файл не прочитан' : 'The file was not read';

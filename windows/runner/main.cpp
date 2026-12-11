@@ -16,6 +16,26 @@ constexpr const wchar_t kSingleInstanceMutex[] = L"Local\\io.niko.desktop-debug"
 constexpr const wchar_t kSingleInstanceMutex[] = L"Local\\io.niko.desktop";
 #endif
 
+// WM_COPYDATA of a link to the window that runs (flutter_window.cpp): its
+// mark, and the most it carries.
+constexpr ULONG_PTR kLinkCopyData = 0x4E494B4F;  // 'NIKO'
+constexpr size_t kMaxLink = 64 * 1024;
+
+// The link of the command line, as the system starts the window where it
+// handles Niko's links (`"<exe>" "%1"`): the first argument that is not an
+// option and has a scheme; empty where none or longer than kMaxLink. The
+// window checks its scheme (lib/platform/links.dart).
+std::string LinkArgument(const std::vector<std::string>& arguments) {
+  for (const std::string& argument : arguments) {
+    if (argument.empty() || argument[0] == '-' ||
+        argument.find(':') == std::string::npos) {
+      continue;
+    }
+    return argument.size() <= kMaxLink ? argument : std::string();
+  }
+  return std::string();
+}
+
 }  // namespace
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
@@ -41,6 +61,18 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   if (instance_mutex != nullptr && ::GetLastError() == ERROR_ALREADY_EXISTS) {
     HWND existing = ::FindWindowW(Win32Window::kWindowClassName, nullptr);
     if (existing != nullptr) {
+      // a link: to the window that runs, which shows it in Добавление
+      const std::string link = LinkArgument(command_line_arguments);
+      if (!link.empty()) {
+        COPYDATASTRUCT data = {};
+        data.dwData = kLinkCopyData;
+        data.cbData = static_cast<DWORD>(link.size());
+        data.lpData = const_cast<char*>(link.data());
+        DWORD_PTR answer = 0;
+        ::SendMessageTimeoutW(existing, WM_COPYDATA, 0,
+                              reinterpret_cast<LPARAM>(&data),
+                              SMTO_ABORTIFHUNG, 5000, &answer);
+      }
       // hidden to the tray: shown again
       if (!::IsWindowVisible(existing)) {
         ::ShowWindow(existing, SW_SHOW);

@@ -656,10 +656,11 @@ class ConfigBackup {
 
   Daemon get _linked => _daemon() ?? (throw const BackupException(BackupProblem.noDaemon));
 
-  /// Writes the backup: `niko-backup-YYYYMMDD-HHMMSS.json`, mode 0600 on Linux.
-  Future<BackupWritten> save() async {
+  /// Writes the backup: `niko-backup-YYYYMMDD-HHMMSS.json`, mode 0600 on Linux; into [into] where the user chose a
+  /// folder, else [saveTo]'s.
+  Future<BackupWritten> save({Directory? into}) async {
     final daemon = _linked;
-    final directory = saveTo();
+    final directory = into ?? saveTo();
     if (directory == null) throw const BackupException(BackupProblem.noFolder);
     final at = _now();
     final (payload, written) = await buildBackup(daemon, now: at);

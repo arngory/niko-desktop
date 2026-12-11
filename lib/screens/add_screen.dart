@@ -1,10 +1,13 @@
 import 'dart:async';
+import 'dart:io' show FileSystemException;
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../daemon/daemon.dart';
 import '../l10n/strings.dart';
+import '../platform/desktop_integration.dart';
+import '../platform/links.dart';
 import '../state/profiles_feed.dart';
 import '../theme/niko_theme.dart';
 import '../ui/banner.dart';
@@ -18,11 +21,20 @@ import 'nodes_screen.dart' show typeLabel;
 /// before anything is written, and the profiles go into the group shown; a subscription's link makes a group of the
 /// subscription, which the daemon updates at once; a raycontrol node's invite registers this computer with the node,
 /// its PIN asked for where the invite needs one (before the first try, again after a wrong one), and the node's
-/// group is shown once its subscription came. QR codes come with their slice.
+/// group is shown once its subscription came. QR codes come with their slice. The text may come from a file the user
+/// picks (at most 1 MiB, «Из файла…»), or from a link of Niko's the system handed to the window: either way it is only
+/// put in the field and shown, and nothing is added until the user presses Add.
 class AddScreen extends StatefulWidget {
-  const AddScreen({super.key, required this.feed, required this.onDone});
+  const AddScreen({super.key, required this.feed, required this.onDone, this.pickers, this.link});
 
   final ProfilesFeed feed;
+
+  /// The runner's file picker for «Из файла…»; null: no such button.
+  final DesktopIntegration? pickers;
+
+  /// A link the system handed over (lib/platform/links.dart, already checked): put in the field, said where it came
+  /// from.
+  final String? link;
 
   /// The screen is done: [added] profiles (a subscription's group counts as one), none for a cancel.
   final void Function(int added) onDone;
@@ -40,6 +52,8 @@ class _AddScreenState extends State<AddScreen> {
   ImportPreview _preview = const ImportPreview();
   String _recognized = '';
   String _error = '';
+  // why the file picked was not read
+  String _fileError = '';
   bool _busy = false;
   Timer? _wait;
 
@@ -48,6 +62,7 @@ class _AddScreenState extends State<AddScreen> {
     super.initState();
     _text.addListener(_changed);
     _pin.addListener(() => setState(() {}));
+    if (widget.link case final link?) _text.text = link;
   }
 
   @override
@@ -81,6 +96,35 @@ class _AddScreenState extends State<AddScreen> {
   Future<void> _paste() async {
     final data = await Clipboard.getData(Clipboard.kTextPlain);
     if (data?.text != null) _text.text = data!.text!.trim();
+  }
+
+  // a file of links into the field, as a paste would put them
+  Future<void> _fromFile(NikoStrings strings) async {
+    final pickers = widget.pickers;
+    if (pickers == null) return;
+    setState(() => _fileError = '');
+    final String? path;
+    try {
+      path = await pickers.pickFile(
+        title: strings.addFileTitle,
+        filter: strings.addFileFilter,
+        all: strings.allFiles,
+        extensions: const ['txt'],
+      );
+    } on NoPicker {
+      // no picker in this runner: the button goes
+      if (mounted) setState(() {});
+      return;
+    }
+    if (path == null || !mounted) return;
+    try {
+      final text = await readLinksFile(path);
+      if (mounted) _text.text = text.trim();
+    } on LinksFileException catch (e) {
+      if (mounted) setState(() => _fileError = strings.addFileProblem(e.problem));
+    } on FileSystemException catch (e) {
+      if (mounted) setState(() => _fileError = e.message);
+    }
   }
 
   Future<void> _add() async {
@@ -158,9 +202,21 @@ class _AddScreenState extends State<AddScreen> {
                   ),
                   const SizedBox(width: NikoSpace.s3),
                   NikoTonalButton(label: strings.addPaste, onPressed: _paste),
+                  if (widget.pickers?.hasPickers ?? false) ...[
+                    const SizedBox(width: NikoSpace.s3),
+                    NikoTonalButton(label: strings.addFromFile, onPressed: () => unawaited(_fromFile(strings))),
+                  ],
                 ],
               ),
               const SizedBox(height: NikoSpace.s6),
+              if (widget.link != null && _text.text == widget.link) ...[
+                NikoBanner(icon: NikoIcons.alert, title: strings.addLinkCame, text: strings.addLinkCameText),
+                const SizedBox(height: NikoSpace.s4),
+              ],
+              if (_fileError.isNotEmpty) ...[
+                NikoBanner(icon: NikoIcons.alert, title: strings.addFileFailed, text: _fileError, danger: true),
+                const SizedBox(height: NikoSpace.s4),
+              ],
               if (_error.isNotEmpty) ...[
                 NikoBanner(icon: NikoIcons.alert, title: strings.addFailed, text: _error, danger: true),
                 const SizedBox(height: NikoSpace.s4),

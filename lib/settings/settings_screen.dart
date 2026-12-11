@@ -10,6 +10,8 @@ import '../daemon/daemon.dart' show daemonError;
 import '../l10n/strings.dart';
 import '../platform/autostart.dart';
 import '../platform/config_backup.dart';
+import '../platform/desktop_integration.dart';
+import '../platform/link_handler.dart';
 import '../state/window_settings.dart';
 import '../theme/niko_theme.dart';
 import '../ui/banner.dart';
@@ -39,11 +41,20 @@ class SettingsScreen extends StatefulWidget {
     this.backup,
     this.newPassword = newLanPassword,
     this.autostart,
+    this.links,
+    this.pickers,
     this.trayAvailable,
   });
 
   /// «Запускать вместе с системой» (D-SET-04): the window's own start with the session; null: no such row.
   final Autostart? autostart;
+
+  /// «Открывать ссылки Niko в этом окне»: the window as this user's handler of Niko's links; null: no such row.
+  final LinkHandler? links;
+
+  /// The runner's file pickers: the backup's file to load and its folder to save into; null: a path is pasted, and
+  /// the backup goes into Downloads.
+  final DesktopIntegration? pickers;
 
   /// Whether a tray is there to close the window to; null: no rows of the tray's (no runner of the window's).
   final bool? trayAvailable;
@@ -123,10 +134,47 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _autostartBusy = false;
   bool _autostartFailed = false;
 
+  // the links' handler as the system has it, as the autostart's
+  bool _linksOn = false;
+  bool _linksBusy = false;
+  bool _linksFailed = false;
+  // the schemes another program handles, left to it by the last turn on
+  List<String> _linksTaken = const [];
+
   @override
   void initState() {
     super.initState();
     unawaited(_readAutostart());
+    unawaited(_readLinks());
+  }
+
+  Future<void> _readLinks() async {
+    final links = widget.links;
+    if (links == null) return;
+    final on = await links.isEnabled();
+    if (mounted) setState(() => _linksOn = on);
+  }
+
+  Future<void> _setLinks(bool on) async {
+    final links = widget.links;
+    if (links == null || _linksBusy) return;
+    setState(() => _linksBusy = true);
+    var failed = false;
+    var taken = const <String>[];
+    try {
+      taken = await links.setEnabled(on);
+    } catch (_) {
+      failed = true;
+    }
+    final now = await links.isEnabled();
+    if (!mounted) return;
+    setState(() {
+      _linksBusy = false;
+      _linksOn = now;
+      _linksTaken = taken;
+      // every scheme another program's: nothing turned on, and said why instead
+      _linksFailed = failed || (now != on && taken.isEmpty);
+    });
   }
 
   Future<void> _readAutostart() async {
@@ -167,6 +215,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
           divider: true,
           onChanged: (on) => unawaited(_setAutostart(on)),
         ),
+      if (widget.links != null)
+        NikoSwitchRow(
+          title: _s.setLinks,
+          sub: _linksFailed
+              ? _s.setLinksFailed
+              : _linksTaken.isNotEmpty
+                  ? _s.setLinksTaken(_linksTaken)
+                  : _s.setLinksSub,
+          on: _linksOn,
+          enabled: !_linksBusy,
+          divider: true,
+          onChanged: (on) => unawaited(_setLinks(on)),
+        ),
       if (tray != null) ...[
         NikoSwitchRow(
           title: _s.setCloseToTray,
@@ -197,6 +258,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _backupBusy = false;
   (String, String, bool)? _backupNotice;
   bool _backupLoading = false;
+  // the file the system's dialog chose for the load; empty: the path is asked for
+  String _backupPath = '';
 
   bool get _modal => _dialog != null || _backupLoading;
 
@@ -516,6 +579,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _ => _s.backupFailed,
       };
 
+  bool get _pickers => widget.pickers?.hasPickers ?? false;
+
+  // whether to save, and into which folder: the one chosen in the system's dialog, which opens in Downloads (none
+  // chosen: no save); the backup's own (Downloads) where the runner has no picker
+  Future<(bool, Directory?)> _backupFolder() async {
+    final pickers = widget.pickers;
+    if (pickers == null || !pickers.hasPickers) return (true, null);
+    try {
+      final folder = await pickers.pickFolder(
+        title: _s.backupFolderTitle,
+        initial: widget.backup?.saveTo()?.path ?? '',
+      );
+      return (folder != null, folder == null ? null : Directory(folder));
+    } on NoPicker {
+      return (true, null);
+    }
+  }
+
   Future<void> _saveBackup() async {
     final backup = widget.backup;
     if (backup == null || _backupBusy) return;
@@ -523,9 +604,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _backupBusy = true;
       _backupNotice = null;
     });
+    final (go, folder) = await _backupFolder();
+    if (!mounted) return;
+    if (!go) {
+      setState(() => _backupBusy = false);
+      return;
+    }
     (String, String, bool) notice;
     try {
-      final w = await backup.save();
+      final w = await backup.save(into: folder);
       final counts = _s.backupCounts(
         groups: w.groups,
         subscriptions: w.subscriptions,
@@ -544,11 +631,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
     });
   }
 
-  void _openBackupLoad() {
+  // the file chosen in the system's dialog, checked at once in the dialog of the load; where the runner has no
+  // picker, the dialog asks for its path
+  Future<void> _openBackupLoad() async {
     if (widget.backup == null || _backupBusy) return;
-    _returnFocus = FocusManager.instance.primaryFocus;
+    final focus = FocusManager.instance.primaryFocus;
+    var path = '';
+    final pickers = widget.pickers;
+    if (pickers != null && pickers.hasPickers) {
+      try {
+        final chosen = await pickers.pickFile(
+          title: _s.backupFileTitle,
+          filter: _s.backupFileFilter,
+          all: _s.allFiles,
+          extensions: const ['json'],
+        );
+        if (chosen == null || !mounted) return;
+        path = chosen;
+      } on NoPicker {
+        // the path asked for instead
+      }
+    }
+    if (!mounted) return;
+    _returnFocus = focus;
     setState(() {
       _backupLoading = true;
+      _backupPath = path;
       _backupNotice = null;
     });
   }
@@ -583,8 +691,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   List<Widget> _backupSection() => [
         _section(_Section.backup, _s.backupSection, [
-          NikoLinkRow(title: _s.backupSave, sub: _s.backupSaveSub, onPressed: _saveBackup),
-          NikoLinkRow(title: _s.backupLoad, sub: _s.backupLoadSub, divider: true, onPressed: _openBackupLoad),
+          NikoLinkRow(
+            title: _s.backupSave,
+            sub: _pickers ? _s.backupSaveSubPick : _s.backupSaveSub,
+            onPressed: _saveBackup,
+          ),
+          NikoLinkRow(
+            title: _s.backupLoad,
+            sub: _s.backupLoadSub,
+            divider: true,
+            onPressed: () => unawaited(_openBackupLoad()),
+          ),
         ]),
         if (_backupNotice case (final title, final text, final failed)) ...[
           const SizedBox(height: NikoSpace.s4),
@@ -720,6 +837,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               _BackupDialog(
                 key: const ValueKey('backup'),
                 backup: widget.backup!,
+                path: _backupPath,
                 strings: _s,
                 problem: _backupProblem,
                 onClose: _closeBackupLoad,
@@ -913,6 +1031,7 @@ class _BackupDialog extends StatefulWidget {
   const _BackupDialog({
     super.key,
     required this.backup,
+    this.path = '',
     required this.strings,
     required this.problem,
     required this.onClose,
@@ -920,6 +1039,9 @@ class _BackupDialog extends StatefulWidget {
   });
 
   final ConfigBackup backup;
+
+  /// The file the system's dialog chose: checked as the dialog opens; empty: its path is asked for.
+  final String path;
   final NikoStrings strings;
   final String Function(Object error) problem;
   final VoidCallback onClose;
@@ -969,10 +1091,16 @@ String _settingValue(NikoStrings s, Object value) {
 }
 
 class _BackupDialogState extends State<_BackupDialog> {
-  String _path = '';
+  late String _path = widget.path;
   BackupPlan? _plan;
   String _error = '';
   bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_path.isNotEmpty) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? unawaited(_check()) : null);
+  }
 
   Future<void> _check() async {
     setState(() {

@@ -7,7 +7,9 @@
 #include <flutter/method_channel.h>
 
 #include <memory>
+#include <optional>
 #include <string>
+#include <vector>
 
 #include "win32_window.h"
 
@@ -59,12 +61,22 @@ class FlutterWindow : public Win32Window {
   bool close_to_tray_ = false;
   // Quit of the tray: the close goes through as the close button's would
   bool quitting_ = false;
+  // a file dialog is open: another is refused
+  bool picking_ = false;
 
   void ShowTray();
   void RemoveTray();
   void SetTrayAdded(bool added);
   void ShowTrayMenu(HWND hwnd);
   void ShowFromTray(HWND hwnd);
+  // The system's file dialog (IFileOpenDialog): a file of |extensions|, or a
+  // folder opened at |initial|; the path chosen, none for a cancel.
+  std::optional<std::string> PickPath(bool folder,
+                                      const std::wstring& title,
+                                      const std::wstring& filter,
+                                      const std::wstring& all,
+                                      const std::vector<std::wstring>& extensions,
+                                      const std::wstring& initial);
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

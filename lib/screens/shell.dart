@@ -9,6 +9,7 @@ import '../l10n/strings.dart';
 import '../platform/autostart.dart';
 import '../platform/config_backup.dart';
 import '../platform/desktop_integration.dart';
+import '../platform/link_handler.dart';
 import '../platform/places.dart' as places;
 import '../state/connection_controller.dart';
 import '../state/connections_feed.dart';
@@ -53,9 +54,17 @@ class NikoShell extends StatefulWidget {
     this.now = DateTime.now,
     this.desktop,
     this.autostart,
+    this.links,
+    this.initialLink,
   });
 
   final ConnectionController controller;
+
+  /// «Открывать ссылки Niko в этом окне»; null: not offered.
+  final LinkHandler? links;
+
+  /// The link the window was started with (lib/platform/links.dart, checked): Добавление opens with it.
+  final String? initialLink;
 
   /// The tray, the close button and the notifications of the window's runner; null: none.
   final DesktopIntegration? desktop;
@@ -92,6 +101,9 @@ class _NikoShellState extends State<NikoShell> {
   NikoStrings? _strings;
   late ConfigBackup _backup;
   bool _adding = false;
+  // the link Добавление was opened with; a new one makes a new screen
+  String? _link;
+  int _addKey = 0;
   // the help shown in the place of the settings
   bool _faq = false;
 
@@ -106,6 +118,27 @@ class _NikoShellState extends State<NikoShell> {
     super.initState();
     _lifecycle = AppLifecycleListener(onExitRequested: _onExitRequested);
     _attach();
+    if (widget.initialLink case final link?) _takeLink(link);
+    _read();
+  }
+
+  // a link of Niko's from the system: Добавление with it, in place of whatever the section Узлы showed
+  void _takeLink(String link) {
+    _link = link;
+    _addKey++;
+    _adding = true;
+    _editing = null;
+    _faq = false;
+    if (_section != AppSection.nodes) {
+      _section = AppSection.nodes;
+      // read anew, as when the section is chosen
+      _profiles.hide();
+    }
+  }
+
+  void _openLink(String link) {
+    if (!mounted) return;
+    setState(() => _takeLink(link));
     _read();
   }
 
@@ -148,6 +181,7 @@ class _NikoShellState extends State<NikoShell> {
       _settings.addListener(_trayRefresh);
       // started once the locale is known (didChangeDependencies)
       if (_strings != null) _tray!.start();
+      desktop.onLink = _openLink;
     }
   }
 
@@ -167,6 +201,7 @@ class _NikoShellState extends State<NikoShell> {
   void _detach(ConnectionController controller) {
     controller.removeListener(_changed);
     _settings.removeListener(_trayRefresh);
+    widget.desktop?.onLink = null;
     _tray?.dispose();
     _tray = null;
     _log.dispose();
@@ -238,6 +273,7 @@ class _NikoShellState extends State<NikoShell> {
     setState(() {
       _section = section;
       _adding = false;
+      _link = null;
       _faq = false;
       _editing = null;
     });
@@ -355,11 +391,24 @@ class _NikoShellState extends State<NikoShell> {
                           _profiles.save(id: draft.id, groupId: draft.groupId, type: type, beanJson: beanJson),
                       onDone: () => setState(() => _editing = null),
                     ),
-                  _ when _adding => AddScreen(feed: _profiles, onDone: (_) => setState(() => _adding = false)),
+                  _ when _adding => AddScreen(
+                      key: ValueKey(_addKey),
+                      feed: _profiles,
+                      pickers: widget.desktop,
+                      link: _link,
+                      onDone: (_) => setState(() {
+                        _adding = false;
+                        _link = null;
+                      }),
+                    ),
                   _ => NodesScreen(
                       feed: _profiles,
                       linked: state.link == LinkPhase.ready,
-                      onAdd: () => setState(() => _adding = true),
+                      onAdd: () => setState(() {
+                        _adding = true;
+                        _link = null;
+                        _addKey++;
+                      }),
                       onEdit: (row) => unawaited(_edit(row)),
                       onNew: () => setState(() => _editing = ProfileDraft(groupId: _profiles.importGroup)),
                     ),
@@ -379,6 +428,8 @@ class _NikoShellState extends State<NikoShell> {
                   strings: strings,
                   onFaq: () => setState(() => _faq = true),
                   autostart: widget.autostart,
+                  links: widget.links,
+                  pickers: widget.desktop,
                   trayAvailable: widget.desktop?.trayAvailable.value,
                   backup: _backup,
                   coreVersion: state.link == LinkPhase.ready ? state.coreVersion : '',
