@@ -19,6 +19,14 @@ const maxLinkLength = 64 * 1024;
 /// The largest file of links the Add screen reads (1 MiB).
 const maxLinksFileBytes = 1024 * 1024;
 
+/// The largest file the Add screen sends the daemon whole (a .zip, a .conf, a Clash config): 4 MiB, the daemon's
+/// limit of an input, less what the message carries beside it.
+const maxImportFileBytes = 4 * 1024 * 1024 - 16 * 1024;
+
+/// The extensions of the files the Add screen sends the daemon whole, to read as the app reads a file (a .zip entry
+/// by entry); a .txt is read into the field as links.
+const importFileExtensions = ['zip', 'conf', 'yaml', 'yml', 'json'];
+
 final _scheme = RegExp(r'^([A-Za-z][A-Za-z0-9+.-]*):');
 final _control = RegExp(r'[\x00-\x1f\x7f]');
 
@@ -53,9 +61,12 @@ String? linkFromArguments(List<String> arguments) {
 enum LinksFileProblem { notAFile, tooLarge, notText }
 
 class LinksFileException implements Exception {
-  const LinksFileException(this.problem);
+  const LinksFileException(this.problem, {this.cap = maxLinksFileBytes});
 
   final LinksFileProblem problem;
+
+  /// The most the file could have been, for tooLarge.
+  final int cap;
 
   @override
   String toString() => 'LinksFileException: ${problem.name}';
@@ -64,13 +75,25 @@ class LinksFileException implements Exception {
 /// The text of the file at [path] for the Add screen: a regular file (a link to one is followed) of at most [cap]
 /// bytes, in UTF-8 (a BOM dropped). No more than [cap] + 1 bytes are ever read, whatever the file says its size is.
 Future<String> readLinksFile(String path, {int cap = maxLinksFileBytes}) async {
+  final bytes = await readFileBytes(path, cap: cap);
+  try {
+    final text = utf8.decode(bytes);
+    return text.startsWith('\uFEFF') ? text.substring(1) : text;
+  } on FormatException {
+    throw const LinksFileException(LinksFileProblem.notText);
+  }
+}
+
+/// The bytes of the file at [path]: a regular file (a link to one is followed) of at most [cap] bytes. No more than
+/// [cap] + 1 bytes are ever read, whatever the file says its size is.
+Future<Uint8List> readFileBytes(String path, {int cap = maxImportFileBytes}) async {
   if (FileSystemEntity.typeSync(path) != FileSystemEntityType.file) {
     throw const LinksFileException(LinksFileProblem.notAFile);
   }
   final file = await File(path).open();
   final bytes = BytesBuilder(copy: false);
   try {
-    if (await file.length() > cap) throw const LinksFileException(LinksFileProblem.tooLarge);
+    if (await file.length() > cap) throw LinksFileException(LinksFileProblem.tooLarge, cap: cap);
     // read in parts until the end or one byte past the cap: a file that grew since is refused too
     while (bytes.length <= cap) {
       final part = await file.read(cap + 1 - bytes.length);
@@ -80,11 +103,16 @@ Future<String> readLinksFile(String path, {int cap = maxLinksFileBytes}) async {
   } finally {
     await file.close();
   }
-  if (bytes.length > cap) throw const LinksFileException(LinksFileProblem.tooLarge);
-  try {
-    final text = utf8.decode(bytes.takeBytes());
-    return text.startsWith('\uFEFF') ? text.substring(1) : text;
-  } on FormatException {
-    throw const LinksFileException(LinksFileProblem.notText);
-  }
+  if (bytes.length > cap) throw LinksFileException(LinksFileProblem.tooLarge, cap: cap);
+  return bytes.takeBytes();
 }
+
+/// Whether the file at [path] goes to the daemon whole (importFileExtensions), not into the field.
+bool isImportFile(String path) {
+  final name = fileName(path).toLowerCase();
+  final dot = name.lastIndexOf('.');
+  return dot >= 0 && importFileExtensions.contains(name.substring(dot + 1));
+}
+
+/// The last element of [path], on either system's separators.
+String fileName(String path) => path.split(RegExp(r'[\\/]')).last;

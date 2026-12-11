@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -238,6 +239,22 @@ class MemoryDaemon implements Daemon {
     if (text.trim().startsWith('https://')) return ImportPreview(kind: ImportKind.subscription, subscription: text.trim());
     final rows = _parse(text, 0);
     return rows.isEmpty ? const ImportPreview() : ImportPreview(kind: ImportKind.profiles, profiles: rows);
+  }
+
+  /// The files recognized and imported, by name; a file is read as its text of links here.
+  final filesRecognized = <String>[];
+  final filesImported = <String>[];
+
+  @override
+  Future<ImportPreview> recognizeFile(ImportFile file) {
+    filesRecognized.add(file.name);
+    return recognize(utf8.decode(file.bytes));
+  }
+
+  @override
+  Future<List<int>> importFile(ImportFile file, {int groupId = 0}) {
+    filesImported.add(file.name);
+    return importLinks(utf8.decode(file.bytes), groupId: groupId);
   }
 
   @override

@@ -150,6 +150,8 @@ class TracedDaemon implements Daemon {
   @override
   Future<List<int>> importLinks(String text, {int groupId = 0}) => _inner.importLinks(text, groupId: groupId);
   @override
+  Future<List<int>> importFile(ImportFile file, {int groupId = 0}) => _inner.importFile(file, groupId: groupId);
+  @override
   Future<List<GroupRow>> groups() => _inner.groups();
   @override
   Future<GroupRow> saveGroup(GroupRow group) => _inner.saveGroup(group);
@@ -190,6 +192,8 @@ class TracedDaemon implements Daemon {
   Future<void> select(int profileId) => _inner.select(profileId);
   @override
   Future<ImportPreview> recognize(String text) => _inner.recognize(text);
+  @override
+  Future<ImportPreview> recognizeFile(ImportFile file) => _inner.recognizeFile(file);
   @override
   Future<SavedProfile> profile(int id) => _inner.profile(id);
   @override
@@ -569,7 +573,7 @@ void main() {
             expect((tool.failure!.code, tool.failure!.message), (code, sentence));
           }
           expect(server.pings, isEmpty);
-        expect(server.traces, isEmpty);
+          expect(server.traces, isEmpty);
           // refused, so not running: it can be asked again
           server.echoRefusal = null;
           ping.start('192.0.2.1');
@@ -797,9 +801,11 @@ void main() {
       addTearDown(feed.dispose);
       await expectLater(
         feed.save(id: 0, type: 'vmess', beanJson: '{"uuidd":""}'),
-        throwsA(isA<GrpcError>()
-            .having((e) => e.code, 'code', StatusCode.invalidArgument)
-            .having((e) => e.message, 'message', contains('unknown field "uuidd"'))),
+        throwsA(
+          isA<GrpcError>()
+              .having((e) => e.code, 'code', StatusCode.invalidArgument)
+              .having((e) => e.message, 'message', contains('unknown field "uuidd"')),
+        ),
       );
       expect(await feed.open(9), isNull);
       expect(feed.error, 'no such profile');
@@ -856,7 +862,11 @@ void main() {
       expect(feed.coreRuns, isFalse);
       expect(feed.canUpdate, isFalse);
       await feed.updateAll();
-      expect(server.ruleSetsAsked, 0, reason: 'the daemon refuses it before anything is asked: the window does not ask');
+      expect(
+        server.ruleSetsAsked,
+        0,
+        reason: 'the daemon refuses it before anything is asked: the window does not ask',
+      );
       expect(feed.noticeKind, RuleSetsNotice.waits);
       expect(feed.noticeFailed, isFalse);
     });
@@ -905,7 +915,11 @@ void main() {
       expect(feed.noticeKind, RuleSetsNotice.waits);
 
       // a list that failed is a failure, in the daemon's words
-      server.ruleSetsResult = nikopb.TaskProgress(done: true, code: StatusCode.unavailable, error: 'lists.example.com: no answer');
+      server.ruleSetsResult = nikopb.TaskProgress(
+        done: true,
+        code: StatusCode.unavailable,
+        error: 'lists.example.com: no answer',
+      );
       await feed.updateAll();
       expect(feed.noticeKind, RuleSetsNotice.failed);
       expect(feed.notice, 'lists.example.com: no answer');

@@ -78,13 +78,21 @@ class NikoStrings {
   String get addField => _ru ? 'Ссылка' : 'Link';
   String get addPaste => _ru ? 'Вставить' : 'Paste';
   String get addFromFile => _ru ? 'Из файла…' : 'From a file…';
-  String get addFileTitle => _ru ? 'Файл со ссылками' : 'A file of links';
-  String get addFileFilter => _ru ? 'Текстовые файлы' : 'Text files';
+  String get addFileTitle => _ru ? 'Файл со ссылками или конфигами' : 'A file of links or configs';
+  String get addFileFilter =>
+      _ru ? 'Ссылки, WireGuard (.conf, .zip), Clash, JSON' : 'Links, WireGuard (.conf, .zip), Clash, JSON';
+  String addFileChosen(String name) => _ru ? 'Файл $name' : 'The file $name';
+  String addFileSize(int bytes) => bytes < 1024
+      ? (_ru ? '$bytes Б' : '$bytes B')
+      : (_ru ? '${(bytes / 1024).ceil()} КиБ' : '${(bytes / 1024).ceil()} KiB');
+  String get addFileClear => _ru ? 'Убрать файл' : 'Remove the file';
   String get allFiles => _ru ? 'Все файлы' : 'All files';
   String get addFileFailed => _ru ? 'Файл не прочитан' : 'The file was not read';
-  String addFileProblem(LinksFileProblem problem) => switch (problem) {
+  String addFileProblem(LinksFileProblem problem, {int cap = 1024 * 1024}) => switch (problem) {
         LinksFileProblem.notAFile => _ru ? 'Это не файл' : 'This is not a file',
-        LinksFileProblem.tooLarge => _ru ? 'Файл больше 1 МиБ' : 'The file is over 1 MiB',
+        LinksFileProblem.tooLarge => _ru
+            ? 'Файл больше ${(cap / (1024 * 1024)).ceil()} МиБ'
+            : 'The file is over ${(cap / (1024 * 1024)).ceil()} MiB',
         LinksFileProblem.notText => _ru ? 'В файле не текст UTF-8' : 'The file is not UTF-8 text',
       };
   String get addLinkCame => _ru ? 'Ссылка из другой программы' : 'A link from another program';
