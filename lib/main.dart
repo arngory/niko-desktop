@@ -8,6 +8,8 @@ import 'daemon/endpoint.dart';
 import 'daemon/release.dart';
 import 'platform/autostart.dart';
 import 'platform/desktop_integration.dart';
+import 'platform/link_handler.dart';
+import 'platform/links.dart';
 import 'platform/places.dart';
 import 'state/connection_controller.dart';
 import 'state/window_settings.dart';
@@ -22,6 +24,9 @@ const _dev = bool.fromEnvironment('NIKO_DEV');
 ///
 /// `niko --check-daemon`: whether the window reaches the daemon, said on stdout or stderr and by the exit code, with no
 /// window shown.
+///
+/// `niko <link>`: a link of Niko's (`sn://…`, an invite), as the system starts the window where the user made it the
+/// links' handler; Добавление opens with it, and nothing is added until the user presses Add.
 Future<void> main(List<String> arguments) async {
   Daemon? daemon;
   var address = '';
@@ -66,5 +71,7 @@ Future<void> main(List<String> arguments) async {
     configName: file == null ? '' : file.uri.pathSegments.last,
     desktop: DesktopIntegration(),
     autostart: Autostart.forPlatform(),
+    links: LinkHandler.forPlatform(),
+    initialLink: linkFromArguments(arguments),
   ));
 }

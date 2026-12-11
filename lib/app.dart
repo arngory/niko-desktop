@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 
 import 'platform/autostart.dart';
 import 'platform/desktop_integration.dart';
+import 'platform/link_handler.dart';
 import 'screens/shell.dart';
 import 'state/connection_controller.dart';
 import 'state/window_settings.dart';
@@ -27,6 +28,8 @@ class NikoApp extends StatefulWidget {
     this.now = DateTime.now,
     this.desktop,
     this.autostart,
+    this.links,
+    this.initialLink,
   });
 
   final ConnectionController controller;
@@ -36,6 +39,12 @@ class NikoApp extends StatefulWidget {
 
   /// The window's start with the system; null: the setting is not offered.
   final Autostart? autostart;
+
+  /// The window as the handler of Niko's links; null: the setting is not offered.
+  final LinkHandler? links;
+
+  /// The link the window was started with, checked (lib/platform/links.dart); null: none.
+  final String? initialLink;
 
   /// What the window remembers between launches; null: nothing kept (tests).
   final WindowSettings? settings;
@@ -123,6 +132,8 @@ class _NikoAppState extends State<NikoApp> {
                     now: widget.now,
                     desktop: widget.desktop,
                     autostart: widget.autostart,
+                    links: widget.links,
+                    initialLink: widget.initialLink,
                   ),
                 ),
               );

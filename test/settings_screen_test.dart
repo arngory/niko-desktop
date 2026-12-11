@@ -9,6 +9,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:niko_desktop/daemon/daemon.dart';
 import 'package:niko_desktop/l10n/strings.dart';
 import 'package:niko_desktop/platform/config_backup.dart';
+import 'package:niko_desktop/platform/desktop_integration.dart';
+import 'package:niko_desktop/platform/link_handler.dart';
 import 'package:niko_desktop/settings/lan_password.dart';
 import 'package:niko_desktop/settings/setting_values.dart';
 import 'package:niko_desktop/settings/settings_screen.dart';
@@ -49,6 +51,8 @@ void main() {
     String locale = 'ru',
     String Function()? newPassword,
     ConfigBackup? backup,
+    DesktopIntegration? pickers,
+    LinkHandler? links,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -66,6 +70,8 @@ void main() {
           strings: NikoStrings.of(Locale(locale)),
           newPassword: newPassword ?? newLanPassword,
           backup: backup,
+          pickers: pickers,
+          links: links,
         ),
       ),
     );
@@ -517,6 +523,35 @@ void main() {
     expect(find.text('minisign 0DCF3D8664BAC261'), findsOneWidget);
   });
 
+  testWidgets('«Открывать ссылки Niko в этом окне»: only with a handler; on and off by the switch', (tester) async {
+    await show(tester, defaults());
+    expect(find.text('Открывать ссылки Niko в этом окне'), findsNothing);
+
+    final backend = _MemoryLinks();
+    await show(tester, defaults(), links: LinkHandler(backend: backend, executable: '/opt/niko/niko'));
+    NikoSwitchRow row() => tester.widget<NikoSwitchRow>(
+        find.byWidgetPredicate((w) => w is NikoSwitchRow && w.title == 'Открывать ссылки Niko в этом окне'));
+    expect(row().on, isFalse);
+    expect(backend.enabled, isNull, reason: 'nothing written until the user turns it on');
+    await tester.tap(find.text('Открывать ссылки Niko в этом окне'));
+    await tester.pump();
+    await tester.pump();
+    expect(backend.enabled, '/opt/niko/niko');
+    expect(row().on, isTrue);
+    await tester.tap(find.text('Открывать ссылки Niko в этом окне'));
+    await tester.pump();
+    await tester.pump();
+    expect(backend.enabled, isNull);
+    expect(row().on, isFalse);
+
+    backend.refuse = true;
+    await tester.tap(find.text('Открывать ссылки Niko в этом окне'));
+    await tester.pump();
+    await tester.pump();
+    expect(row().on, isFalse);
+    expect(find.text('Обработчик ссылок не изменён'), findsOneWidget);
+  });
+
   group('Резервная копия', () {
     late Directory folder;
     late MemoryDaemon daemon;
@@ -640,6 +675,102 @@ void main() {
       expect(daemon.settingValues['allowAccess'], isFalse);
     });
 
+    group('with the system\'s dialogs', () {
+      const channel = MethodChannel('niko/window');
+      late List<MethodCall> calls;
+      // what the dialog chose; null: cancelled
+      String? chosen;
+
+      DesktopIntegration runner() {
+        calls = [];
+        chosen = null;
+        final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          calls.add(call);
+          return chosen;
+        });
+        addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+        final desktop = DesktopIntegration();
+        addTearDown(desktop.dispose);
+        return desktop;
+      }
+
+      testWidgets('Загрузить: the file chosen is checked at once; a cancel opens nothing', (tester) async {
+        await prepare(tester);
+        final file = File('${folder.path}/b.json');
+        await write(tester, file, {
+          'settings': {'mtu': 1400},
+        });
+        final pickers = runner();
+        await show(tester, defaults(), backup: ConfigBackup(() => daemon, saveTo: () => folder), pickers: pickers);
+
+        await tester.tap(find.text('Загрузить из файла…'));
+        await tester.pump();
+        await tester.pump();
+        expect(calls.single.method, 'pickFile');
+        expect(calls.single.arguments, {
+          'title': 'Файл резервной копии',
+          'filter': 'Резервная копия Niko',
+          'all': 'Все файлы',
+          'extensions': ['json'],
+        });
+        expect(find.byType(NikoDialog), findsNothing, reason: 'cancelled');
+
+        chosen = file.path;
+        await tester.tap(find.text('Загрузить из файла…'));
+        await tester.pump();
+        await real(tester, () => find.text('Будет добавлено').evaluate().isNotEmpty);
+        expect(find.text('Будет добавлено'), findsOneWidget);
+        expect(inDialog('MTU'), findsOneWidget);
+        expect(daemon.settingsChanged, isEmpty, reason: 'nothing applied before Добавить');
+      });
+
+      testWidgets('Сохранить: into the folder chosen, the dialog opened at Downloads; a cancel saves nothing',
+          (tester) async {
+        await prepare(tester);
+        late Directory chosenFolder;
+        await tester.runAsync(() async => chosenFolder = await Directory.systemTemp.createTemp('niko-backup-chosen-'));
+        addTearDown(() => chosenFolder.deleteSync(recursive: true));
+        final pickers = runner();
+        final backup = ConfigBackup(() => daemon, saveTo: () => folder, now: () => DateTime(2026, 12, 10, 9, 5, 7));
+        await show(tester, defaults(), backup: backup, pickers: pickers);
+        expect(find.textContaining('в папку, которую выберете'), findsOneWidget);
+
+        await tester.tap(find.text('Сохранить в файл…'));
+        await tester.pump();
+        await tester.pump();
+        expect(calls.single.method, 'pickFolder');
+        expect(calls.single.arguments, {'title': 'Папка для резервной копии', 'initial': folder.path});
+        expect(find.text('Резервная копия сохранена'), findsNothing);
+        expect(folder.listSync(), isEmpty);
+
+        chosen = chosenFolder.path;
+        await tester.runAsync(() async => tester.tap(find.text('Сохранить в файл…')));
+        await real(tester, () => find.text('Резервная копия сохранена').evaluate().isNotEmpty);
+        expect(find.textContaining('${chosenFolder.path}${Platform.pathSeparator}niko-backup-20261210-090507.json'),
+            findsOneWidget);
+        expect(folder.listSync(), isEmpty);
+      });
+
+      testWidgets('a runner without the dialogs: the path asked for, the backup into Downloads', (tester) async {
+        await prepare(tester);
+        final none = DesktopIntegration(channel: const MethodChannel('niko/none'));
+        addTearDown(none.dispose);
+        await show(tester, defaults(), backup: ConfigBackup(() => daemon, saveTo: () => folder), pickers: none);
+        await tester.tap(find.text('Загрузить из файла…'));
+        // the channel's "no such method" comes back in real time
+        await real(tester, () => find.text('Путь к файлу').evaluate().isNotEmpty);
+        expect(find.text('Путь к файлу'), findsOneWidget);
+        expect(none.hasPickers, isFalse);
+        await tester.tap(find.text('Отмена'));
+        await tester.pump();
+        expect(find.textContaining('в «Загрузки»'), findsOneWidget);
+        await tester.runAsync(() async => tester.tap(find.text('Сохранить в файл…')));
+        await real(tester, () => find.text('Резервная копия сохранена').evaluate().isNotEmpty);
+        expect(folder.listSync(), hasLength(1));
+      });
+    });
+
     testWidgets('Отмена after the preview applies nothing', (tester) async {
       await prepare(tester);
       final file = File('${folder.path}/b.json');
@@ -733,4 +864,25 @@ class _CountingRandom implements Random {
 
   @override
   double nextDouble() => 0;
+}
+
+/// The links' handler in memory: what on and off did.
+class _MemoryLinks implements LinkHandlerBackend {
+  String? enabled;
+  bool refuse = false;
+
+  @override
+  Future<bool> isEnabled() async => enabled != null;
+
+  @override
+  Future<void> enable(String executable) async {
+    if (refuse) throw const FileSystemException('refused');
+    enabled = executable;
+  }
+
+  @override
+  Future<void> disable() async {
+    if (refuse) throw const FileSystemException('refused');
+    enabled = null;
+  }
 }

@@ -7,6 +7,7 @@
 
 #include <cstring>
 #include <string>
+#include <vector>
 
 #include "flutter/generated_plugin_registrant.h"
 #include "linux_tray.h"
@@ -25,6 +26,10 @@ struct _MyApplication {
   gboolean quitting;
   // the last notification, replaced by the next one
   guint32 notification_id;
+  // the call of the file dialog that is open (pickFile, pickFolder), answered
+  // when it closes; null: none open
+  FlMethodCall* pick_call;
+  GtkFileChooserNative* pick_dialog;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
@@ -33,6 +38,17 @@ namespace {
 
 // A text of the window's: its words and a profile's name, never long.
 constexpr size_t kMaxText = 1024;
+
+// A path the window gives a dialog to open at.
+constexpr size_t kMaxPath = 4096;
+
+// A link of the command line, forwarded to the window (lib/platform/links.dart
+// checks it again): at most 64 KiB.
+constexpr size_t kMaxLink = 64 * 1024;
+
+// A file dialog's extensions: a few, of letters and digits.
+constexpr size_t kMaxExtensions = 8;
+constexpr size_t kMaxExtension = 16;
 
 // |key| of the map |args| as a string; false where the map has no such string.
 bool map_string(FlValue* args, const char* key, std::string* out) {
@@ -57,6 +73,45 @@ bool map_bool(FlValue* args, const char* key, bool* out) {
 
 bool is_map(FlValue* args) {
   return args != nullptr && fl_value_get_type(args) == FL_VALUE_TYPE_MAP;
+}
+
+// |key| of the map |args| as a list of extensions: each of 1 to kMaxExtension
+// ASCII letters and digits, at most kMaxExtensions of them.
+bool map_extensions(FlValue* args,
+                    const char* key,
+                    std::vector<std::string>* out) {
+  FlValue* list = fl_value_lookup_string(args, key);
+  if (list == nullptr || fl_value_get_type(list) != FL_VALUE_TYPE_LIST ||
+      fl_value_get_length(list) > kMaxExtensions) {
+    return false;
+  }
+  for (size_t i = 0; i < fl_value_get_length(list); ++i) {
+    FlValue* item = fl_value_get_list_value(list, i);
+    if (fl_value_get_type(item) != FL_VALUE_TYPE_STRING) return false;
+    const std::string extension = fl_value_get_string(item);
+    if (extension.empty() || extension.size() > kMaxExtension) return false;
+    for (const char c : extension) {
+      if (!g_ascii_isalnum(c)) return false;
+    }
+    out->push_back(extension);
+  }
+  return true;
+}
+
+// The link among |args| (the command line without the program): the first
+// argument that is not an option and has a scheme; null where none, or where
+// it is longer than kMaxLink or not UTF-8.
+const gchar* link_argument(gchar** args) {
+  for (gchar** arg = args; arg != nullptr && *arg != nullptr; ++arg) {
+    if ((*arg)[0] == '-' || strchr(*arg, ':') == nullptr) continue;
+    const size_t length = strnlen(*arg, kMaxLink + 1);
+    if (length == 0 || length > kMaxLink) return nullptr;
+    if (!g_utf8_validate(*arg, static_cast<gssize>(length), nullptr)) {
+      return nullptr;
+    }
+    return *arg;
+  }
+  return nullptr;
 }
 
 }  // namespace
@@ -146,6 +201,112 @@ static void send_notification(MyApplication* self,
       notify_done_cb, g_object_ref(self));
 }
 
+static void pick_response_cb(GtkNativeDialog* dialog,
+                             gint response,
+                             gpointer user_data) {
+  MyApplication* self = MY_APPLICATION(user_data);
+  g_autoptr(FlValue) path = nullptr;
+  if (response == GTK_RESPONSE_ACCEPT) {
+    g_autofree gchar* chosen =
+        gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(dialog));
+    if (chosen != nullptr) path = fl_value_new_string(chosen);
+  }
+  // the dialog and the call are this callback's to let go
+  g_autoptr(FlMethodCall) call = self->pick_call;
+  g_autoptr(GtkFileChooserNative) native = self->pick_dialog;
+  self->pick_call = nullptr;
+  self->pick_dialog = nullptr;
+  if (call != nullptr) {
+    g_autoptr(FlMethodResponse) answer =
+        FL_METHOD_RESPONSE(fl_method_success_response_new(path));
+    g_autoptr(GError) error = nullptr;
+    if (!fl_method_call_respond(call, answer, &error)) {
+      g_warning("Failed to answer the file dialog: %s", error->message);
+    }
+  }
+  gtk_native_dialog_destroy(dialog);
+  g_object_unref(self);
+}
+
+// The system's file dialog: GtkFileChooserNative, the portal's where GTK uses
+// it (a sandbox, GTK_USE_PORTAL=1), else GTK's own. Shown without waiting; the
+// call is answered with the path, or null, when it closes. One at a time.
+static FlMethodResponse* open_file_dialog(MyApplication* self,
+                                          FlMethodCall* method_call,
+                                          bool folder,
+                                          FlValue* args) {
+  std::string title;
+  std::string filter;
+  std::string all;
+  std::string initial;
+  std::vector<std::string> extensions;
+  if (!is_map(args) || !map_string(args, "title", &title)) {
+    return FL_METHOD_RESPONSE(fl_method_error_response_new(
+        "invalid_args", "expected the dialog's title", nullptr));
+  }
+  if (folder) {
+    FlValue* value = fl_value_lookup_string(args, "initial");
+    if (value == nullptr || fl_value_get_type(value) != FL_VALUE_TYPE_STRING ||
+        strlen(fl_value_get_string(value)) > kMaxPath) {
+      return FL_METHOD_RESPONSE(fl_method_error_response_new(
+          "invalid_args", "expected the folder to open at", nullptr));
+    }
+    initial = fl_value_get_string(value);
+  } else if (!map_string(args, "filter", &filter) ||
+             !map_string(args, "all", &all) ||
+             !map_extensions(args, "extensions", &extensions)) {
+    return FL_METHOD_RESPONSE(fl_method_error_response_new(
+        "invalid_args", "expected the dialog's filter", nullptr));
+  }
+  if (self->pick_call != nullptr) {
+    return FL_METHOD_RESPONSE(fl_method_error_response_new(
+        "busy", "a file dialog is open", nullptr));
+  }
+  GtkFileChooserNative* dialog = gtk_file_chooser_native_new(
+      title.c_str(), self->window,
+      folder ? GTK_FILE_CHOOSER_ACTION_SELECT_FOLDER
+             : GTK_FILE_CHOOSER_ACTION_OPEN,
+      nullptr, nullptr);
+  gtk_native_dialog_set_modal(GTK_NATIVE_DIALOG(dialog), TRUE);
+  GtkFileChooser* chooser = GTK_FILE_CHOOSER(dialog);
+  gtk_file_chooser_set_local_only(chooser, TRUE);
+  if (folder) {
+    if (!initial.empty() && g_path_is_absolute(initial.c_str())) {
+      gtk_file_chooser_set_current_folder(chooser, initial.c_str());
+    }
+  } else if (!extensions.empty()) {
+    GtkFileFilter* files = gtk_file_filter_new();
+    gtk_file_filter_set_name(files, filter.c_str());
+    for (const std::string& extension : extensions) {
+      // both cases: *.txt and *.TXT
+      std::string pattern = "*.";
+      for (const char c : extension) {
+        if (g_ascii_isalpha(c)) {
+          pattern += '[';
+          pattern += g_ascii_tolower(c);
+          pattern += g_ascii_toupper(c);
+          pattern += ']';
+        } else {
+          pattern += c;
+        }
+      }
+      gtk_file_filter_add_pattern(files, pattern.c_str());
+    }
+    gtk_file_chooser_add_filter(chooser, files);
+    GtkFileFilter* every = gtk_file_filter_new();
+    gtk_file_filter_set_name(every, all.c_str());
+    gtk_file_filter_add_pattern(every, "*");
+    gtk_file_chooser_add_filter(chooser, every);
+  }
+  self->pick_call = FL_METHOD_CALL(g_object_ref(method_call));
+  self->pick_dialog = dialog;
+  g_signal_connect(dialog, "response", G_CALLBACK(pick_response_cb),
+                   g_object_ref(self));
+  gtk_native_dialog_show(GTK_NATIVE_DIALOG(dialog));
+  // answered by pick_response_cb
+  return nullptr;
+}
+
 // Handles window-level method calls from Dart on the niko/window channel:
 // every argument is checked for its type before it is used.
 static void window_method_call_cb(FlMethodChannel* /*channel*/,
@@ -218,6 +379,12 @@ static void window_method_call_cb(FlMethodChannel* /*channel*/,
   } else if (g_strcmp0(method, "showWindow") == 0) {
     show_window(self);
     response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
+  } else if (g_strcmp0(method, "pickFile") == 0 ||
+             g_strcmp0(method, "pickFolder") == 0) {
+    response = open_file_dialog(self, method_call,
+                                g_strcmp0(method, "pickFolder") == 0, args);
+    // the dialog is open: its call is answered when it closes
+    if (response == nullptr) return;
   } else {
     response = FL_METHOD_RESPONSE(fl_method_not_implemented_response_new());
   }
@@ -232,8 +399,25 @@ static void first_frame_cb(MyApplication* self, FlView* view) {
   gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
 }
 
+// The file dialog of a window that goes: closed with no answer (the engine
+// goes with the window).
+static void close_file_dialog(MyApplication* self) {
+  if (self->pick_dialog == nullptr) return;
+  GtkFileChooserNative* dialog = self->pick_dialog;
+  self->pick_dialog = nullptr;
+  g_clear_object(&self->pick_call);
+  if (g_signal_handlers_disconnect_by_func(
+          dialog, reinterpret_cast<gpointer>(pick_response_cb), self) > 0) {
+    // the handler's reference
+    g_object_unref(self);
+  }
+  gtk_native_dialog_destroy(GTK_NATIVE_DIALOG(dialog));
+  g_object_unref(dialog);
+}
+
 static void window_destroy_cb(GtkWidget* widget, MyApplication* self) {
   if (self->window == GTK_WINDOW(widget)) {
+    close_file_dialog(self);
     delete self->tray;
     self->tray = nullptr;
     g_clear_object(&self->window_channel);
@@ -347,19 +531,51 @@ static gboolean my_application_local_command_line(GApplication* application,
     return TRUE;
   }
 
+  // a second launch with a link (the system's, where the window handles Niko's
+  // links): the link to the window that runs, by its action open-link over the
+  // session bus, then its activation; a first launch has it in the arguments
+  if (g_application_get_is_remote(application)) {
+    const gchar* link = link_argument(*arguments + 1);
+    if (link != nullptr) {
+      g_action_group_activate_action(G_ACTION_GROUP(application), "open-link",
+                                     g_variant_new_string(link));
+    }
+  }
+
   g_application_activate(application);
   *exit_status = 0;
 
   return TRUE;
 }
 
+// The action open-link: a link a second launch was given, to the window. Any
+// program of the user's can send it, as it can start the window with an
+// argument: the window takes it only as lib/platform/links.dart says, and only
+// shows it. Never logged.
+static void open_link_cb(GSimpleAction* /*action*/,
+                         GVariant* parameter,
+                         gpointer user_data) {
+  MyApplication* self = MY_APPLICATION(user_data);
+  gsize length = 0;
+  const gchar* link = g_variant_get_string(parameter, &length);
+  if (length == 0 || length > kMaxLink) return;
+  show_window(self);
+  if (self->window_channel != nullptr) {
+    g_autoptr(FlValue) arg = fl_value_new_string(link);
+    fl_method_channel_invoke_method(self->window_channel, "openLink", arg,
+                                    nullptr, nullptr, nullptr);
+  }
+}
+
 // Implements GApplication::startup.
 static void my_application_startup(GApplication* application) {
-  // MyApplication* self = MY_APPLICATION(object);
-
-  // Perform any actions required at application startup.
-
   G_APPLICATION_CLASS(my_application_parent_class)->startup(application);
+
+  g_autoptr(GSimpleAction) open_link =
+      g_simple_action_new("open-link", G_VARIANT_TYPE_STRING);
+  g_signal_connect(open_link, "activate", G_CALLBACK(open_link_cb),
+                   application);
+  g_action_map_add_action(G_ACTION_MAP(application), G_ACTION(open_link));
 }
 
 // Implements GApplication::shutdown.
@@ -395,6 +611,8 @@ static void my_application_init(MyApplication* self) {
   self->close_to_tray = FALSE;
   self->quitting = FALSE;
   self->notification_id = 0;
+  self->pick_call = nullptr;
+  self->pick_dialog = nullptr;
 }
 
 #ifndef NDEBUG

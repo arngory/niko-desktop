@@ -2,6 +2,8 @@
 
 #include <flutter/standard_method_codec.h>
 #include <shellapi.h>
+#include <shobjidl.h>
+#include <wrl/client.h>
 
 #include <optional>
 #include <string>
@@ -9,6 +11,7 @@
 #include <variant>
 
 #include "resource.h"
+#include "utils.h"
 
 #include "flutter/generated_plugin_registrant.h"
 
@@ -25,6 +28,18 @@ constexpr UINT kMenuQuit = 3;
 
 // A text of the window's: its words and a profile's name, never long.
 constexpr size_t kMaxText = 1024;
+
+// A path the window gives a dialog to open at.
+constexpr size_t kMaxPath = 32768;
+
+// A file dialog's extensions: a few, of letters and digits.
+constexpr size_t kMaxExtensions = 8;
+constexpr size_t kMaxExtension = 16;
+
+// WM_COPYDATA of a second launch (main.cpp): a link of its command line, UTF-8,
+// at most 64 KiB; lib/platform/links.dart checks it again.
+constexpr ULONG_PTR kLinkCopyData = 0x4E494B4F;  // 'NIKO'
+constexpr DWORD kMaxLink = 64 * 1024;
 
 std::wstring Utf8ToWide(const std::string& utf8) {
   if (utf8.empty()) return std::wstring();
@@ -58,6 +73,43 @@ bool MapString(const flutter::EncodableMap& map,
   const auto* text = std::get_if<std::string>(&it->second);
   if (text == nullptr || text->size() > kMaxText) return false;
   *out = *text;
+  return true;
+}
+
+// |key| of |map| as a string of at most |limit| bytes.
+bool MapPath(const flutter::EncodableMap& map,
+             const char* key,
+             std::wstring* out) {
+  const auto it = map.find(flutter::EncodableValue(key));
+  if (it == map.end()) return false;
+  const auto* text = std::get_if<std::string>(&it->second);
+  if (text == nullptr || text->size() > kMaxPath) return false;
+  *out = Utf8ToWide(*text);
+  return true;
+}
+
+// |key| of |map| as a list of extensions: each of 1 to kMaxExtension ASCII
+// letters and digits, at most kMaxExtensions of them.
+bool MapExtensions(const flutter::EncodableMap& map,
+                   const char* key,
+                   std::vector<std::wstring>* out) {
+  const auto it = map.find(flutter::EncodableValue(key));
+  if (it == map.end()) return false;
+  const auto* list = std::get_if<flutter::EncodableList>(&it->second);
+  if (list == nullptr || list->size() > kMaxExtensions) return false;
+  for (const auto& item : *list) {
+    const auto* extension = std::get_if<std::string>(&item);
+    if (extension == nullptr || extension->empty() ||
+        extension->size() > kMaxExtension) {
+      return false;
+    }
+    for (const char c : *extension) {
+      const bool alnum = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                         (c >= '0' && c <= '9');
+      if (!alnum) return false;
+    }
+    out->push_back(Utf8ToWide(*extension));
+  }
   return true;
 }
 
@@ -182,6 +234,42 @@ bool FlutterWindow::OnCreate() {
           result->Success();
           return;
         }
+        if (call.method_name() == "pickFile" ||
+            call.method_name() == "pickFolder") {
+          const bool folder = call.method_name() == "pickFolder";
+          const auto* map = std::get_if<flutter::EncodableMap>(call.arguments());
+          std::wstring title;
+          std::wstring filter;
+          std::wstring all;
+          std::wstring initial;
+          std::vector<std::wstring> extensions;
+          const bool valid =
+              map != nullptr && MapString(*map, "title", &title) &&
+              (folder ? MapPath(*map, "initial", &initial)
+                      : MapString(*map, "filter", &filter) &&
+                            MapString(*map, "all", &all) &&
+                            MapExtensions(*map, "extensions", &extensions));
+          if (!valid) {
+            result->Error("invalid_args", "expected the dialog's words");
+            return;
+          }
+          // the dialog's own loop runs the window's messages, this channel's
+          // included: one dialog at a time
+          if (picking_) {
+            result->Error("busy", "a file dialog is open");
+            return;
+          }
+          picking_ = true;
+          const std::optional<std::string> path =
+              PickPath(folder, title, filter, all, extensions, initial);
+          picking_ = false;
+          if (path.has_value()) {
+            result->Success(flutter::EncodableValue(*path));
+          } else {
+            result->Success();
+          }
+          return;
+        }
         result->NotImplemented();
       });
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
@@ -235,6 +323,33 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
         break;
     }
     return 0;
+  }
+  // a link a second launch was given (main.cpp): to the window, which shows it
+  // in Добавление. Any program of the user's can send it, as it can start the
+  // window with an argument: checked here for its size and UTF-8, and by the
+  // window for its scheme; never logged.
+  if (message == WM_COPYDATA && lparam != 0) {
+    const auto* data = reinterpret_cast<const COPYDATASTRUCT*>(lparam);
+    if (data->dwData != kLinkCopyData) {
+      return FALSE;
+    }
+    if (data->lpData == nullptr || data->cbData == 0 ||
+        data->cbData > kMaxLink) {
+      return FALSE;
+    }
+    const char* bytes = static_cast<const char*>(data->lpData);
+    if (::MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, bytes,
+                              static_cast<int>(data->cbData), nullptr,
+                              0) <= 0) {
+      return FALSE;
+    }
+    ShowFromTray(hwnd);
+    if (window_channel_) {
+      window_channel_->InvokeMethod(
+          "openLink", std::make_unique<flutter::EncodableValue>(
+                          std::string(bytes, data->cbData)));
+    }
+    return TRUE;
   }
   // the close button hides the window only while the icon is there to bring
   // it back
@@ -355,4 +470,57 @@ void FlutterWindow::ShowTrayMenu(HWND hwnd) {
     quitting_ = true;
     ::PostMessageW(hwnd, WM_CLOSE, 0, 0);
   }
+}
+
+std::optional<std::string> FlutterWindow::PickPath(
+    bool folder,
+    const std::wstring& title,
+    const std::wstring& filter,
+    const std::wstring& all,
+    const std::vector<std::wstring>& extensions,
+    const std::wstring& initial) {
+  Microsoft::WRL::ComPtr<IFileOpenDialog> dialog;
+  if (FAILED(::CoCreateInstance(CLSID_FileOpenDialog, nullptr,
+                                CLSCTX_INPROC_SERVER,
+                                IID_PPV_ARGS(dialog.GetAddressOf())))) {
+    return std::nullopt;
+  }
+  FILEOPENDIALOGOPTIONS options = 0;
+  if (FAILED(dialog->GetOptions(&options))) return std::nullopt;
+  options |= FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR;
+  options |= folder ? FOS_PICKFOLDERS : FOS_FILEMUSTEXIST;
+  if (FAILED(dialog->SetOptions(options))) return std::nullopt;
+  if (!title.empty()) dialog->SetTitle(title.c_str());
+  if (folder && !initial.empty()) {
+    Microsoft::WRL::ComPtr<IShellItem> start;
+    if (SUCCEEDED(::SHCreateItemFromParsingName(
+            initial.c_str(), nullptr, IID_PPV_ARGS(start.GetAddressOf())))) {
+      dialog->SetFolder(start.Get());
+    }
+  }
+  // the filter's strings and specs stay alive while the dialog is shown
+  std::wstring patterns;
+  std::vector<COMDLG_FILTERSPEC> specs;
+  if (!folder && !extensions.empty()) {
+    for (const std::wstring& extension : extensions) {
+      if (!patterns.empty()) patterns += L";";
+      patterns += L"*." + extension;
+    }
+    specs.push_back({filter.c_str(), patterns.c_str()});
+    specs.push_back({all.c_str(), L"*.*"});
+    dialog->SetFileTypes(static_cast<UINT>(specs.size()), specs.data());
+  }
+  // HRESULT_FROM_WIN32(ERROR_CANCELLED) for a cancel: nothing chosen
+  if (FAILED(dialog->Show(GetHandle()))) return std::nullopt;
+  Microsoft::WRL::ComPtr<IShellItem> item;
+  if (FAILED(dialog->GetResult(item.GetAddressOf()))) return std::nullopt;
+  PWSTR path = nullptr;
+  if (FAILED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)) ||
+      path == nullptr) {
+    return std::nullopt;
+  }
+  std::string chosen = Utf8FromUtf16(path);
+  ::CoTaskMemFree(path);
+  if (chosen.empty()) return std::nullopt;
+  return chosen;
 }

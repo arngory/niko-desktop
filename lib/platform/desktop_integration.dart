@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import 'links.dart';
+
 /// The tray icon's state: the connection as the window shows it, in four.
 enum TrayState { off, connecting, on, error }
 
@@ -64,10 +66,12 @@ class TrayView {
 /// that hides to the tray, and the system's notifications.
 ///
 /// From the window to the runner: `updateTray` (a [TrayView]; answers whether the tray is there), `setCloseToTray`
-/// (bool), `notify` ({title, body}), `showWindow`. From the runner: `trayAction` with `toggle` (the menu's Connect or
-/// Disconnect; Show window and Quit the runner does itself) and `trayAvailable` (bool: a tray host came or went; on
-/// Linux the StatusNotifierWatcher). A runner without these (a test, another system) answers nothing, and the window
-/// behaves as without a tray.
+/// (bool), `notify` ({title, body}), `showWindow`, and the system's file pickers: `pickFile` ({title, filter, all,
+/// extensions}) and `pickFolder` ({title, initial}), each answering the path chosen or null. From the runner:
+/// `trayAction` with `toggle` (the menu's Connect or Disconnect; Show window and Quit the runner does itself),
+/// `trayAvailable` (bool: a tray host came or went; on Linux the StatusNotifierWatcher) and `openLink` (a link the
+/// system handed to a second launch of the window, forwarded to this one; taken only as [acceptLink] says). A runner
+/// without these (a test, another system) answers nothing, and the window behaves as without a tray and pickers.
 class DesktopIntegration {
   DesktopIntegration({this._channel = const MethodChannel('niko/window')}) {
     _channel.setMethodCallHandler(_onCall);
@@ -77,6 +81,26 @@ class DesktopIntegration {
 
   /// The menu's Connect or Disconnect was pressed.
   VoidCallback? onToggle;
+
+  /// A link of Niko's came from the system ([acceptLink] took it); one that came before anybody listened waits here
+  /// and is given as this is set.
+  ValueChanged<String>? get onLink => _onLink;
+  set onLink(ValueChanged<String>? listener) {
+    _onLink = listener;
+    final waiting = _waitingLink;
+    if (listener != null && waiting != null) {
+      _waitingLink = null;
+      // after the one who set it is done (a State's initState)
+      scheduleMicrotask(() => _onLink?.call(waiting));
+    }
+  }
+
+  ValueChanged<String>? _onLink;
+  String? _waitingLink;
+
+  /// Whether the runner has the file pickers: true until one was asked for and the runner had none.
+  bool get hasPickers => _hasPickers;
+  bool _hasPickers = true;
 
   /// Whether there is a tray to hide the window to: false until the runner says so.
   ValueListenable<bool> get trayAvailable => _trayAvailable;
@@ -89,6 +113,16 @@ class DesktopIntegration {
       case 'trayAvailable':
         final available = call.arguments;
         if (available is bool) _trayAvailable.value = available;
+      case 'openLink':
+        // untrusted: any program of the user's can start the window with an argument; never logged
+        final link = acceptLink(call.arguments);
+        if (link == null) return null;
+        final listener = _onLink;
+        if (listener == null) {
+          _waitingLink = link;
+        } else {
+          listener(link);
+        }
     }
     return null;
   }
@@ -114,6 +148,35 @@ class DesktopIntegration {
 
   Future<void> showWindow() => _invoke('showWindow');
 
+  /// The system's dialog to open a file: GtkFileChooserNative on Linux (the portal's where GTK uses it),
+  /// IFileOpenDialog on Windows. [filter] names the files of [extensions] (letters and digits, without the dot), [all]
+  /// every file. The path chosen; null: none chosen. [NoPicker] where the runner has no picker.
+  Future<String?> pickFile({
+    required String title,
+    required String filter,
+    required String all,
+    required List<String> extensions,
+  }) => _pick('pickFile', {'title': title, 'filter': filter, 'all': all, 'extensions': extensions});
+
+  /// The system's dialog to choose a folder to save into, opened at [initial] where it is given. The folder chosen;
+  /// null: none chosen. [NoPicker] where the runner has no picker.
+  Future<String?> pickFolder({required String title, String initial = ''}) =>
+      _pick('pickFolder', {'title': title, 'initial': initial});
+
+  Future<String?> _pick(String method, Map<String, Object> arguments) async {
+    if (!_hasPickers) throw const NoPicker();
+    try {
+      final path = await _channel.invokeMethod<String>(method, arguments);
+      return path == null || path.isEmpty ? null : path;
+    } on MissingPluginException {
+      _hasPickers = false;
+      throw const NoPicker();
+    } on PlatformException {
+      // another dialog open, or the runner refused the arguments: nothing chosen
+      return null;
+    }
+  }
+
   Future<void> _invoke(String method, [Object? arguments]) async {
     try {
       await _channel.invokeMethod<void>(method, arguments);
@@ -127,6 +190,16 @@ class DesktopIntegration {
   void dispose() {
     _channel.setMethodCallHandler(null);
     onToggle = null;
+    _onLink = null;
+    _waitingLink = null;
     _trayAvailable.dispose();
   }
+}
+
+/// The runner has no file picker: the window asks for a path instead.
+class NoPicker implements Exception {
+  const NoPicker();
+
+  @override
+  String toString() => 'NoPicker';
 }
