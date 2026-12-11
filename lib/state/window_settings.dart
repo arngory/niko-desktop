@@ -38,9 +38,10 @@ class RecentRouteCheck {
   }
 }
 
-/// What the window remembers between its launches: the view (Простой or Расширенный), the theme, the language, and
-/// recent route checks. Kept in a file of the user's ([settingsFile]); a file that is not there or does not read gives
-/// the defaults, never a failure. Unknown keys in the JSON file are kept intact across saves.
+/// What the window remembers between its launches: the view (Простой or Расширенный), the theme, the language, recent
+/// route checks, and how it lives beside the tray (the close button, the notifications). Kept in a file of the user's
+/// ([settingsFile]); a file that is not there or does not read gives the defaults, never a failure. Unknown keys in the
+/// JSON file are kept intact across saves.
 class WindowSettings extends ChangeNotifier {
   WindowSettings._(
     this._file,
@@ -48,6 +49,8 @@ class WindowSettings extends ChangeNotifier {
     String theme = 'system',
     String language = 'system',
     List<RecentRouteCheck> recentChecks = const [],
+    this._closeToTray = false,
+    this._notifications = true,
     Map<String, Object?> extra = const {},
   })  : _theme = normalizeTheme(theme),
         _language = normalizeLanguage(language),
@@ -63,6 +66,8 @@ class WindowSettings extends ChangeNotifier {
   String _theme;
   String _language;
   final List<RecentRouteCheck> _recentChecks;
+  bool _closeToTray;
+  bool _notifications;
 
   /// The view Расширенный.
   bool get advanced => _advanced;
@@ -87,6 +92,23 @@ class WindowSettings extends ChangeNotifier {
     final normalized = normalizeLanguage(value);
     if (_language == normalized) return;
     _language = normalized;
+    notifyListeners();
+  }
+
+  /// The close button hides the window to the tray instead of closing it; off by default. Only where the tray is
+  /// there: without a tray host the close button closes the window whatever this says.
+  bool get closeToTray => _closeToTray;
+  set closeToTray(bool value) {
+    if (_closeToTray == value) return;
+    _closeToTray = value;
+    notifyListeners();
+  }
+
+  /// The system's notifications when the connection comes up, goes down or fails; on by default.
+  bool get notifications => _notifications;
+  set notifications(bool value) {
+    if (_notifications == value) return;
+    _notifications = value;
     notifyListeners();
   }
 
@@ -136,8 +158,18 @@ class WindowSettings extends ChangeNotifier {
     String theme = 'system',
     String language = 'system',
     List<RecentRouteCheck> recentChecks = const [],
+    bool closeToTray = false,
+    bool notifications = true,
   }) =>
-      WindowSettings._(null, advanced, theme: theme, language: language, recentChecks: recentChecks);
+      WindowSettings._(
+        null,
+        advanced,
+        theme: theme,
+        language: language,
+        recentChecks: recentChecks,
+        closeToTray: closeToTray,
+        notifications: notifications,
+      );
 
   static Future<WindowSettings> load(File? file) async {
     if (file == null) return WindowSettings._(null, false);
@@ -154,6 +186,8 @@ class WindowSettings extends ChangeNotifier {
           theme: normalizeTheme(extra['theme']),
           language: normalizeLanguage(extra['language']),
           recentChecks: _parseRecentChecks(extra['recentChecks']),
+          closeToTray: extra['closeToTray'] == true,
+          notifications: extra['notifications'] != false,
           extra: extra,
         );
       }
@@ -184,6 +218,8 @@ class WindowSettings extends ChangeNotifier {
         'view': _advanced ? 'advanced' : 'simple',
         'theme': _theme,
         'language': _language,
+        'closeToTray': _closeToTray,
+        'notifications': _notifications,
         if (_recentChecks.isNotEmpty)
           'recentChecks': [for (final item in _recentChecks) item.toJson()]
         else

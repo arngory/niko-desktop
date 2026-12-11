@@ -6,6 +6,8 @@ import 'app.dart';
 import 'daemon/daemon.dart';
 import 'daemon/endpoint.dart';
 import 'daemon/release.dart';
+import 'platform/autostart.dart';
+import 'platform/desktop_integration.dart';
 import 'platform/places.dart';
 import 'state/connection_controller.dart';
 import 'state/window_settings.dart';
@@ -55,10 +57,14 @@ Future<void> main(List<String> arguments) async {
   )..attach();
   // the view chosen last time, before the first frame: the window does not open in one view and turn to the other
   final settings = await WindowSettings.load(settingsFile());
+  // the runner's channel is listened to before the first frame: the binding is there first
+  WidgetsFlutterBinding.ensureInitialized();
   runApp(NikoApp(
     controller: controller,
     settings: settings,
     daemonAddress: address,
     configName: file == null ? '' : file.uri.pathSegments.last,
+    desktop: DesktopIntegration(),
+    autostart: Autostart.forPlatform(),
   ));
 }

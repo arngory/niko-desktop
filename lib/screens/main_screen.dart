@@ -111,23 +111,18 @@ class _MainScreenState extends State<MainScreen> {
     final phase = state.service.phase;
     final ready = state.link == LinkPhase.ready;
 
-    // a press that the daemon has not answered yet already shows where it leads
-    final starting = phase == ServicePhase.starting || (state.busy && phase != ServicePhase.started);
-    final failed = ready && !state.busy && (phase == ServicePhase.fatal || state.actionError.isNotEmpty);
-    final ConnectLook look;
-    final String label, status;
-    final StatusTone tone;
-    if (ready && (phase == ServicePhase.stopping || state.cancelling)) {
-      (look, label, status, tone) = (ConnectLook.connecting, strings.disconnect, strings.statusStopping, StatusTone.quiet);
-    } else if (ready && phase == ServicePhase.started) {
-      (look, label, status, tone) = (ConnectLook.on, strings.disconnect, strings.statusOn, StatusTone.on);
-    } else if (ready && starting) {
-      (look, label, status, tone) = (ConnectLook.connecting, strings.disconnect, strings.statusConnecting, StatusTone.quiet);
-    } else if (failed) {
-      (look, label, status, tone) = (ConnectLook.error, strings.retry, strings.statusError, StatusTone.error);
-    } else {
-      (look, label, status, tone) = (ConnectLook.off, strings.connect, strings.statusOff, StatusTone.quiet);
-    }
+    // a press that the daemon has not answered yet already shows where it leads (ConnectionController.look, which the
+    // tray shows too)
+    final failed = state.failed;
+    final (look, label, status, tone) = switch (state.look) {
+      ConnectionLook.disconnecting =>
+        (ConnectLook.connecting, strings.disconnect, strings.statusStopping, StatusTone.quiet),
+      ConnectionLook.on => (ConnectLook.on, strings.disconnect, strings.statusOn, StatusTone.on),
+      ConnectionLook.connecting =>
+        (ConnectLook.connecting, strings.disconnect, strings.statusConnecting, StatusTone.quiet),
+      ConnectionLook.error => (ConnectLook.error, strings.retry, strings.statusError, StatusTone.error),
+      ConnectionLook.off => (ConnectLook.off, strings.connect, strings.statusOff, StatusTone.quiet),
+    };
 
     // the failure of a Connect in the window's words by its code, the daemon's sentence under it; what runs now is
     // not read out of that sentence: Info.connection says it (below)
@@ -145,10 +140,7 @@ class _MainScreenState extends State<MainScreen> {
     final through = ready && phase == ServicePhase.started && (connection?.named ?? false) ? connection : null;
     final selectedApart = through != null && widget.selectedId != 0 && widget.selectedId != through.profileId && widget.selectedName.isNotEmpty;
     // a Connect on its way is cancelled by the button (the daemon answers it when its start has ended)
-    final canPress = ready &&
-        (!state.busy || (state.connecting && !state.cancelling)) &&
-        phase != ServicePhase.stopping &&
-        (state.canStart || phase == ServicePhase.started);
+    final canPress = state.canPress;
     final traffic = state.traffic;
     final startedAt = state.startedAt;
     final detail = notConnected

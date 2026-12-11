@@ -6,7 +6,9 @@ import 'package:flutter/widgets.dart';
 
 import '../daemon/daemon.dart';
 import '../l10n/strings.dart';
+import '../platform/autostart.dart';
 import '../platform/config_backup.dart';
+import '../platform/desktop_integration.dart';
 import '../platform/places.dart' as places;
 import '../state/connection_controller.dart';
 import '../state/connections_feed.dart';
@@ -18,6 +20,7 @@ import '../state/settings_feed.dart';
 import '../state/ping_tool.dart';
 import '../state/stun_tool.dart';
 import '../state/trace_tool.dart';
+import '../state/tray_controller.dart';
 import '../state/window_settings.dart';
 import '../theme/niko_theme.dart';
 import '../settings/settings_screen.dart';
@@ -48,9 +51,17 @@ class NikoShell extends StatefulWidget {
     this.daemonAddress = '',
     this.configName = '',
     this.now = DateTime.now,
+    this.desktop,
+    this.autostart,
   });
 
   final ConnectionController controller;
+
+  /// The tray, the close button and the notifications of the window's runner; null: none.
+  final DesktopIntegration? desktop;
+
+  /// «Запускать вместе с системой»; null: not offered.
+  final Autostart? autostart;
 
   /// The view chosen is kept in it, for the next launch.
   final WindowSettings settings;
@@ -76,6 +87,9 @@ class _NikoShellState extends State<NikoShell> {
   late RulesFeed _rules;
   late SettingsFeed _settings;
   late RouteCheckController _routeCheck;
+  TrayController? _tray;
+  // the window's words for the tray, as of the last build's locale
+  NikoStrings? _strings;
   late ConfigBackup _backup;
   bool _adding = false;
   // the help shown in the place of the settings
@@ -121,10 +135,40 @@ class _NikoShellState extends State<NikoShell> {
       saveTo: widget.saveTo ?? places.saveDirectory,
     );
     widget.controller.addListener(_changed);
+    final desktop = widget.desktop;
+    if (desktop != null) {
+      _tray = TrayController(
+        controller: widget.controller,
+        settings: widget.settings,
+        platform: desktop,
+        strings: () => _strings ?? NikoStrings.of(const Locale('en')),
+        mode: _mode,
+      );
+      // the mode the tray says is the settings' (read with the main screen's)
+      _settings.addListener(_trayRefresh);
+      // started once the locale is known (didChangeDependencies)
+      if (_strings != null) _tray!.start();
+    }
+  }
+
+  void _trayRefresh() => _tray?.refresh();
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _strings = NikoStrings.of(Localizations.localeOf(context));
+    final tray = _tray;
+    if (tray != null) {
+      tray.start();
+      tray.refresh();
+    }
   }
 
   void _detach(ConnectionController controller) {
     controller.removeListener(_changed);
+    _settings.removeListener(_trayRefresh);
+    _tray?.dispose();
+    _tray = null;
     _log.dispose();
     _connections.dispose();
     _stun.dispose();
@@ -328,12 +372,14 @@ class _NikoShellState extends State<NikoShell> {
               AppSection.log => LogScreen(feed: _log, stun: _stun, ping: _ping, trace: _trace),
               AppSection.settings when _faq => FaqScreen(onBack: () => setState(() => _faq = false)),
               AppSection.settings => ListenableBuilder(
-                listenable: _settings,
+                listenable: Listenable.merge([_settings, widget.desktop?.trayAvailable]),
                 builder: (context, _) => SettingsScreen(
                   values: _settings,
                   window: widget.settings,
                   strings: strings,
                   onFaq: () => setState(() => _faq = true),
+                  autostart: widget.autostart,
+                  trayAvailable: widget.desktop?.trayAvailable.value,
                   backup: _backup,
                   coreVersion: state.link == LinkPhase.ready ? state.coreVersion : '',
                   nikoVersion: state.link == LinkPhase.ready ? state.nikoVersion : '',

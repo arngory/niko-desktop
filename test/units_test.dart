@@ -487,6 +487,12 @@ class _DelayedSaveSettings extends ChangeNotifier implements WindowSettings {
   String language = 'system';
 
   @override
+  bool closeToTray = false;
+
+  @override
+  bool notifications = true;
+
+  @override
   List<RecentRouteCheck> get recentChecks => const [];
 
   @override

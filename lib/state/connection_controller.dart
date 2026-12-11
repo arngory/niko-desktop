@@ -31,6 +31,9 @@ class ActionFailure {
   final bool connect;
 }
 
+/// What the connection looks like to the user: the main screen's button and status, and the tray's icon, say the same.
+enum ConnectionLook { off, connecting, disconnecting, on, error }
+
 /// The connection as the main screen shows it: the link to the daemon, the core's state, the traffic. D-MAIN-02,
 /// D-MAIN-04, D-MAIN-06.
 class ConnectionController extends ChangeNotifier {
@@ -108,6 +111,30 @@ class ConnectionController extends ChangeNotifier {
 
   /// The mode the core was last started in by [connectsProfile] (D-NAV-02); null while none was.
   ConnectMode? startedMode;
+
+  /// What the connection looks like now (D-MAIN-02, D-MAIN-04): a press the daemon has not answered yet already shows
+  /// where it leads.
+  ConnectionLook get look {
+    final phase = service.phase;
+    final ready = link == LinkPhase.ready;
+    final starting = phase == ServicePhase.starting || (busy && phase != ServicePhase.started);
+    if (ready && (phase == ServicePhase.stopping || cancelling)) return ConnectionLook.disconnecting;
+    if (ready && phase == ServicePhase.started) return ConnectionLook.on;
+    if (ready && starting) return ConnectionLook.connecting;
+    if (failed) return ConnectionLook.error;
+    return ConnectionLook.off;
+  }
+
+  /// The last start or press failed, and nothing is on its way.
+  bool get failed =>
+      link == LinkPhase.ready && !busy && (service.phase == ServicePhase.fatal || actionError.isNotEmpty);
+
+  /// The connect button can be pressed: a Connect on its way is cancelled by it, a stop on its way is waited for.
+  bool get canPress =>
+      link == LinkPhase.ready &&
+      (!busy || (connecting && !cancelling)) &&
+      service.phase != ServicePhase.stopping &&
+      (canStart || service.phase == ServicePhase.started);
 
   /// The daemon, for what reads it beside this (the log, the connections); they ask only while [link] is ready.
   Daemon? get daemon => _daemon;
