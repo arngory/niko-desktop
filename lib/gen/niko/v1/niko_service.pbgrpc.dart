@@ -403,6 +403,27 @@ class NikoServiceClient extends $grpc.Client {
         options: options);
   }
 
+  /// The running core's connection test, as the app's: the settings' connection-test URL fetched through the core's
+  /// final outbound (the profile's exit, whatever the rules say of the URL's host), timed as the profiles' URL test
+  /// (two requests on one connection, the second's time). FAILED_PRECONDITION where no core runs, ABORTED where it
+  /// stops meanwhile, UNAVAILABLE with why where the request fails. The daemon's owner's, as Ping (16).
+  $grpc.ResponseFuture<$0.ConnectionTest> testConnection(
+    $0.Empty request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$testConnection, request, options: options);
+  }
+
+  /// Which address, and where, a lookup service sees the running core's final outbound come from: the profile's exit
+  /// address. The service learns the node's address and when it was asked, so the window asks only on the user's
+  /// request, after saying so. INVALID_ARGUMENT for a service not known; the rest as TestConnection's (16).
+  $grpc.ResponseFuture<$0.ExitAddressReply> exitAddress(
+    $0.ExitAddressRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$exitAddress, request, options: options);
+  }
+
   // method descriptors
 
   static final _$getInfo = $grpc.ClientMethod<$0.GetInfoRequest, $0.Info>(
@@ -541,6 +562,16 @@ class NikoServiceClient extends $grpc.Client {
       '/niko.v1.NikoService/Trace',
       ($0.TraceRequest value) => value.writeToBuffer(),
       $0.TraceReply.fromBuffer);
+  static final _$testConnection =
+      $grpc.ClientMethod<$0.Empty, $0.ConnectionTest>(
+          '/niko.v1.NikoService/TestConnection',
+          ($0.Empty value) => value.writeToBuffer(),
+          $0.ConnectionTest.fromBuffer);
+  static final _$exitAddress =
+      $grpc.ClientMethod<$0.ExitAddressRequest, $0.ExitAddressReply>(
+          '/niko.v1.NikoService/ExitAddress',
+          ($0.ExitAddressRequest value) => value.writeToBuffer(),
+          $0.ExitAddressReply.fromBuffer);
 }
 
 @$pb.GrpcServiceName('niko.v1.NikoService')
@@ -773,6 +804,21 @@ abstract class NikoServiceBase extends $grpc.Service {
         true,
         ($core.List<$core.int> value) => $0.TraceRequest.fromBuffer(value),
         ($0.TraceReply value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.Empty, $0.ConnectionTest>(
+        'TestConnection',
+        testConnection_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) => $0.Empty.fromBuffer(value),
+        ($0.ConnectionTest value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.ExitAddressRequest, $0.ExitAddressReply>(
+        'ExitAddress',
+        exitAddress_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) =>
+            $0.ExitAddressRequest.fromBuffer(value),
+        ($0.ExitAddressReply value) => value.writeToBuffer()));
   }
 
   $async.Future<$0.Info> getInfo_Pre($grpc.ServiceCall $call,
@@ -1026,4 +1072,20 @@ abstract class NikoServiceBase extends $grpc.Service {
 
   $async.Stream<$0.TraceReply> trace(
       $grpc.ServiceCall call, $0.TraceRequest request);
+
+  $async.Future<$0.ConnectionTest> testConnection_Pre(
+      $grpc.ServiceCall $call, $async.Future<$0.Empty> $request) async {
+    return testConnection($call, await $request);
+  }
+
+  $async.Future<$0.ConnectionTest> testConnection(
+      $grpc.ServiceCall call, $0.Empty request);
+
+  $async.Future<$0.ExitAddressReply> exitAddress_Pre($grpc.ServiceCall $call,
+      $async.Future<$0.ExitAddressRequest> $request) async {
+    return exitAddress($call, await $request);
+  }
+
+  $async.Future<$0.ExitAddressReply> exitAddress(
+      $grpc.ServiceCall call, $0.ExitAddressRequest request);
 }

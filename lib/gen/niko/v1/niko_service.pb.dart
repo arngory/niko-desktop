@@ -195,7 +195,7 @@ class Info extends $pb.GeneratedMessage {
   /// route rules, the Russian preset and the rule-sets (ListRules…UpdateRuleSets), their settings; 11: raycontrol
   /// nodes (their import by invite with its PIN, ListNodes, DeleteNode, Refresh of a node, their profiles in Connect);
   /// 12: the profiles' tests (TestProfiles, Profile.test); 13: Ping, the setting icmp_through_node; 14: Trace, Ping's
-  /// ttl; 15: the local forwards (the setting forwards)
+  /// ttl; 15: the local forwards (the setting forwards); 16: TestConnection and ExitAddress
   @$pb.TagNumber(4)
   $core.int get api => $_getIZ(3);
   @$pb.TagNumber(4)
@@ -6219,6 +6219,232 @@ class RuleSetRequest extends $pb.GeneratedMessage {
   $core.bool hasForce() => $_has(1);
   @$pb.TagNumber(2)
   void clearForce() => $_clearField(2);
+}
+
+class ConnectionTest extends $pb.GeneratedMessage {
+  factory ConnectionTest({
+    $core.int? pingMs,
+  }) {
+    final result = ConnectionTest._();
+    if (pingMs != null) result.pingMs = pingMs;
+    return result;
+  }
+
+  ConnectionTest._();
+
+  factory ConnectionTest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ConnectionTest()..mergeFromBuffer(data, registry);
+  factory ConnectionTest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ConnectionTest()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ConnectionTest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'niko.v1'),
+      createEmptyInstance: ConnectionTest.$_createMessage)
+    ..aI(1, _omitFieldNames ? '' : 'pingMs', fieldType: $pb.PbFieldType.OU3)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ConnectionTest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ConnectionTest copyWith(void Function(ConnectionTest) updates) =>
+      super.copyWith((message) => updates(message as ConnectionTest))
+          as ConnectionTest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use ConnectionTest() / ConnectionTest.new instead')
+  static ConnectionTest create() => ConnectionTest._();
+  static $pb.GeneratedMessage $_createMessage() => ConnectionTest._();
+  @$core.override
+  ConnectionTest createEmptyInstance() => ConnectionTest._();
+  @$core.pragma('dart2js:noInline')
+  static ConnectionTest getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<ConnectionTest>(
+          ConnectionTest.$_createMessage);
+  static ConnectionTest? _defaultInstance;
+
+  /// the second request's time, from its request sent to the answer's first byte
+  @$pb.TagNumber(1)
+  $core.int get pingMs => $_getIZ(0);
+  @$pb.TagNumber(1)
+  set pingMs($core.int value) => $_setUnsignedInt32(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasPingMs() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearPingMs() => $_clearField(1);
+}
+
+class ExitAddressRequest extends $pb.GeneratedMessage {
+  factory ExitAddressRequest({
+    $core.String? provider,
+  }) {
+    final result = ExitAddressRequest._();
+    if (provider != null) result.provider = provider;
+    return result;
+  }
+
+  ExitAddressRequest._();
+
+  factory ExitAddressRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ExitAddressRequest()..mergeFromBuffer(data, registry);
+  factory ExitAddressRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ExitAddressRequest()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ExitAddressRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'niko.v1'),
+      createEmptyInstance: ExitAddressRequest.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'provider')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ExitAddressRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ExitAddressRequest copyWith(void Function(ExitAddressRequest) updates) =>
+      super.copyWith((message) => updates(message as ExitAddressRequest))
+          as ExitAddressRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use ExitAddressRequest() / ExitAddressRequest.new instead')
+  static ExitAddressRequest create() => ExitAddressRequest._();
+  static $pb.GeneratedMessage $_createMessage() => ExitAddressRequest._();
+  @$core.override
+  ExitAddressRequest createEmptyInstance() => ExitAddressRequest._();
+  @$core.pragma('dart2js:noInline')
+  static ExitAddressRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ExitAddressRequest>(
+          ExitAddressRequest.$_createMessage);
+  static ExitAddressRequest? _defaultInstance;
+
+  /// the lookup service: cloudflare, ipinfo, ipwho or ipapi-co (libcore/exitlookup)
+  @$pb.TagNumber(1)
+  $core.String get provider => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set provider($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasProvider() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearProvider() => $_clearField(1);
+}
+
+class ExitAddressReply extends $pb.GeneratedMessage {
+  factory ExitAddressReply({
+    $core.String? provider,
+    $core.String? ip,
+    $core.String? countryCode,
+    $core.String? country,
+    $core.String? city,
+  }) {
+    final result = ExitAddressReply._();
+    if (provider != null) result.provider = provider;
+    if (ip != null) result.ip = ip;
+    if (countryCode != null) result.countryCode = countryCode;
+    if (country != null) result.country = country;
+    if (city != null) result.city = city;
+    return result;
+  }
+
+  ExitAddressReply._();
+
+  factory ExitAddressReply.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ExitAddressReply()..mergeFromBuffer(data, registry);
+  factory ExitAddressReply.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ExitAddressReply()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ExitAddressReply',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'niko.v1'),
+      createEmptyInstance: ExitAddressReply.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'provider')
+    ..aOS(2, _omitFieldNames ? '' : 'ip')
+    ..aOS(3, _omitFieldNames ? '' : 'countryCode')
+    ..aOS(4, _omitFieldNames ? '' : 'country')
+    ..aOS(5, _omitFieldNames ? '' : 'city')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ExitAddressReply clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ExitAddressReply copyWith(void Function(ExitAddressReply) updates) =>
+      super.copyWith((message) => updates(message as ExitAddressReply))
+          as ExitAddressReply;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use ExitAddressReply() / ExitAddressReply.new instead')
+  static ExitAddressReply create() => ExitAddressReply._();
+  static $pb.GeneratedMessage $_createMessage() => ExitAddressReply._();
+  @$core.override
+  ExitAddressReply createEmptyInstance() => ExitAddressReply._();
+  @$core.pragma('dart2js:noInline')
+  static ExitAddressReply getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<ExitAddressReply>(
+          ExitAddressReply.$_createMessage);
+  static ExitAddressReply? _defaultInstance;
+
+  /// the service that answered
+  @$pb.TagNumber(1)
+  $core.String get provider => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set provider($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasProvider() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearProvider() => $_clearField(1);
+
+  /// the address it saw the connection come from (an IPv4-mapped one given as IPv4)
+  @$pb.TagNumber(2)
+  $core.String get ip => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set ip($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasIp() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearIp() => $_clearField(2);
+
+  /// ISO 3166-1 alpha-2, upper case; empty where the service named none
+  @$pb.TagNumber(3)
+  $core.String get countryCode => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set countryCode($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasCountryCode() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearCountryCode() => $_clearField(3);
+
+  /// the country's name, as the service gives it (cloudflare and ipinfo give only the code)
+  @$pb.TagNumber(4)
+  $core.String get country => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set country($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasCountry() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearCountry() => $_clearField(4);
+
+  /// the city, where the service names one
+  @$pb.TagNumber(5)
+  $core.String get city => $_getSZ(4);
+  @$pb.TagNumber(5)
+  set city($core.String value) => $_setString(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasCity() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearCity() => $_clearField(5);
 }
 
 const $core.bool _omitFieldNames =
