@@ -439,7 +439,7 @@ void main() {
       expect(Directory('$config/autostart').existsSync(), isFalse);
       expect(ran, isEmpty);
     });
-  });
+  }, skip: Platform.isLinux ? false : 'the XDG entry, its mode and chmod are of Linux alone');
 
   group('autostart on Windows', () {
     late List<List<String>> ran;
