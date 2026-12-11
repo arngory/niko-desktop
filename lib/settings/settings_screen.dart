@@ -92,7 +92,7 @@ class SettingsScreen extends StatefulWidget {
 }
 
 /// The sections, in the canvas's order.
-enum _Section { general, connection, dns, programs, inbound, experiments, log, backup, about }
+enum _Section { general, connection, dns, programs, inbound, experiments, dpi, log, backup, about }
 
 /// A dialog of a settings row: a daemon value row (fields or domain strategies) or the window's language choice.
 class _Dialog {
@@ -314,6 +314,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _Section.programs => _s.setPrograms,
         _Section.inbound => _s.setInboundMenu,
         _Section.experiments => _s.setExperiments,
+        _Section.dpi => _s.dpiTitle,
         _Section.log => _s.setLog,
         _Section.backup => _s.backupSection,
         _Section.about => _s.setAboutMenu,
@@ -355,6 +356,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
   String _programs() {
     final count = {for (final line in _v.text('programs').split('\n')) if (line.trim().isNotEmpty) line.trim()}.length;
     return count == 0 ? _s.setProgramsNone : _s.programsCount(count);
+  }
+
+  String _forwards() {
+    final count = _v.text('forwards').split('\n').where((line) => line.trim().isNotEmpty).length;
+    return count == 0 ? _s.setForwardsNone : _s.forwardsCount(count);
   }
 
   String _login() {
@@ -522,7 +528,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
           _switch('enableFakeDns', _s.setFakeIp, sub: _s.setInVpn),
           _value(_s.setStrategy, _strategySummary(), _Dialog(_s.setStrategy, const [], strategies: true), mono: false),
           _switch('dnsOptimisticCache', _s.setOptimisticCache),
+          _switch('enableDnsRouting', _s.setDnsRouting, sub: _s.setDnsRoutingSub),
           _switch('bypassLanInCore', _s.setLanDirect),
+          _value(
+            _s.setRuleSetsUpdate,
+            _s.hoursEvery(_v.text('ruleSetUpdateHours')),
+            _Dialog(_s.setRuleSetsUpdate, [('ruleSetUpdateHours', _s.setRuleSetsUpdate, FieldInput.port)],
+                hint: _s.setRuleSetsUpdateHint),
+            mono: false,
+          ),
         ]),
         // D-RULES-06: as the phone's apps through the VPN, a rule by program ahead of the rules (D-RULES-02)
         _section(_Section.programs, _s.setPrograms, [
@@ -556,12 +570,37 @@ class _SettingsScreenState extends State<SettingsScreen> {
             divider: true,
           ),
           if (_v.flag('allowAccess')) ..._lanLogin(),
+          _value(
+            _s.setForwards,
+            _forwards(),
+            _Dialog(_s.setForwards, [('forwards', _s.setForwards, FieldInput.lines)], hint: _s.setForwardsHint),
+            mono: false,
+          ),
         ]),
         _section(_Section.experiments, _s.setExperiments, [
           _switch('refuseQuicOverStreams', _s.setRefuseQuic, divider: false),
           _switch('icmpNoLocalReply', _s.setNoPingReply),
           _switch('trafficSniffing', _s.setSniffing),
           _switch('resolveDestination', _s.setResolveDestination),
+          _switch('icmpThroughNode', _s.setIcmpNode, sub: _s.setIcmpNodeSub),
+        ]),
+        // as the phone's DpiScreen: off, a ready-made strategy, or a ByeDPI string of the user's
+        _section(_Section.dpi, _s.setDpiDirect, [
+          NikoTextRow(title: _s.dpiTitle, sub: _s.setDpiAbout),
+          _choice('dpiDirect', _s.dpiMode, [('0', _s.dpiOff), ('1', _s.dpiPreset), ('2', _s.dpiCustom)], cell: 96),
+          if (_v.text('dpiDirect') == '1')
+            _choice(
+              'dpiDirectPreset',
+              _s.dpiStrategy,
+              [for (final p in const ['tlsrec_sni', 'split_sni', 'disoob_sld', 'disorder_1']) (p, _s.dpiPresetName(p))],
+              cell: 168,
+            ),
+          if (_v.text('dpiDirect') == '2')
+            _value(
+              _s.dpiCustomLabel,
+              _v.text('dpiDirectCustom').isEmpty ? _s.dpiCustomNone : _v.text('dpiDirectCustom'),
+              _Dialog(_s.dpiCustomLabel, [('dpiDirectCustom', _s.dpiCustomLabel, FieldInput.text)], hint: _s.dpiCustomHelp),
+            ),
         ]),
         _section(_Section.log, _s.setLog, [
           _choice('logLevel', _s.setLogLevel,

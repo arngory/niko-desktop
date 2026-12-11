@@ -114,6 +114,8 @@ void main() {
     await tester.tap(find.text('VPN'));
     await tester.pump();
     expect(values.text('serviceMode'), 'vpn');
+    await tester.ensureVisible(find.text('debug'));
+    await tester.pump();
     await tester.tap(find.text('debug'));
     await tester.pump();
     expect(values.text('logLevel'), '3');
@@ -424,12 +426,49 @@ void main() {
     expect((weight('Журнал'), weight('Общие')), (FontWeight.w600, FontWeight.w400));
   });
 
+  testWidgets('the phone\'s settings the window lacked: DNS routing, rule sets, ping through the node, DPI, forwards',
+      (tester) async {
+    final values = defaults();
+    values.setText('ruleSetUpdateHours', '24');
+    values.setText('forwards', 'tcp:8080=10.0.0.5:80\n\nudp:5353=1.1.1.1:53');
+    await show(tester, values);
+    expect(find.text('раз в 24 ч'), findsOneWidget);
+    expect(find.text('строк: 2'), findsOneWidget, reason: 'the empty line not counted');
+    for (final (title, key) in [('DNS-маршрутизация', 'enableDnsRouting'), ('ping через узел', 'icmpThroughNode')]) {
+      await tester.ensureVisible(find.text(title));
+      await tester.pump();
+      await tester.tap(find.text(title));
+      await tester.pump();
+      expect(values.flag(key), isTrue, reason: key);
+    }
+    // the strategy and the string show only with their mode
+    expect(find.text('Стратегия'), findsNothing);
+    expect(find.text('Строка ByeDPI'), findsNothing);
+    await tester.ensureVisible(find.text('Готовая'));
+    await tester.pump();
+    await tester.tap(find.text('Готовая'));
+    await tester.pump();
+    expect(values.text('dpiDirect'), '1');
+    expect(find.text('Стратегия'), findsOneWidget);
+    await tester.ensureVisible(find.text('Разрез у SNI'));
+    await tester.pump();
+    await tester.tap(find.text('Разрез у SNI'));
+    await tester.pump();
+    expect(values.text('dpiDirectPreset'), 'split_sni');
+    await tester.tap(find.text('Своя'));
+    await tester.pump();
+    expect(find.text('Стратегия'), findsNothing);
+    expect(find.text('Строка ByeDPI'), findsOneWidget);
+    expect(find.text('не задана'), findsOneWidget);
+  });
+
   testWidgets('narrow: no menu, nothing overflows; English', (tester) async {
     await show(tester, defaults(), size: const Size(560, 900), locale: 'en');
     expect(tester.takeException(), isNull);
     expect(find.text('Inbound for other programs'.toUpperCase()), findsOneWidget);
     expect(find.text('Experiments'), findsNothing, reason: 'the menu is for a wide window');
-    expect(find.byType(NikoChoiceRow<String>), findsNWidgets(6));
+    // theme, mode, TUN, IPv6, programs, DPI bypass, log level
+    expect(find.byType(NikoChoiceRow<String>), findsNWidgets(7));
   });
 
   testWidgets('theme and language rows stay available without daemon; language dialog notifies callback', (tester) async {
@@ -614,6 +653,8 @@ void main() {
       daemon.profileBeans[10] = '{"serverAddress":"192.0.2.10","password":"test-password"}';
       final backup = ConfigBackup(() => daemon, saveTo: () => folder, now: () => DateTime(2026, 12, 10, 9, 5, 7));
       await show(tester, defaults(), backup: backup);
+      await tester.ensureVisible(find.text('Сохранить в файл…'));
+      await tester.pump();
       await tester.runAsync(() async => tester.tap(find.text('Сохранить в файл…')));
       await real(tester, () => find.text('Резервная копия сохранена').evaluate().isNotEmpty);
       expect(find.text('Резервная копия сохранена'), findsOneWidget);
@@ -647,6 +688,8 @@ void main() {
         },
       });
       await show(tester, defaults(), backup: ConfigBackup(() => daemon, saveTo: () => folder));
+      await tester.ensureVisible(find.text('Загрузить из файла…'));
+      await tester.pump();
       await tester.tap(find.text('Загрузить из файла…'));
       await tester.pump();
       expect(find.text('Путь к файлу'), findsOneWidget);
@@ -723,6 +766,8 @@ void main() {
         final pickers = runner();
         await show(tester, defaults(), backup: ConfigBackup(() => daemon, saveTo: () => folder), pickers: pickers);
 
+        await tester.ensureVisible(find.text('Загрузить из файла…'));
+        await tester.pump();
         await tester.tap(find.text('Загрузить из файла…'));
         await tester.pump();
         await tester.pump();
@@ -736,6 +781,8 @@ void main() {
         expect(find.byType(NikoDialog), findsNothing, reason: 'cancelled');
 
         chosen = file.path;
+        await tester.ensureVisible(find.text('Загрузить из файла…'));
+        await tester.pump();
         await tester.tap(find.text('Загрузить из файла…'));
         await tester.pump();
         await real(tester, () => find.text('Будет добавлено').evaluate().isNotEmpty);
@@ -755,6 +802,8 @@ void main() {
         await show(tester, defaults(), backup: backup, pickers: pickers);
         expect(find.textContaining('в папку, которую выберете'), findsOneWidget);
 
+        await tester.ensureVisible(find.text('Сохранить в файл…'));
+        await tester.pump();
         await tester.tap(find.text('Сохранить в файл…'));
         await tester.pump();
         await tester.pump();
@@ -764,6 +813,8 @@ void main() {
         expect(folder.listSync(), isEmpty);
 
         chosen = chosenFolder.path;
+        await tester.ensureVisible(find.text('Сохранить в файл…'));
+        await tester.pump();
         await tester.runAsync(() async => tester.tap(find.text('Сохранить в файл…')));
         await real(tester, () => find.text('Резервная копия сохранена').evaluate().isNotEmpty);
         expect(find.textContaining('${chosenFolder.path}${Platform.pathSeparator}niko-backup-20261210-090507.json'),
@@ -776,6 +827,8 @@ void main() {
         final none = DesktopIntegration(channel: const MethodChannel('niko/none'));
         addTearDown(none.dispose);
         await show(tester, defaults(), backup: ConfigBackup(() => daemon, saveTo: () => folder), pickers: none);
+        await tester.ensureVisible(find.text('Загрузить из файла…'));
+        await tester.pump();
         await tester.tap(find.text('Загрузить из файла…'));
         // the channel's "no such method" comes back in real time
         await real(tester, () => find.text('Путь к файлу').evaluate().isNotEmpty);
@@ -784,6 +837,8 @@ void main() {
         await tester.tap(find.text('Отмена'));
         await tester.pump();
         expect(find.textContaining('в «Загрузки»'), findsOneWidget);
+        await tester.ensureVisible(find.text('Сохранить в файл…'));
+        await tester.pump();
         await tester.runAsync(() async => tester.tap(find.text('Сохранить в файл…')));
         await real(tester, () => find.text('Резервная копия сохранена').evaluate().isNotEmpty);
         expect(folder.listSync(), hasLength(1));
@@ -797,6 +852,8 @@ void main() {
         'settings': {'mtu': 1400},
       });
       await show(tester, defaults(), backup: ConfigBackup(() => daemon, saveTo: () => folder));
+      await tester.ensureVisible(find.text('Загрузить из файла…'));
+      await tester.pump();
       await tester.tap(find.text('Загрузить из файла…'));
       await tester.pump();
       await tester.enterText(find.byType(EditableText), file.path);
@@ -824,6 +881,9 @@ const _defaultTexts = {
   'mixedPort': '2080',
   'logLevel': '0',
   'programsMode': '0',
+  // the daemon's own defaults (nikoconf)
+  'ruleSetUpdateHours': '24',
+  'dpiDirect': '0',
 };
 
 /// Values whose store refuses a DNS server it does not know, in the daemon's words.

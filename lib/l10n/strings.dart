@@ -502,6 +502,15 @@ class NikoStrings {
       };
   String get setOptimisticCache => _ru ? 'Оптимистичный кэш' : 'Optimistic cache';
   String get setLanDirect => _ru ? 'Локальная сеть напрямую' : 'The LAN direct';
+  // as the phone's set_dns_routing, set_rule_sets_update
+  String get setDnsRouting => _ru ? 'DNS-маршрутизация' : 'DNS routing';
+  String get setDnsRoutingSub => _ru
+      ? 'Домены правила — через DNS его пути: «Обход» — через прямой DNS'
+      : 'A rule\'s domains through its way\'s DNS: «Bypass» through the direct DNS';
+  String get setRuleSetsUpdate => _ru ? 'Обновление наборов правил' : 'Rule sets update';
+  String hoursEvery(String hours) => _ru ? 'раз в $hours ч' : 'every $hours h';
+  String get setRuleSetsUpdateHint =>
+      _ru ? 'Через сколько часов скачивать наборы снова: от 1 до 720' : 'Hours between the rule sets\' downloads: 1 to 720';
   String get setInbound => _ru ? 'Вход для других программ' : 'Inbound for other programs';
   String get setInboundMenu => _ru ? 'Вход для программ' : 'Inbound';
   String get setLogin => _ru ? 'Пользователь и пароль' : 'User and password';
@@ -510,6 +519,15 @@ class NikoStrings {
   String get setLoginHint =>
       _ru ? 'Без пароля вход открыт. Пустой пользователь — user' : 'With no password, no login is asked. An empty user is “user”';
   String get setLanAccess => _ru ? 'Пускать из локальной сети' : 'Let the LAN in';
+  // NikoService's forwards (arngory/niko#267): the desktop's own
+  String get setForwards => _ru ? 'Перенаправления портов' : 'Port forwards';
+  String get setForwardsNone => _ru ? 'нет' : 'none';
+  String forwardsCount(int count) => _ru ? 'строк: $count' : (count == 1 ? '1 line' : '$count lines');
+  String get setForwardsHint => _ru
+      ? 'По одной в строке: tcp|udp|both:ПОРТ=ХОСТ:ПОРТ — порт на этом компьютере (127.0.0.1 и ::1) ведёт через узел '
+          'на хост. С паролем входа UDP только своему пользователю; всем — слово any-local-user в конце строки'
+      : 'One a line: tcp|udp|both:PORT=HOST:PORT, a port on this computer (127.0.0.1 and ::1) to the host through the '
+          'node. With the inbound\'s password, UDP is its user\'s alone; for every local user, any-local-user at the end';
   // as the phone's inbound_lan_sub: the port open to the network always asks for a login
   String get setLanAccessSub => _ru ? 'Только с пользователем и паролем' : 'Only with the user and the password';
   String get copied => _ru ? 'Скопировано' : 'Copied';
@@ -517,6 +535,36 @@ class NikoStrings {
   String get setExperiments => _ru ? 'Опыты' : 'Experiments';
   String get setRefuseQuic => _ru ? 'QUIC → TCP на потоковых профилях' : 'QUIC → TCP on stream profiles';
   String get setNoPingReply => _ru ? 'Не отвечать на ping за сервер' : 'No ping reply for the server';
+  // as the phone's set_icmp_node
+  String get setIcmpNode => _ru ? 'ping через узел' : 'ping through the node';
+  String get setIcmpNodeSub => _ru
+      ? 'Где узел это умеет: ping и traceroute из VPN идут на узел'
+      : 'Where the node can: the VPN\'s ping and traceroute go to the node';
+  // as the phone's DpiScreen (set_dpi_direct, dpi_*)
+  String get setDpiDirect => _ru ? 'Обход DPI для прямых соединений' : 'DPI bypass for direct connections';
+  String get setDpiAbout => _ru
+      ? 'Режет первый пакет прямого соединения, чтобы DPI не прочёл имя сайта. Действует на правила «Обход», у которых включён «Обход DPI»'
+      : 'Cuts the first packet of a direct connection so that DPI misses the site\'s name. It works on the «Bypass» rules '
+          'that have «DPI bypass» on';
+  String get dpiTitle => _ru ? 'Обход DPI' : 'DPI bypass';
+  String get dpiMode => _ru ? 'Режим' : 'Mode';
+  String get dpiOff => _ru ? 'Выкл.' : 'Off';
+  String get dpiPreset => _ru ? 'Готовая' : 'Ready-made';
+  String get dpiCustom => _ru ? 'Своя' : 'Own';
+  String get dpiStrategy => _ru ? 'Стратегия' : 'Strategy';
+  String dpiPresetName(String preset) => switch (preset) {
+        'tlsrec_sni' => _ru ? 'Записи TLS у SNI' : 'TLS records at SNI',
+        'split_sni' => _ru ? 'Разрез у SNI' : 'Split at SNI',
+        'disoob_sld' => _ru ? 'OOB у SNI с перестановкой' : 'OOB at SNI, reordered',
+        'disorder_1' => _ru ? 'Перестановка первого байта' : 'Reorder the first byte',
+        _ => preset,
+      };
+  String get dpiCustomLabel => _ru ? 'Строка ByeDPI' : 'ByeDPI string';
+  String get dpiCustomNone => _ru ? 'не задана' : 'not set';
+  String get dpiCustomHelp => _ru
+      ? '-s, -d, -o, -q, -r и -e с позициями ByeDPI: 1, -1, 1+s, 0+sm, 2+se, 1:3:5. Фейки (-f, -t), -A и строки nfqws пока не принимаются.'
+      : '-s, -d, -o, -q, -r and -e with ByeDPI positions: 1, -1, 1+s, 0+sm, 2+se, 1:3:5. Fakes (-f, -t), -A and nfqws '
+          'strings are not taken yet.';
   String get setSniffing => _ru ? 'Сниффинг' : 'Sniffing';
   String get setResolveDestination => _ru ? 'Разрешать адрес назначения' : 'Resolve the destination';
   String get setPrograms => _ru ? 'Программы' : 'Programs';
