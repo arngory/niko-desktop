@@ -138,6 +138,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _linksOn = false;
   bool _linksBusy = false;
   bool _linksFailed = false;
+  // the schemes another program handles, left to it by the last turn on
+  List<String> _linksTaken = const [];
 
   @override
   void initState() {
@@ -158,8 +160,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (links == null || _linksBusy) return;
     setState(() => _linksBusy = true);
     var failed = false;
+    var taken = const <String>[];
     try {
-      await links.setEnabled(on);
+      taken = await links.setEnabled(on);
     } catch (_) {
       failed = true;
     }
@@ -168,7 +171,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     setState(() {
       _linksBusy = false;
       _linksOn = now;
-      _linksFailed = failed || now != on;
+      _linksTaken = taken;
+      // every scheme another program's: nothing turned on, and said why instead
+      _linksFailed = failed || (now != on && taken.isEmpty);
     });
   }
 
@@ -213,7 +218,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (widget.links != null)
         NikoSwitchRow(
           title: _s.setLinks,
-          sub: _linksFailed ? _s.setLinksFailed : _s.setLinksSub,
+          sub: _linksFailed
+              ? _s.setLinksFailed
+              : _linksTaken.isNotEmpty
+                  ? _s.setLinksTaken(_linksTaken)
+                  : _s.setLinksSub,
           on: _linksOn,
           enabled: !_linksBusy,
           divider: true,

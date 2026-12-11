@@ -458,6 +458,9 @@ class NikoStrings {
       ? 'sn:// и приглашения узлов. Ссылка откроет «Добавление», добавится только после вашего нажатия'
       : 'sn:// and node invites. A link opens Adding; nothing is added until you press Add';
   String get setLinksFailed => _ru ? 'Обработчик ссылок не изменён' : 'The link handler was not changed';
+  String setLinksTaken(List<String> schemes) => _ru
+      ? 'Заняты другой программой, оставлены ей: ${schemes.join(', ')}'
+      : 'Handled by another program, left to it: ${schemes.join(', ')}';
 
   /// The tray's menu (D-TRAY) and the notifications: the window's short words, a profile's name at most.
   String get trayShow => _ru ? 'Показать окно' : 'Show window';

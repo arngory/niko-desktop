@@ -10,8 +10,9 @@ import 'links.dart';
 abstract class LinkHandlerBackend {
   Future<bool> isEnabled();
 
-  /// Opens the links in [executable]; it is checked first ([AutostartPathError]).
-  Future<void> enable(String executable);
+  /// Opens the links in [executable]; it is checked first ([AutostartPathError]). A scheme another program already
+  /// handles is left to it: those schemes are returned, the rest are registered.
+  Future<List<String>> enable(String executable);
   Future<void> disable();
 }
 
@@ -19,7 +20,8 @@ abstract class LinkHandlerBackend {
 /// XDG_DATA_HOME is not an absolute path), mode 0644, hidden from the menus, with `MimeType=x-scheme-handler/<scheme>;`
 /// for each scheme; then `xdg-mime default` (by its absolute path) makes it the default for them, which writes
 /// `$XDG_CONFIG_HOME/mimeapps.list`. Off removes the entry, and the entry's name from the lines of those schemes in
-/// mimeapps.list; the handler that was the default before is not put back (xdg-mime does not keep it).
+/// mimeapps.list; the handler that was the default before is not put back (xdg-mime does not keep it). A scheme whose
+/// default (`xdg-mime query default`) is another desktop file is left to it: not in the entry, not made the default.
 class LinuxLinkHandler implements LinkHandlerBackend {
   LinuxLinkHandler({
     required this.environment,
@@ -66,8 +68,8 @@ class LinuxLinkHandler implements LinkHandlerBackend {
     return null;
   }
 
-  /// The entry's text for [executable].
-  static String entryText(String executable) => [
+  /// The entry's text for [executable], the handler of [schemes].
+  static String entryText(String executable, [List<String> schemes = linkSchemes]) => [
     '[Desktop Entry]',
     'Type=Application',
     'Name=Niko',
@@ -76,7 +78,7 @@ class LinuxLinkHandler implements LinkHandlerBackend {
     'Exec=${LinuxAutostart.desktopExec(executable)} %u',
     'Terminal=false',
     'NoDisplay=true',
-    'MimeType=${[for (final scheme in linkSchemes) 'x-scheme-handler/$scheme;'].join()}',
+    'MimeType=${[for (final scheme in schemes) 'x-scheme-handler/$scheme;'].join()}',
     '',
   ].join('\n');
 
@@ -86,11 +88,36 @@ class LinuxLinkHandler implements LinkHandlerBackend {
     return file != null && FileSystemEntity.typeSync(file.path, followLinks: false) == FileSystemEntityType.file;
   }
 
+  // the desktop file another program set as the default for [scheme]; null: none, or this entry
+  Future<String?> _otherDefault(String xdgMime, String scheme) async {
+    try {
+      final result = await _run(xdgMime, ['query', 'default', 'x-scheme-handler/$scheme']);
+      final id = '${result.stdout}'.trim();
+      return result.exitCode != 0 || id.isEmpty || id == desktopId ? null : id;
+    } on ProcessException {
+      return null;
+    }
+  }
+
   @override
-  Future<void> enable(String executable) async {
+  Future<List<String>> enable(String executable) async {
     final file = entry;
     if (file == null) throw const FileSystemException('no HOME or XDG_DATA_HOME for the desktop entry');
-    final text = entryText(executable);
+    // checked first: nothing is written for a path that cannot be
+    LinuxAutostart.desktopExec(executable);
+    // without xdg-mime the entry alone: the desktop may then offer it among the handlers, not as the default
+    final xdgMime = _xdgMime();
+    final taken = [
+      if (xdgMime != null)
+        for (final scheme in linkSchemes)
+          if (await _otherDefault(xdgMime, scheme) != null) scheme,
+    ];
+    final free = [
+      for (final scheme in linkSchemes)
+        if (!taken.contains(scheme)) scheme,
+    ];
+    if (free.isEmpty) return taken;
+    final text = entryText(executable, free);
     await file.parent.create(recursive: true);
     final beside = File('${file.path}.new');
     // a leftover beside, a link included, is removed rather than written through
@@ -102,17 +129,12 @@ class LinuxLinkHandler implements LinkHandlerBackend {
       throw FileSystemException('chmod: ${chmod.stderr}'.trim(), beside.path);
     }
     await beside.rename(file.path);
-    // without xdg-mime the entry alone: the desktop may then offer it among the handlers, not as the default
-    final xdgMime = _xdgMime();
-    if (xdgMime == null) return;
-    final result = await _run(xdgMime, [
-      'default',
-      desktopId,
-      for (final scheme in linkSchemes) 'x-scheme-handler/$scheme',
-    ]);
+    if (xdgMime == null) return taken;
+    final result = await _run(xdgMime, ['default', desktopId, for (final scheme in free) 'x-scheme-handler/$scheme']);
     if (result.exitCode != 0) {
       throw ProcessException(xdgMime, const ['default'], '${result.stderr}'.trim(), result.exitCode);
     }
+    return taken;
   }
 
   @override
@@ -172,7 +194,9 @@ class LinuxLinkHandler implements LinkHandlerBackend {
 /// Windows: for each scheme, `HKCU\Software\Classes\<scheme>` (this user's, no administrator; never HKLM) with its
 /// default value `URL:Niko`, `URL Protocol`, and `shell\open\command` = `"<exe>" "%1"`; and a value `NikoLinks` that
 /// marks the key as written by the window. Written and removed by `<SystemRoot>\System32\reg.exe` with its arguments
-/// as they are (no shell). Off deletes only the keys that carry the mark.
+/// as they are (no shell). A scheme whose key this user already has without the mark is another program's: left as
+/// it is, and not registered. Off deletes only the keys that carry the mark. A key of the machine's alone (HKLM) is
+/// not looked at: this user's key overrides it for this user, as Windows has it.
 class WindowsLinkHandler implements LinkHandlerBackend {
   WindowsLinkHandler({Map<String, String>? environment, ProcessRunner? run})
     : reg = WindowsAutostart.regPath(environment ?? Platform.environment),
@@ -199,6 +223,16 @@ class WindowsLinkHandler implements LinkHandlerBackend {
     }
   }
 
+  // this user's key of [scheme] is there, marked or not; one that cannot be asked about counts as there
+  Future<bool> _exists(String scheme) async {
+    try {
+      final result = await _run(reg, ['query', key(scheme)]);
+      return result.exitCode == 0;
+    } on ProcessException {
+      return true;
+    }
+  }
+
   Future<void> _reg(List<String> arguments) async {
     final result = await _run(reg, arguments);
     if (result.exitCode != 0) {
@@ -206,19 +240,25 @@ class WindowsLinkHandler implements LinkHandlerBackend {
     }
   }
 
+  /// On where any scheme carries the mark: those another program had are not the window's to have.
   @override
   Future<bool> isEnabled() async {
     for (final scheme in linkSchemes) {
-      if (!await _marked(scheme)) return false;
+      if (await _marked(scheme)) return true;
     }
-    return true;
+    return false;
   }
 
   @override
-  Future<void> enable(String executable) async {
+  Future<List<String>> enable(String executable) async {
     final open = command(executable);
+    final taken = <String>[];
     try {
       for (final scheme in linkSchemes) {
+        if (!await _marked(scheme) && await _exists(scheme)) {
+          taken.add(scheme);
+          continue;
+        }
         final k = key(scheme);
         // the mark first: whatever follows it, off can find and remove
         await _reg(['add', k, '/v', markName, '/t', 'REG_SZ', '/d', '1', '/f']);
@@ -231,6 +271,7 @@ class WindowsLinkHandler implements LinkHandlerBackend {
       await disable();
       rethrow;
     }
+    return taken;
   }
 
   @override
@@ -272,5 +313,10 @@ class LinkHandler {
 
   Future<bool> isEnabled() => backend.isEnabled();
 
-  Future<void> setEnabled(bool enabled) => enabled ? backend.enable(executable) : backend.disable();
+  /// On: the schemes another program handles, left to it; off: none.
+  Future<List<String>> setEnabled(bool enabled) async {
+    if (enabled) return backend.enable(executable);
+    await backend.disable();
+    return const [];
+  }
 }

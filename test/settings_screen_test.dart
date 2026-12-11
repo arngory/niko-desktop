@@ -550,6 +550,25 @@ void main() {
     await tester.pump();
     expect(row().on, isFalse);
     expect(find.text('Обработчик ссылок не изменён'), findsOneWidget);
+
+    // schemes another program handles: left to it, said in one line under the switch
+    backend
+      ..refuse = false
+      ..taken = ['sn'];
+    await tester.tap(find.text('Открывать ссылки Niko в этом окне'));
+    await tester.pump();
+    await tester.pump();
+    expect(row().on, isTrue);
+    expect(find.text('Заняты другой программой, оставлены ей: sn'), findsOneWidget);
+    await tester.tap(find.text('Открывать ссылки Niko в этом окне'));
+    await tester.pump();
+    await tester.pump();
+    backend.taken = ['sn', 'rcinv1', 'rcinv2', 'rcinv3'];
+    await tester.tap(find.text('Открывать ссылки Niko в этом окне'));
+    await tester.pump();
+    await tester.pump();
+    expect(row().on, isFalse);
+    expect(find.text('Заняты другой программой, оставлены ей: sn, rcinv1, rcinv2, rcinv3'), findsOneWidget);
   });
 
   group('Резервная копия', () {
@@ -871,13 +890,17 @@ class _MemoryLinks implements LinkHandlerBackend {
   String? enabled;
   bool refuse = false;
 
+  /// The schemes another program handles; all of them: nothing is turned on.
+  List<String> taken = const [];
+
   @override
   Future<bool> isEnabled() async => enabled != null;
 
   @override
-  Future<void> enable(String executable) async {
+  Future<List<String>> enable(String executable) async {
     if (refuse) throw const FileSystemException('refused');
-    enabled = executable;
+    if (taken.length < 4) enabled = executable;
+    return taken;
   }
 
   @override

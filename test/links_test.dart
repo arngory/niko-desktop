@@ -337,17 +337,26 @@ void main() {
   group('the links\' handler on Linux', () {
     late Directory home;
     late List<List<String>> ran;
+    // the defaults xdg-mime answers with, by scheme
+    late Map<String, String> defaults;
 
     // chmod is the system's; xdg-mime is never run here: the test's own machine keeps its defaults
     Future<ProcessResult> run(String executable, List<String> arguments) async {
       ran.add([executable, ...arguments]);
-      if (executable.endsWith('xdg-mime')) return ProcessResult(0, 0, '', '');
+      if (executable.endsWith('xdg-mime')) {
+        if (arguments.first == 'query') {
+          final id = defaults[arguments.last.split('/').last];
+          return ProcessResult(0, id == null ? 4 : 0, id == null ? '' : '$id\n', '');
+        }
+        return ProcessResult(0, 0, '', '');
+      }
       return Process.run(executable, arguments);
     }
 
     setUp(() async {
       home = await Directory.systemTemp.createTemp('niko-links-');
       ran = [];
+      defaults = {};
     });
     tearDown(() => home.delete(recursive: true));
 
@@ -380,7 +389,10 @@ void main() {
         ].join('\n'),
       );
       expect(entry.statSync().mode & 0x1ff, 0x1a4); // 0644
-      expect(ran, [
+      expect(ran.take(4), [
+        for (final scheme in linkSchemes) ['/usr/bin/xdg-mime', 'query', 'default', 'x-scheme-handler/$scheme'],
+      ]);
+      expect(ran.skip(4), [
         [LinuxAutostart.chmodPath(), '0644', '--', '${entry.path}.new'],
         [
           '/usr/bin/xdg-mime',
@@ -430,7 +442,35 @@ void main() {
       expect(await links.isEnabled(), isFalse);
       // off twice: nothing to remove, nothing thrown
       await links.setEnabled(false);
-      expect(ran.where((call) => call.first.endsWith('xdg-mime')), hasLength(1), reason: 'only on runs it');
+      expect(ran.where((call) => call.first.endsWith('xdg-mime')), hasLength(5), reason: 'only on runs it');
+    });
+
+    test('a scheme whose default is another program\'s is left to it and said; ours again is not another\'s', () async {
+      defaults = {'sn': 'throne.desktop', 'rcinv1': 'io.niko.niko_desktop-links.desktop'};
+      final links = LinkHandler(backend: backend(), executable: '/opt/niko/niko');
+      final entry = File('${home.path}/data/applications/io.niko.niko_desktop-links.desktop');
+      expect(await links.setEnabled(true), ['sn']);
+      expect(
+        (await entry.readAsString()).split('\n').where((line) => line.startsWith('MimeType=')).single,
+        'MimeType=x-scheme-handler/rcinv1;x-scheme-handler/rcinv2;x-scheme-handler/rcinv3;',
+      );
+      expect(ran.last, [
+        '/usr/bin/xdg-mime',
+        'default',
+        'io.niko.niko_desktop-links.desktop',
+        'x-scheme-handler/rcinv1',
+        'x-scheme-handler/rcinv2',
+        'x-scheme-handler/rcinv3',
+      ]);
+
+      // every one another program's: nothing written at all
+      await links.setEnabled(false);
+      ran.clear();
+      defaults = {for (final scheme in linkSchemes) scheme: 'other.desktop'};
+      expect(await links.setEnabled(true), linkSchemes);
+      expect(entry.existsSync(), isFalse);
+      expect(ran.where((call) => call.length > 1 && call[1] != 'query'), isEmpty);
+      expect(await links.isEnabled(), isFalse);
     });
 
     test('no xdg-mime: the entry alone; a path that is not absolute is refused, nothing written', () async {
@@ -460,6 +500,8 @@ void main() {
   group('the links\' handler on Windows', () {
     late List<List<String>> ran;
     late Set<String> marked;
+    // this user's keys of other programs', never marked
+    late Set<String> foreign;
     String? failOn;
 
     const reg = r'D:\WINDOWS\System32\reg.exe';
@@ -471,12 +513,14 @@ void main() {
       final scheme = key.split(r'\')[3];
       switch (arguments.first) {
         case 'query':
-          return ProcessResult(0, marked.contains(key) ? 0 : 1, '', '');
+          final there = marked.contains(key) || (!arguments.contains('/v') && foreign.contains(key));
+          return ProcessResult(0, there ? 0 : 1, '', '');
         case 'add':
           if (failOn != null && key.endsWith(failOn!)) return ProcessResult(0, 1, '', 'ERROR: Access is denied.');
           if (arguments.contains(WindowsLinkHandler.markName)) marked.add(r'HKCU\Software\Classes\' + scheme);
         case 'delete':
           marked.remove(key);
+          foreign.remove(key);
       }
       return ProcessResult(0, 0, '', '');
     }
@@ -484,6 +528,7 @@ void main() {
     setUp(() {
       ran = [];
       marked = {};
+      foreign = {};
       failOn = null;
     });
 
@@ -494,8 +539,16 @@ void main() {
       );
       expect(await links.isEnabled(), isFalse);
       ran.clear();
-      await links.setEnabled(true);
-      expect(ran.sublist(0, 4), [
+      expect(await links.setEnabled(true), isEmpty);
+      final adds = [
+        for (final call in ran)
+          if (call[1] == 'add') call,
+      ];
+      expect(ran.take(2), [
+        [reg, 'query', r'HKCU\Software\Classes\sn', '/v', 'NikoLinks'],
+        [reg, 'query', r'HKCU\Software\Classes\sn'],
+      ]);
+      expect(adds.sublist(0, 4), [
         [reg, 'add', r'HKCU\Software\Classes\sn', '/v', 'NikoLinks', '/t', 'REG_SZ', '/d', '1', '/f'],
         [reg, 'add', r'HKCU\Software\Classes\sn', '/ve', '/t', 'REG_SZ', '/d', 'URL:Niko', '/f'],
         [reg, 'add', r'HKCU\Software\Classes\sn', '/v', 'URL Protocol', '/t', 'REG_SZ', '/d', '', '/f'],
@@ -511,8 +564,8 @@ void main() {
           '/f',
         ],
       ]);
-      expect(ran, hasLength(16));
-      expect(ran.map((call) => call[2].split(r'\')[3]).toSet(), {'sn', 'rcinv1', 'rcinv2', 'rcinv3'});
+      expect(adds, hasLength(16));
+      expect(adds.map((call) => call[2].split(r'\')[3]).toSet(), {'sn', 'rcinv1', 'rcinv2', 'rcinv3'});
       expect(await links.isEnabled(), isTrue);
 
       // a key of another program's, never marked, stays
@@ -530,6 +583,42 @@ void main() {
         expect(call.join(' '), isNot(contains('HKLM')));
         expect(call.join(' '), isNot(contains('HKEY_LOCAL_MACHINE')));
       }
+    });
+
+    test('a key another program has is left untouched, its scheme said; off leaves it too', () async {
+      foreign = {r'HKCU\Software\Classes\sn', r'HKCU\Software\Classes\rcinv3'};
+      final links = LinkHandler(
+        backend: WindowsLinkHandler(environment: const {'SystemRoot': r'D:\WINDOWS'}, run: run),
+        executable: r'C:\Niko\niko.exe',
+      );
+      expect(await links.setEnabled(true), ['sn', 'rcinv3']);
+      final written = {
+        for (final call in ran)
+          if (call[1] == 'add') call[2].split(r'\')[3],
+      };
+      expect(written, {'rcinv1', 'rcinv2'});
+      expect(marked, {r'HKCU\Software\Classes\rcinv1', r'HKCU\Software\Classes\rcinv2'});
+      expect(await links.isEnabled(), isTrue);
+      // on again: the keys it marked are its own, the others still another program's
+      expect(await links.setEnabled(true), ['sn', 'rcinv3']);
+
+      ran.clear();
+      await links.setEnabled(false);
+      expect(
+        [
+          for (final call in ran)
+            if (call[1] == 'delete') call[2],
+        ],
+        [r'HKCU\Software\Classes\rcinv1', r'HKCU\Software\Classes\rcinv2'],
+      );
+      expect(foreign, {r'HKCU\Software\Classes\sn', r'HKCU\Software\Classes\rcinv3'});
+      expect(await links.isEnabled(), isFalse);
+
+      // every one another program's: nothing written
+      foreign = {for (final scheme in linkSchemes) WindowsLinkHandler.key(scheme)};
+      ran.clear();
+      expect(await links.setEnabled(true), linkSchemes);
+      expect(ran.where((call) => call[1] != 'query'), isEmpty);
     });
 
     test('a write refused half way: what was written is deleted again', () async {
