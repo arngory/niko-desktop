@@ -114,11 +114,11 @@ class ProfilesFeed extends ChangeNotifier {
     final daemon = _link.daemon;
     if (daemon == null) return;
     _subscription = daemon.storeChanges().listen(
-          (change) => _reading = _reading.then((_) => _changed(daemon, change)),
-          onError: (Object e) => _ended(e),
-          onDone: () => _ended(null),
-          cancelOnError: true,
-        );
+      (change) => _reading = _reading.then((_) => _changed(daemon, change)),
+      onError: (Object e) => _ended(e),
+      onDone: () => _ended(null),
+      cancelOnError: true,
+    );
   }
 
   // the profile the daemon says the core runs: the group it is in, for the node of D-MAIN-13
@@ -288,6 +288,16 @@ class ProfilesFeed extends ChangeNotifier {
     return daemon.recognize(text);
   }
 
+  /// What a file's import would add (D-ADD-09); nothing is written.
+  Future<ImportPreview> recognizeFile(ImportFile file) async {
+    final daemon = _link.daemon;
+    if (daemon == null) return const ImportPreview();
+    return daemon.recognizeFile(file);
+  }
+
+  /// Imports a file's profiles into [importGroup] and shows that group, as [add] does: their ids.
+  Future<List<int>> addFile(ImportFile file) => _addWith((daemon, group) => daemon.importFile(file, groupId: group));
+
   /// Imports a subscription's link (D-SUB-01): the daemon makes its group and updates it; that group is shown, and
   /// what its first update did is said. Fails where the group was not made.
   Future<void> addSubscription(String text) async {
@@ -331,7 +341,9 @@ class ProfilesFeed extends ChangeNotifier {
     liveTests = const {};
     _testErrorTimer?.cancel();
     testError = null;
-    _test = daemon.testProfiles(groupId: groupId, url: url).listen(
+    _test = daemon
+        .testProfiles(groupId: groupId, url: url)
+        .listen(
           (result) {
             // a profile the daemon left out (another user's ping to a local address): its last result stands
             if (result.status == TestStatus.untested) return;
@@ -394,11 +406,13 @@ class ProfilesFeed extends ChangeNotifier {
   }
 
   /// Imports an input's profiles into [importGroup] and shows that group: their ids.
-  Future<List<int>> add(String text) async {
+  Future<List<int>> add(String text) => _addWith((daemon, group) => daemon.importLinks(text, groupId: group));
+
+  Future<List<int>> _addWith(Future<List<int>> Function(Daemon daemon, int group) import) async {
     final daemon = _link.daemon;
     if (daemon == null) return const [];
     final target = importGroup;
-    final ids = await daemon.importLinks(text, groupId: target);
+    final ids = await import(daemon, target);
     if (target == 0 && ids.isNotEmpty) {
       // the ungrouped group: where the daemon put them
       final ungrouped = groups.where((g) => g.ungrouped).firstOrNull;

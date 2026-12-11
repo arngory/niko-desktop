@@ -254,10 +254,10 @@ void main() {
       await tester.tap(find.text('Из файла…'));
       await settle(tester, () => field(tester).isNotEmpty);
       expect(runner.calls.where((c) => c.method == 'pickFile').single.arguments, {
-        'title': 'Файл со ссылками',
-        'filter': 'Текстовые файлы',
+        'title': 'Файл со ссылками или конфигами',
+        'filter': 'Ссылки, WireGuard (.conf, .zip), Clash, JSON',
         'all': 'Все файлы',
-        'extensions': ['txt'],
+        'extensions': ['txt', 'zip', 'conf', 'yaml', 'yml', 'json'],
       });
       expect(field(tester), '$_vless\n$_sn');
       expect(find.text('ПРОФИЛЕЙ В ССЫЛКЕ: 2'), findsOneWidget);
@@ -266,6 +266,44 @@ void main() {
       await tester.tap(find.text('Добавить: 2'));
       await settle(tester);
       expect(daemon.profileRows.length, before + 2);
+    });
+
+    testWidgets('«Из файла…»: a .conf goes to the daemon whole, shown by its name; removed, the field is back', (
+      tester,
+    ) async {
+      await show(tester);
+      await tester.tap(find.text('Узлы'));
+      await settle(tester);
+      await tester.tap(find.bySemanticsLabel('Добавить'));
+      await settle(tester);
+      // the test daemon reads a file as its links; the real one reads a .conf as WireGuard's
+      final file = File('${folder.path}/home.conf');
+      await tester.runAsync(() => file.writeAsString('$_vless\n'));
+      runner.chosen = file.path;
+      final before = daemon.profileRows.length;
+
+      await tester.tap(find.text('Из файла…'));
+      await settle(tester, () => find.text('ПРОФИЛЕЙ В ССЫЛКЕ: 1').evaluate().isNotEmpty);
+      expect(find.text('Файл home.conf'), findsOneWidget);
+      expect(find.byType(EditableText), findsNothing, reason: 'the file in place of the field');
+      expect(daemon.filesRecognized, ['home.conf']);
+      expect(daemon.profileRows.length, before, reason: 'nothing added before the press');
+
+      await tester.tap(find.text('Добавить: 1'));
+      await settle(tester);
+      expect(daemon.filesImported, ['home.conf']);
+      expect(daemon.profileRows.length, before + 1);
+
+      // again, and removed: the field, empty, with nothing to add
+      await tester.tap(find.bySemanticsLabel('Добавить'));
+      await settle(tester);
+      await tester.tap(find.text('Из файла…'));
+      await settle(tester, () => find.text('Убрать файл').evaluate().isNotEmpty);
+      await tester.tap(find.text('Убрать файл'));
+      await settle(tester);
+      expect(find.text('Файл home.conf'), findsNothing);
+      expect(field(tester), isEmpty);
+      expect(addButton(tester).onPressed, isNull);
     });
 
     testWidgets('«Из файла…»: a file over 1 MiB is said so and nothing is put in the field', (tester) async {

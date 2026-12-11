@@ -780,6 +780,14 @@ enum ImportKind { nothing, profiles, subscription, node }
 enum ConnectMode { proxy, vpn }
 
 /// What an import of an input would add: the profiles as rows without ids, or a subscription's link.
+/// A file picked to import whole (D-ADD-09): its name, which says what it is (a .zip), and its bytes.
+class ImportFile {
+  const ImportFile(this.name, this.bytes);
+
+  final String name;
+  final List<int> bytes;
+}
+
 class ImportPreview {
   const ImportPreview({this.kind = ImportKind.nothing, this.profiles = const [], this.subscription = '', this.node});
 
@@ -1054,6 +1062,10 @@ abstract interface class Daemon {
   /// What an input is and what its import would add; nothing is written (NikoService.Recognize).
   Future<ImportPreview> recognize(String text);
 
+  /// What a file's import would add, read as the app reads a file: a .zip entry by entry, a WireGuard .conf, a Clash
+  /// config, JSON, links (NikoService.Recognize with the file); nothing is written.
+  Future<ImportPreview> recognizeFile(ImportFile file);
+
   /// A profile with its bean (NikoService.GetProfile).
   Future<SavedProfile> profile(int id);
 
@@ -1093,6 +1105,10 @@ abstract interface class Daemon {
   /// profiles added. Fails with the daemon's code and words where it imported nothing: no link it reads, or a
   /// node's invite, whose import comes later.
   Future<List<int>> importLinks(String text, {int groupId = 0});
+
+  /// Imports a file's profiles as [recognizeFile] reads them into a group ([groupId] 0: the ungrouped one), D-ADD-09:
+  /// the ids of the profiles added; fails as [importLinks] does.
+  Future<List<int>> importFile(ImportFile file, {int groupId = 0});
 
   /// Imports a subscription's link (NikoService.Import, D-SUB-01): the daemon makes a group of the subscription and
   /// updates it. The result names the group, there also where its first update failed (the result's code and words).
@@ -1711,8 +1727,14 @@ class GrpcDaemon implements Daemon {
       );
 
   @override
-  Future<ImportPreview> recognize(String text) async {
-    final preview = await _niko.recognize(niko.ImportInput(text: text), options: _short);
+  Future<ImportPreview> recognize(String text) => _recognize(niko.ImportInput(text: text));
+
+  @override
+  Future<ImportPreview> recognizeFile(ImportFile file) =>
+      _recognize(niko.ImportInput(file: file.bytes, fileName: file.name));
+
+  Future<ImportPreview> _recognize(niko.ImportInput input) async {
+    final preview = await _niko.recognize(input, options: _short);
     return ImportPreview(
       kind: switch (preview.kind) {
         niko.ImportPreview_Kind.PROFILES => ImportKind.profiles,
@@ -1803,11 +1825,15 @@ class GrpcDaemon implements Daemon {
       );
 
   @override
-  Future<List<int>> importLinks(String text, {int groupId = 0}) async {
-    final request = niko.ImportRequest(
-      input: niko.ImportInput(text: text),
-      groupId: Int64(groupId),
-    );
+  Future<List<int>> importLinks(String text, {int groupId = 0}) =>
+      _importProfiles(niko.ImportInput(text: text), groupId);
+
+  @override
+  Future<List<int>> importFile(ImportFile file, {int groupId = 0}) =>
+      _importProfiles(niko.ImportInput(file: file.bytes, fileName: file.name), groupId);
+
+  Future<List<int>> _importProfiles(niko.ImportInput input, int groupId) async {
+    final request = niko.ImportRequest(input: input, groupId: Int64(groupId));
     // the task's steps, then its result: the last, done
     niko.TaskProgress? result;
     await for (final progress in _niko.import(request, options: _long)) {

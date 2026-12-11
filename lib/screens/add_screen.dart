@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io' show FileSystemException;
 
 import 'package:flutter/services.dart';
@@ -54,6 +55,10 @@ class _AddScreenState extends State<AddScreen> {
   String _error = '';
   // why the file picked was not read
   String _fileError = '';
+  // a file picked to import whole (isImportFile), in place of the field's text; null: the field's
+  ImportFile? _file;
+  // _file's preview came
+  bool _fileRecognized = false;
   bool _busy = false;
   Timer? _wait;
 
@@ -76,6 +81,7 @@ class _AddScreenState extends State<AddScreen> {
   // what the text is, asked of the daemon once typing pauses; an answer for an older text is dropped
   void _changed() {
     _wait?.cancel();
+    if (_file != null) return;
     _wait = Timer(const Duration(milliseconds: 250), () async {
       final text = _text.text;
       try {
@@ -109,7 +115,7 @@ class _AddScreenState extends State<AddScreen> {
         title: strings.addFileTitle,
         filter: strings.addFileFilter,
         all: strings.allFiles,
-        extensions: const ['txt'],
+        extensions: const ['txt', ...importFileExtensions],
       );
     } on NoPicker {
       // no picker in this runner: the button goes
@@ -118,25 +124,71 @@ class _AddScreenState extends State<AddScreen> {
     }
     if (path == null || !mounted) return;
     try {
+      if (isImportFile(path)) {
+        await _chooseFile(ImportFile(fileName(path), await readFileBytes(path)));
+        return;
+      }
       final text = await readLinksFile(path);
-      if (mounted) _text.text = text.trim();
+      if (mounted) {
+        _clearFile();
+        _text.text = text.trim();
+      }
     } on LinksFileException catch (e) {
-      if (mounted) setState(() => _fileError = strings.addFileProblem(e.problem));
+      if (mounted) setState(() => _fileError = strings.addFileProblem(e.problem, cap: e.cap));
     } on FileSystemException catch (e) {
       if (mounted) setState(() => _fileError = e.message);
     }
   }
 
+  // a file to import whole: what it would add, asked of the daemon
+  Future<void> _chooseFile(ImportFile file) async {
+    if (!mounted) return;
+    _wait?.cancel();
+    setState(() {
+      _file = file;
+      _fileRecognized = false;
+      _preview = const ImportPreview();
+      _error = '';
+      _pinNeeded = null;
+    });
+    try {
+      final preview = await widget.feed.recognizeFile(file);
+      if (!mounted || !identical(_file, file)) return;
+      setState(() {
+        _preview = preview;
+        _fileRecognized = true;
+      });
+    } catch (e) {
+      if (mounted && identical(_file, file)) setState(() => _error = '$e');
+    }
+  }
+
+  // back to the field: what it holds is asked of the daemon again
+  void _clearFile() {
+    if (_file == null) return;
+    setState(() {
+      _file = null;
+      _fileRecognized = false;
+      _preview = const ImportPreview();
+      _recognized = '';
+      _error = '';
+    });
+    _changed();
+  }
+
   Future<void> _add() async {
     setState(() => _busy = true);
+    final file = _file;
+    // a file's text, for what is not its profiles: a node's package, a subscription's link
+    final text = file == null ? _text.text : utf8.decode(file.bytes, allowMalformed: true);
     try {
       if (_preview.kind == ImportKind.subscription) {
-        await widget.feed.addSubscription(_text.text);
+        await widget.feed.addSubscription(file == null ? text : _preview.subscription);
         if (mounted) widget.onDone(1);
         return;
       }
       if (_preview.kind == ImportKind.node) {
-        final result = await widget.feed.addNode(_text.text, pin: _pin.text.trim());
+        final result = await widget.feed.addNode(text, pin: _pin.text.trim());
         if (!mounted) return;
         if (result.pin != null) {
           setState(() {
@@ -157,7 +209,7 @@ class _AddScreenState extends State<AddScreen> {
         });
         return;
       }
-      final ids = await widget.feed.add(_text.text);
+      final ids = file == null ? await widget.feed.add(text) : await widget.feed.addFile(file);
       if (mounted) widget.onDone(ids.length);
     } catch (e) {
       if (mounted) {
@@ -174,7 +226,8 @@ class _AddScreenState extends State<AddScreen> {
     final colors = NikoTheme.of(context);
     final strings = NikoStrings.of(Localizations.localeOf(context));
     final rows = _preview.kind == ImportKind.profiles ? _preview.profiles : const <ProfileRow>[];
-    final current = _recognized.trim().isNotEmpty && _recognized == _text.text;
+    final file = _file;
+    final current = file != null ? _fileRecognized : _recognized.trim().isNotEmpty && _recognized == _text.text;
     final subscription = current && _preview.kind == ImportKind.subscription;
     final node = current && _preview.kind == ImportKind.node ? _preview.node : null;
     final askPin = node != null && node.invite && (node.pinRequired || _pinNeeded != null);
@@ -198,10 +251,20 @@ class _AddScreenState extends State<AddScreen> {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Expanded(
-                    child: NikoTextField(label: strings.addField, placeholder: 'vless://…', controller: _text),
+                    child: file == null
+                        ? NikoTextField(label: strings.addField, placeholder: 'vless://…', controller: _text)
+                        : NikoBanner(
+                            icon: NikoIcons.plus,
+                            title: strings.addFileChosen(file.name),
+                            text: strings.addFileSize(file.bytes.length),
+                          ),
                   ),
+                  if (file != null) ...[
+                    const SizedBox(width: NikoSpace.s3),
+                    NikoGhostButton(label: strings.addFileClear, onPressed: _clearFile),
+                  ],
                   const SizedBox(width: NikoSpace.s3),
-                  NikoTonalButton(label: strings.addPaste, onPressed: _paste),
+                  if (file == null) NikoTonalButton(label: strings.addPaste, onPressed: _paste),
                   if (widget.pickers?.hasPickers ?? false) ...[
                     const SizedBox(width: NikoSpace.s3),
                     NikoTonalButton(label: strings.addFromFile, onPressed: () => unawaited(_fromFile(strings))),
@@ -223,7 +286,11 @@ class _AddScreenState extends State<AddScreen> {
               ],
               if (current) ...[
                 if (subscription)
-                  NikoBanner(icon: NikoIcons.plus, title: strings.addSubscriptionFound, text: strings.addSubscriptionText)
+                  NikoBanner(
+                    icon: NikoIcons.plus,
+                    title: strings.addSubscriptionFound,
+                    text: strings.addSubscriptionText,
+                  )
                 else if (node != null)
                   _NodeFound(
                     node: node,
@@ -239,7 +306,8 @@ class _AddScreenState extends State<AddScreen> {
                   NikoSection(
                     overline: strings.addFound(rows.length),
                     rows: [
-                      for (final row in rows) NikoInfoRow(title: row.name, value: '${typeLabel(row.type)} · ${row.address}'),
+                      for (final row in rows)
+                        NikoInfoRow(title: row.name, value: '${typeLabel(row.type)} · ${row.address}'),
                     ],
                   ),
                 const SizedBox(height: NikoSpace.s6),
@@ -250,14 +318,12 @@ class _AddScreenState extends State<AddScreen> {
                     label: node != null
                         ? strings.addNodeButton
                         : subscription
-                            ? strings.addSubscriptionButton
-                            : rows.isEmpty
-                                ? strings.add
-                                : strings.addButton(rows.length),
-                    onPressed: (rows.isEmpty && !subscription && node == null) ||
-                            (askPin && !pinOk) ||
-                            _busy ||
-                            _recognized != _text.text
+                        ? strings.addSubscriptionButton
+                        : rows.isEmpty
+                        ? strings.add
+                        : strings.addButton(rows.length),
+                    onPressed:
+                        (rows.isEmpty && !subscription && node == null) || (askPin && !pinOk) || _busy || !current
                         ? null
                         : _add,
                   ),
@@ -300,20 +366,25 @@ class _NodeFound extends StatelessWidget {
     final text = [
       node.invite ? strings.addNodeInviteText(node.host) : strings.addNodeDeviceText(node.host),
       if (node.dnsName.isNotEmpty) strings.addNodeName(node.dnsName),
-      if (node.expires > 0) strings.addNodeExpires(formatMoment(DateTime.fromMillisecondsSinceEpoch(node.expires * 1000))),
+      if (node.expires > 0)
+        strings.addNodeExpires(formatMoment(DateTime.fromMillisecondsSinceEpoch(node.expires * 1000))),
     ].join(' · ');
     final needed = pinNeeded;
     final pinNote = needed == null
         ? strings.addNodePinHint
         : needed.wrong
-            ? strings.addNodePinWrong(needed.left)
-            : needed.left >= 0
-                ? '${strings.addNodePinHint} · ${strings.addNodePinLeft(needed.left)}'
-                : strings.addNodePinHint;
+        ? strings.addNodePinWrong(needed.left)
+        : needed.left >= 0
+        ? '${strings.addNodePinHint} · ${strings.addNodePinLeft(needed.left)}'
+        : strings.addNodePinHint;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        NikoBanner(icon: NikoIcons.plus, title: node.invite ? strings.addNodeInvite : strings.addNodeDevice, text: text),
+        NikoBanner(
+          icon: NikoIcons.plus,
+          title: node.invite ? strings.addNodeInvite : strings.addNodeDevice,
+          text: text,
+        ),
         if (node.replaces) ...[
           const SizedBox(height: NikoSpace.s3),
           NikoBanner(
