@@ -148,6 +148,8 @@ class TracedDaemon implements Daemon {
   @override
   Future<List<GroupRow>> groups() => _inner.groups();
   @override
+  Future<GroupRow> saveGroup(GroupRow group) => _inner.saveGroup(group);
+  @override
   Future<TaskResult> importSubscription(String text) => _inner.importSubscription(text);
   @override
   Future<TaskResult> refreshSubscription(int groupId) => _inner.refreshSubscription(groupId);

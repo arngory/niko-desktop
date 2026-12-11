@@ -133,6 +133,10 @@ class FakeDaemonServer {
   final saves = <nk.Profile>[];
   GrpcError? saveRefusal;
 
+  /// NikoService's groups as ListGroups and SaveGroup see them: the stored ones, and each save the window made.
+  final groups = <nk.Group>[];
+  final groupSaves = <nk.Group>[];
+
   /// The store says RULE_SETS (or another kind) changed, to the windows watching it.
   void storeChanged(nk.Change_Kind kind) => _storeChanges.add(nk.Change(kind: kind));
 
@@ -522,6 +526,23 @@ class _Niko extends nk.NikoServiceBase {
     daemon.ruleSetRequests.add(request);
     if (daemon.ruleSetsRefusal case final refusal?) throw refusal;
     yield daemon.ruleSetsResult ?? nk.TaskProgress(done: true, line: 'rule-sets: ${request.items.length} fetched');
+  }
+
+  @override
+  Future<nk.GroupList> listGroups(ServiceCall call, nk.Empty request) async => nk.GroupList(groups: daemon.groups);
+
+  // a new group (id 0) at the end, or the one of its id where it is
+  @override
+  Future<nk.Group> saveGroup(ServiceCall call, nk.Group request) async {
+    daemon.groupSaves.add(request);
+    final saved = request.deepCopy()..id = request.id != 0 ? request.id : Int64(50 + daemon.groups.length);
+    final at = daemon.groups.indexWhere((g) => g.id == saved.id);
+    if (at < 0) {
+      daemon.groups.add(saved);
+    } else {
+      daemon.groups[at] = saved;
+    }
+    return saved;
   }
 
   @override
