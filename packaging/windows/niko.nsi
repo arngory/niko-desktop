@@ -29,6 +29,9 @@ CRCCheck force
 
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Niko"
 
+; the version the list of programs had when the installer began
+Var VersionBefore
+
 Name "Niko"
 OutFile "${OUTPUT}"
 BrandingText "Niko ${VERSION}"
@@ -36,7 +39,8 @@ InstallDir "$PROGRAMFILES64\Niko"
 ShowInstDetails nevershow
 ShowUninstDetails nevershow
 
-; the daemon's InstallUpdate takes an installer of the product "Niko" with a version of three numbers
+; the daemon's InstallUpdate asks for the product "Niko" and a version of three numbers. It takes no installer of ours
+; yet: it compares that version with the core's, not with the window's (experimental/boxdd/update_windows.go)
 VIProductVersion "${VERSION}.0"
 VIAddVersionKey "ProductName" "Niko"
 VIAddVersionKey "ProductVersion" "${VERSION}"
@@ -105,18 +109,27 @@ FunctionEnd
 !insertmacro StopNiko ""
 !insertmacro StopNiko "un."
 
+; $INSTDIR.unfinished: what is in $INSTDIR is no whole installation, from the first file written until the service of it
+; runs. Beside the directory, as administrators' alone as it: one that lies in it goes with it
+!define UNFINISHED "$INSTDIR.unfinished"
+
 ; An installation there is set aside whole, tried for ten seconds: a directory with a file open in it cannot be renamed,
-; so either all of it moves or nothing is touched. $0: 1 when nothing is in the way. One set aside by an installer that
-; was cut short, with none in its place, stays: it is what PutBack has
+; so either all of it moves or nothing is touched. $0: 1 when nothing is in the way. The one set aside by an installer
+; that was cut short stays, and what that installer left in its place goes: PutBack has it still
 Function SetAside
   ${If} ${FileExists} "$INSTDIR\*.*"
+  ${AndIfNot} ${FileExists} "${UNFINISHED}"
     RMDir /r "$INSTDIR.old"
   ${EndIf}
   StrCpy $0 1
   StrCpy $1 0
   ${While} ${FileExists} "$INSTDIR\*.*"
     ClearErrors
-    Rename "$INSTDIR" "$INSTDIR.old"
+    ${If} ${FileExists} "${UNFINISHED}"
+      RMDir /r "$INSTDIR"
+    ${Else}
+      Rename "$INSTDIR" "$INSTDIR.old"
+    ${EndIf}
     ${IfNot} ${Errors}
       Return
     ${EndIf}
@@ -129,8 +142,6 @@ Function SetAside
   ${EndWhile}
 FunctionEnd
 
-; An update that fails, SYSTEM's with nobody to see it above all, leaves no computer without Niko: the version before in
-; its place (PutBack), its service running again
 Function StartAgain
   ${If} ${FileExists} "$INSTDIR\resources\daemon\niko-daemon.exe"
     nsExec::ExecToLog '"$INSTDIR\resources\daemon\niko-daemon.exe" service start'
@@ -138,12 +149,39 @@ Function StartAgain
   ${EndIf}
 FunctionEnd
 
+; An update that fails, SYSTEM's with nobody to see it above all, leaves no computer without Niko: the version before in
+; its place, in the list of programs, and its service installed anew by it (the failed one may have changed it) and
+; running. Does nothing where no version was set aside, and the second time
 Function PutBack
-  ${If} ${FileExists} "$INSTDIR.old\*.*"
-    RMDir /r "$INSTDIR"
-    Rename "$INSTDIR.old" "$INSTDIR"
-    Call StartAgain
+  ${IfNot} ${FileExists} "${UNFINISHED}"
+  ${OrIfNot} ${FileExists} "$INSTDIR.old\*.*"
+    Return
   ${EndIf}
+  SetOutPath "$TEMP"
+  Call StopNiko
+  StrCpy $1 0
+  ${Do}
+    RMDir /r "$INSTDIR"
+    ClearErrors
+    Rename "$INSTDIR.old" "$INSTDIR"
+    ${IfNot} ${Errors}
+      Delete "${UNFINISHED}"
+      ${If} $VersionBefore != ""
+        WriteRegStr HKLM "${UNINSTALL_KEY}" "DisplayVersion" "$VersionBefore"
+      ${EndIf}
+      nsExec::ExecToLog '"$INSTDIR\resources\daemon\niko-daemon.exe" service install'
+      Pop $0
+      Return
+    ${EndIf}
+    Sleep 500
+    IntOp $1 $1 + 1
+  ${LoopUntil} $1 >= 20
+FunctionEnd
+
+; Every way a started installation fails comes here (Abort; a file that cannot be unpacked, a full disk, which ends the
+; section where it stands with no error to ask for)
+Function .onInstFailed
+  Call PutBack
 FunctionEnd
 
 ; The programs go first, tried for ten seconds: a program that still runs cannot be deleted. $0: 1 when they are gone
@@ -186,6 +224,7 @@ Function .onInit
     Quit
   ${EndIf}
   ReadRegStr $R1 HKLM "${UNINSTALL_KEY}" "DisplayVersion"
+  StrCpy $VersionBefore $R1
   ${If} $R1 != ""
     ${VersionCompare} "$R1" "${VERSION}" $R2
     ${If} $R2 == 1
@@ -211,12 +250,13 @@ Section "Niko"
   ${EndIf}
 
   ClearErrors
+  FileOpen $0 "${UNFINISHED}" w
+  FileClose $0
   SetOverwrite on
   SetOutPath "$INSTDIR"
   File /r "${SOURCE}/*"
   WriteUninstaller "$INSTDIR\uninstall.exe"
   ${If} ${Errors}
-    SetOutPath "$TEMP"
     Call PutBack
     !insertmacro Fail "$(NotCopied)"
   ${EndIf}
@@ -241,8 +281,11 @@ Section "Niko"
   Pop $0
   Pop $1
   ${If} $0 != 0
-    !insertmacro Fail "$(NoService)$\r$\n$1"
+    StrCpy $R3 $1
+    Call PutBack
+    !insertmacro Fail "$(NoService)$\r$\n$R3"
   ${EndIf}
+  Delete "${UNFINISHED}"
   RMDir /r "$INSTDIR.old"
 SectionEnd
 
@@ -267,6 +310,8 @@ Section "un.$(UnProgram)" UnProgramSection
     !insertmacro Fail "$(InUse)"
   ${EndIf}
   RMDir /r "$INSTDIR"
+  RMDir /r "$INSTDIR.old"
+  Delete "${UNFINISHED}"
   Delete "$SMPROGRAMS\Niko.lnk"
   DeleteRegKey HKLM "${UNINSTALL_KEY}"
 
