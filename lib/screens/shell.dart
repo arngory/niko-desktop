@@ -4,7 +4,9 @@ import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/widgets.dart';
 
+import '../admin/admin_model.dart';
 import '../daemon/daemon.dart';
+import '../l10n/admin_strings.dart';
 import '../l10n/strings.dart';
 import '../platform/autostart.dart';
 import '../platform/config_backup.dart';
@@ -32,6 +34,7 @@ import 'connections_screen.dart';
 import 'faq_screen.dart';
 import 'log_screen.dart';
 import 'main_screen.dart';
+import 'node_admin_screen.dart';
 import 'node_rules.dart';
 import 'nodes_screen.dart';
 import 'profile_editor.dart';
@@ -110,6 +113,9 @@ class _NikoShellState extends State<NikoShell> {
 
   /// The profile in the editor, in the section Узлы; null: none.
   ProfileDraft? _editing;
+
+  /// The admin panel of a node, in the section Узлы; null: closed.
+  AdminModel? _admin;
   AppSection _section = AppSection.home;
   late bool _advanced = widget.settings.advanced;
   bool _localeSynced = false;
@@ -129,6 +135,7 @@ class _NikoShellState extends State<NikoShell> {
     _addKey++;
     _adding = true;
     _editing = null;
+    _closeAdmin();
     _faq = false;
     if (_section != AppSection.nodes) {
       _section = AppSection.nodes;
@@ -200,6 +207,7 @@ class _NikoShellState extends State<NikoShell> {
   }
 
   void _detach(ConnectionController controller) {
+    _closeAdmin();
     controller.removeListener(_changed);
     _settings.removeListener(_trayRefresh);
     widget.desktop?.onLink = null;
@@ -278,6 +286,7 @@ class _NikoShellState extends State<NikoShell> {
       _link = null;
       _faq = false;
       _editing = null;
+      _closeAdmin();
     });
     // the section Узлы reads the store anew, as when it was not followed on the main screen
     if (section == AppSection.nodes) _profiles.hide();
@@ -328,6 +337,29 @@ class _NikoShellState extends State<NikoShell> {
   void _openNode(NodeRow node) {
     _show(AppSection.nodes);
     unawaited(_profiles.choose(node.groupId));
+  }
+
+  void _openAdmin(NodeRow node) {
+    final controller = widget.controller, profiles = _profiles;
+    setState(() {
+      _closeAdmin();
+      _admin = AdminModel(
+        node: node,
+        call: (method, body) => switch (controller.daemon) {
+          final daemon? when controller.link == LinkPhase.ready => daemon.nodeAdmin(node.id, method, body),
+          _ => throw AdminError(message: (_strings ?? NikoStrings.of(const Locale('en'))).storeNoLink),
+        },
+        refreshNode: () => profiles.refreshNode(node.id),
+        strings: () => AdminStrings.of(mounted ? Localizations.localeOf(context) : const Locale('en')),
+        now: widget.now,
+      );
+    });
+  }
+
+  // what the panel watches ends with it
+  void _closeAdmin() {
+    _admin?.dispose();
+    _admin = null;
   }
 
   // a stored profile opens once its bean is read; where it is not, the list says why
@@ -428,6 +460,11 @@ class _NikoShellState extends State<NikoShell> {
                           _profiles.save(id: draft.id, groupId: draft.groupId, type: type, beanJson: beanJson),
                       onDone: () => setState(() => _editing = null),
                     ),
+                  _ when _admin != null => NodeAdminScreen(
+                      key: ObjectKey(_admin),
+                      model: _admin!,
+                      onClose: () => setState(_closeAdmin),
+                    ),
                   _ when _adding => AddScreen(
                       key: ValueKey(_addKey),
                       feed: _profiles,
@@ -448,6 +485,7 @@ class _NikoShellState extends State<NikoShell> {
                         _addKey++;
                       }),
                       onEdit: (row) => unawaited(_edit(row)),
+                      onAdmin: state.nikoApi >= AdminModel.api ? _openAdmin : null,
                       onNew: () => setState(() => _editing = ProfileDraft(groupId: _profiles.importGroup)),
                     ),
                 },

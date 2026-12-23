@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:fixnum/fixnum.dart';
@@ -693,10 +694,14 @@ class NodeRow {
     this.clockSkew = 0,
     this.updating = false,
     this.unreadable = false,
+    this.admin = false,
   });
 
   final String id;
   final String host;
+
+  /// This computer is an admin of the node: [Daemon.nodeAdmin] reaches its remote API.
+  final bool admin;
 
   /// Its admin's name for it, else «raycontrol · host»; what its owner tells its users.
   final String name;
@@ -731,6 +736,22 @@ class NodeRow {
 
   /// Its keys were sealed elsewhere: to be imported again.
   final bool unreadable;
+}
+
+/// The node's refusal of a call ([code] is Connect's, [message] the node's words), or a call whose answer was [lost]: it
+/// was sent, and may have taken effect.
+class AdminError implements Exception {
+  const AdminError({this.code = '', this.message = '', this.lost = false});
+
+  final String code;
+  final String message;
+  final bool lost;
+
+  /// A method the node does not have (an older raycontrol).
+  bool get unimplemented => code == 'unimplemented' || code == 'http_404';
+
+  @override
+  String toString() => message.isEmpty ? code : message;
 }
 
 /// What a node's subscription enforces on this computer (rules-v1, NikoService.GetNodeRules): its rules in the order
@@ -1296,6 +1317,11 @@ abstract interface class Daemon {
 
   /// The rules a node's subscription enforces here (NikoService.GetNodeRules, API 17).
   Future<NodeRulesInfo> nodeRules(String id);
+
+  /// A call of a node's admin mode (NikoService.NodeAdminCall, API 17): [method] of the daemon's list with its request,
+  /// in the protobuf JSON mapping. Sent once. The node's refusal, or a lost answer, is thrown as an [AdminError]; the
+  /// daemon's own is the call's, as with any other.
+  Future<Map<String, Object?>> nodeAdmin(String id, String method, [Map<String, Object?> body = const {}]);
 
   /// Checks the nodes' lists against GitHub now, through the user's own running core (API 17): it returns once the
   /// check has begun.
@@ -2088,6 +2114,7 @@ class GrpcDaemon implements Daemon {
           clockSkew: n.clockSkew.toInt(),
           updating: n.updating,
           unreadable: n.unreadable,
+          admin: n.admin,
         ),
       ),
     );
@@ -2155,6 +2182,21 @@ class GrpcDaemon implements Daemon {
                 ipv6: double.parse(r.own.ipv664.toStringUnsigned()) / 18446744073709551616.0,
               ),
       );
+
+  @override
+  Future<Map<String, Object?>> nodeAdmin(String id, String method, [Map<String, Object?> body = const {}]) async {
+    // the daemon's own limit is 90 s; a little over it, so that its answer is the one heard
+    final reply = await _niko.nodeAdminCall(
+      niko.NodeAdminRequest(nodeId: id, method: method, body: body.isEmpty ? '' : jsonEncode(body)),
+      options: CallOptions(timeout: const Duration(seconds: 100)),
+    );
+    if (reply.lost || reply.code.isNotEmpty) {
+      throw AdminError(code: reply.code, message: reply.message, lost: reply.lost);
+    }
+    final Object? answer = reply.body.isEmpty ? const <String, Object?>{} : jsonDecode(reply.body);
+    if (answer is! Map<String, Object?>) throw const FormatException('the node\'s answer is no object');
+    return answer;
+  }
 
   @override
   Future<void> checkNodeRules() => _niko.checkNodeRules(niko.Empty(), options: _short);

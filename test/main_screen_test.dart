@@ -330,7 +330,25 @@ class MemoryDaemon implements Daemon {
   var ruleChecks = 0;
 
   @override
-  Future<NodeRulesInfo> nodeRules(String id) async => nodeRulesOf[id] ?? NodeRulesInfo(nodeId: id);
+  Future<NodeRulesInfo> nodeRules(String id) async {
+    if (nodeRulesError case final e?) throw e;
+    return nodeRulesOf[id] ?? NodeRulesInfo(nodeId: id);
+  }
+
+  /// Why the rules are not read; null: they are.
+  GrpcError? nodeRulesError;
+
+  /// A node's admin API: what each method answers (a function of its request, or an error to throw), and what was asked.
+  final adminAnswers = <String, Object? Function(Map<String, Object?> body)>{};
+  final adminCalls = <(String, Map<String, Object?>)>[];
+
+  @override
+  Future<Map<String, Object?>> nodeAdmin(String id, String method, [Map<String, Object?> body = const {}]) async {
+    adminCalls.add((method, body));
+    final answer = adminAnswers[method];
+    if (answer == null) throw const AdminError(code: 'unimplemented');
+    return answer(body)! as Map<String, Object?>;
+  }
 
   @override
   Future<void> checkNodeRules() async => ruleChecks++;
@@ -1893,6 +1911,168 @@ void main() {
     expect(find.text('Домашний узел'), findsNothing);
   });
 
+  testWidgets('Узлы: the admin panel of a node this computer is an admin of (P-Admin)', (tester) async {
+    await show(tester, brightness: Brightness.light, api: 17);
+    await core(tester, ServicePhase.idle);
+    Future<void> settle() async {
+      for (var i = 0; i < 10; i++) {
+        await tester.pump();
+      }
+    }
+
+    Future<void> press(Pattern what) async {
+      final found = what is RegExp ? find.bySemanticsLabel(what) : find.text(what as String);
+      await tester.ensureVisible(found.first);
+      await settle();
+      await tester.tap(found.first);
+      await settle();
+    }
+
+    daemon.groupRows = [
+      const GroupRow(id: 5, name: 'Домашний узел', profiles: 1, nodeId: 'n1'),
+      const GroupRow(id: 6, name: 'Чужой узел', profiles: 1, nodeId: 'n2'),
+    ];
+    daemon.profileRows = [
+      const ProfileRow(id: 7, groupId: 5, order: 1, type: 'vmess', name: 'REALITY', address: '203.0.113.7:443'),
+      const ProfileRow(id: 8, groupId: 6, order: 1, type: 'vmess', name: 'REALITY', address: '203.0.113.8:443'),
+    ];
+    daemon.nodeRows = [
+      const NodeRow(id: 'n1', host: '203.0.113.7', name: 'Домашний узел', groupId: 5, profiles: 1, subscription: true, updated: 1790000000, admin: true),
+      const NodeRow(id: 'n2', host: '203.0.113.8', name: 'Чужой узел', groupId: 6, profiles: 1, subscription: true, updated: 1790000000),
+    ];
+    daemon.selectedId = 7;
+    daemon.storeEvents.add(const StoreChange(revision: 99, reset: true));
+    await settle();
+
+    Map<String, Object?> attest = {
+      'mode': 'consider',
+      'patchAge': 12,
+      'allow': ['ru-inside-only', 'own:office'],
+      'exempt': ['alice'],
+      'bootKeys': [{'sha256': 'ab' * 32, 'name': 'Pixel 8'}],
+      'haveList': true,
+      'listFetched': '1790000000',
+      'devices': [{'level': 'strongbox', 'rkp': true, 'count': 2}],
+    };
+    daemon.adminAnswers.addAll({
+      'GetStatus': (_) => {
+            'host': '203.0.113.7', 'version': 'v0.37.5', 'nodeId': 'n1', 'name': 'Домашний узел', 'note': 'Без торрентов',
+            'users': '2', 'services': '3', 'activeDevices': '4', 'warnings': ['Hysteria2 hy2-1 has no Brutal ceiling'],
+          },
+      'GetSelf': (_) => {'user': 'alice', 'name': 'pc', 'role': 'admin'},
+      'GetAdminAccess': (_) => {'cidrs': ['198.51.100.0/24']},
+      'GetAppMirror': (_) => {'enabled': true},
+      'GetUpdateStatus': (_) => {'installed': 'v0.37.5', 'latest': 'v0.37.6', 'remote': 'on'},
+      'GetAttest': (_) => attest,
+      'SetAttest': (body) => {'attest': attest = {...attest, 'unattestedDeny': body['unattestedDeny']}},
+      'ListUsers': (_) => {
+            'users': [
+              {'name': 'alice', 'enabled': true, 'services': ['reality', 'hy2']},
+              {
+                'name': 'bob', 'enabled': true, 'services': ['reality'], 'note': 'Сосед', 'expiresAt': '1800000000',
+                'trafficLimitBytes': '50000000000', 'trafficUsedBytes': '12300000000', 'trafficPeriod': 'monthly',
+                'trafficResetDay': 1, 'trafficNextReset': '1798761600',
+              },
+            ],
+          },
+      'ListServices': (_) => {
+            'kinds': ['reality', 'hy2-obfs'],
+            'services': [
+              {'id': '1', 'name': 'reality', 'kind': 'reality', 'enabled': true, 'createdAt': '1780000000', 'settingsJson': '{"rotate_sni": true}'},
+              {'id': '2', 'name': 'hy2', 'kind': 'hy2-obfs', 'enabled': true, 'createdAt': '1780000000'},
+              {'id': '3', 'name': 'xr', 'kind': 'xhttp-reality', 'enabled': true, 'awaitsApply': true, 'createdAt': '1790000000'},
+            ],
+          },
+      'ListDevices': (_) => {
+            'devices': [{'id': 'd1', 'name': 'phone', 'role': 'user', 'registered': true, 'createdAt': '1785000000'}],
+            'invites': [{'id': 'i1', 'name': 'tablet', 'role': 'user', 'expiresAt': '1790086400'}],
+          },
+      'ListAttestedDevices': (_) => {'devices': [{'device': 'phone', 'level': 'strongbox', 'until': '1790600000'}]},
+      'RevokeDevice': (_) => {'user': 'bob', 'device': 'phone', 'credentials': 2},
+      'CreateInvite': (_) => {'inviteCodeShort': 'niko://invite/TEST', 'pin': '123456', 'invite': {'expiresAt': '1790086400'}},
+      'SetUserEnabled': (_) => throw const AdminError(code: 'permission_denied'),
+    });
+
+    // only an admin's node has the button
+    await tester.tap(find.text('Узлы'));
+    await settle();
+    await press('Чужой узел');
+    expect(find.text('Управление узлом'), findsNothing);
+    await press('Домашний узел');
+    await press('Управление узлом');
+    expect(find.text('\u2068Hysteria2 hy2-1 has no Brutal ceiling\u2069'), findsOneWidget);
+    expect(find.text('v0.37.5 → v0.37.6'), findsOneWidget);
+    expect(find.text('Сводки клиентов'), findsNothing, reason: 'the node has none');
+    await picture('admin_light');
+
+    // a user: what they have, their devices with a proof, their services
+    await press(RegExp('^Участники, 2'));
+    await picture('admin_users_light');
+    await press(RegExp('^bob'));
+    expect(find.textContaining('12.3 GB'), findsOneWidget);
+    expect(find.textContaining('подтверждён · StrongBox'), findsOneWidget);
+    await picture('admin_user_light');
+    await press('Доступ включён');
+    expect(find.textContaining('Нода не разрешает это устройству'), findsOneWidget, reason: 'its refusal is said');
+    expect(daemon.adminCalls.last.$2, {'name': 'bob', 'enabled': false});
+
+    // a device is revoked after a question; Escape is a no
+    await press(RegExp(r'^Отозвать phone$'));
+    expect(find.textContaining('Отозвать bob/phone?'), findsOneWidget);
+    await picture('admin_question_light');
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle();
+    expect(find.textContaining('Отозвать bob/phone?'), findsNothing);
+    expect(daemon.adminCalls.where((c) => c.$1 == 'RevokeDevice'), isEmpty);
+    await press(RegExp(r'^Отозвать phone$'));
+    await press('Да');
+    expect(daemon.adminCalls.where((c) => c.$1 == 'RevokeDevice').single.$2, {'id': 'd1'});
+    await press('Закрыть');
+
+    // a limit that is no number stays in its field with why
+    await press(RegExp('^Трафик'));
+    await press('Лимит');
+    await tester.enterText(find.byType(EditableText), 'много');
+    await press('ОК');
+    expect(find.byType(EditableText), findsOneWidget);
+    await picture('admin_field_light');
+    await press('Отмена');
+
+    // an invite: the code and the PIN, and the form's change takes them off
+    await press(RegExp('^Пригласить устройство'));
+    await press('Создать приглашение');
+    expect(find.text('123 456'), findsOneWidget);
+    await picture('admin_invite_light');
+    await press('Админ');
+    expect(find.text('123 456'), findsNothing);
+    await press('Назад');
+    await press('Назад');
+    await press('Назад');
+
+    // the services, one of which waits for root
+    await press(RegExp('^Службы, 3'));
+    expect(find.textContaining('rayctl apply от root'), findsOneWidget);
+    await picture('admin_services_light');
+    await press(RegExp('^reality'));
+    expect(find.text('КЛЮЧИ'), findsOneWidget);
+    await picture('admin_service_light');
+    await press('Назад');
+    await press('Назад');
+
+    // attest: refusing the unproven is asked about
+    await press(RegExp('^Аттестация телефонов'));
+    await picture('admin_attest_light');
+    await press(RegExp('^Отказывать неподтверждённым'));
+    expect(find.textContaining('Отказывать неподтверждённым? Компьютеры'), findsOneWidget);
+    await press('Да');
+    expect(daemon.adminCalls.last.$1, 'SetAttest');
+    expect(daemon.adminCalls.last.$2, {'unattestedDeny': true});
+    await press('Назад');
+    await press('Назад');
+    expect(find.text('Управление узлом'), findsOneWidget, reason: 'back at the node');
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Узлы: the rules a node enforces, their words, the lists and the note of new ones (rules-v1)', (tester) async {
     await show(tester, brightness: Brightness.light, api: 17);
     await core(tester, ServicePhase.idle);
@@ -1994,6 +2174,19 @@ void main() {
     await tester.tap(find.text('Проверить сейчас'));
     await settle();
     expect(daemon.ruleChecks, 1, reason: 'nothing to check through');
+    await tester.tap(find.text('Закрыть'));
+    await settle();
+
+    // rules that are not read are said, and those shown stay; read again after a while
+    daemon.nodeRulesError = const GrpcError.internal('the lists cannot be read');
+    daemon.storeEvents.add(const StoreChange(revision: 102, kind: StoreKind.nodeRules));
+    await settle();
+    expect(find.text('the lists cannot be read'), findsOneWidget);
+    expect(find.text('ПРАВИЛА УЗЛА'), findsOneWidget);
+    daemon.nodeRulesError = null;
+    await tester.pump(const Duration(seconds: 11));
+    await settle();
+    expect(find.text('the lists cannot be read'), findsNothing);
   });
 
   testWidgets('Главная: the node of the selected profile, its term, traffic and last update (D-MAIN-13)', (tester) async {

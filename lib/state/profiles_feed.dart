@@ -183,7 +183,7 @@ class ProfilesFeed extends ChangeNotifier {
         nodes = await daemon.nodes();
       }
       if (all || change.kind == StoreKind.nodes || change.kind == StoreKind.nodeRules) {
-        nodeRules = await _readRules(daemon);
+        await _readRules(daemon);
       }
       if (all || change.kind == StoreKind.selected) {
         selected = await daemon.selected();
@@ -200,28 +200,43 @@ class ProfilesFeed extends ChangeNotifier {
         }
       }
       loaded = true;
-      error = '';
+      // rules that were not read are said, not taken for none
+      error = _rulesUnread;
     } catch (e) {
       error = '$e';
     }
     if (!_disposed) notifyListeners();
   }
 
-  Future<Map<String, NodeRulesInfo>> _readRules(Daemon daemon) async {
-    if (_link.nikoApi < nodeRulesApi) return const {};
+  // why some node's rules were not read by the last try; empty where all were
+  String _rulesUnread = '';
+  Timer? _rulesRetry;
+
+  Future<void> _readRules(Daemon daemon) async {
+    _rulesRetry?.cancel();
+    _rulesUnread = '';
+    if (_link.nikoApi < nodeRulesApi) {
+      nodeRules = const {};
+      return;
+    }
     final read = <String, NodeRulesInfo>{};
     for (final node in nodes) {
       try {
         final rules = await daemon.nodeRules(node.id);
         if (rules.rules.isNotEmpty || rules.news != null) read[node.id] = rules;
       } catch (e) {
-        // removed between the two reads; anything else is said, and what was shown of it stays
+        // removed between the two reads; anything else is said, what was shown of it stays, and it is read again
         if (e is GrpcError && e.code == StatusCode.notFound) continue;
         if (nodeRules[node.id] case final before?) read[node.id] = before;
-        error = daemonError(e);
+        _rulesUnread = daemonError(e);
       }
     }
-    return Map.unmodifiable(read);
+    nodeRules = Map.unmodifiable(read);
+    if (_rulesUnread.isEmpty) return;
+    _rulesRetry = Timer(const Duration(seconds: 10), () {
+      if (!_shown || _disposed || _link.daemon != daemon) return;
+      _reading = _reading.then((_) => _changed(daemon, const StoreChange(revision: 0, kind: StoreKind.nodeRules)));
+    });
   }
 
   /// The rules of the node shown; null where it sets none.
@@ -268,6 +283,7 @@ class ProfilesFeed extends ChangeNotifier {
   }
 
   void _stop() {
+    _rulesRetry?.cancel();
     _retry?.cancel();
     _retry = null;
     unawaited(_subscription?.cancel());

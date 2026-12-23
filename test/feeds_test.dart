@@ -173,6 +173,9 @@ class TracedDaemon implements Daemon {
   @override
   Future<NodeRulesInfo> nodeRules(String id) => _inner.nodeRules(id);
   @override
+  Future<Map<String, Object?>> nodeAdmin(String id, String method, [Map<String, Object?> body = const {}]) =>
+      _inner.nodeAdmin(id, method, body);
+  @override
   Future<void> checkNodeRules() => _inner.checkNodeRules();
   @override
   Future<List<RuleRow>> rules() => _inner.rules();

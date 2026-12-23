@@ -47,6 +47,7 @@ class NikoField extends StatefulWidget {
     this.mono = false,
     this.trail,
     this.lines = 6,
+    this.onSubmit,
   });
 
   final String label;
@@ -55,6 +56,9 @@ class NikoField extends StatefulWidget {
   final FieldInput input;
   final bool mono;
   final Widget? trail;
+
+  /// Enter in a field of one line.
+  final VoidCallback? onSubmit;
 
   /// The lines seen of a [FieldInput.lines] field; more are scrolled.
   final int lines;
@@ -140,6 +144,7 @@ class _NikoFieldState extends State<NikoField> {
                           ? [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(5)]
                           : null,
                       onChanged: widget.onChanged,
+                      onSubmitted: widget.onSubmit == null ? null : (_) => widget.onSubmit!(),
                     ),
                   ),
                   if (widget.trail != null) ...[const SizedBox(width: NikoSpace.s2), widget.trail!],

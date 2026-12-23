@@ -15,6 +15,7 @@ import '../ui/format.dart';
 import '../ui/header.dart';
 import '../ui/icons.dart';
 import '../ui/pressable.dart';
+import '../ui/snackbar.dart';
 import 'node_rules.dart';
 import 'share_dialog.dart';
 
@@ -32,6 +33,7 @@ class NodesScreen extends StatelessWidget {
     required this.onAdd,
     this.onEdit,
     this.onNew,
+    this.onAdmin,
     this.settings,
   });
 
@@ -49,6 +51,9 @@ class NodesScreen extends StatelessWidget {
 
   /// Opens the editor for a new profile in the group shown; null: no editor.
   final VoidCallback? onNew;
+
+  /// Opens the admin panel of a node this computer is an admin of; null: the service has none.
+  final ValueChanged<NodeRow>? onAdmin;
 
   @override
   Widget build(BuildContext context) {
@@ -137,6 +142,7 @@ class NodesScreen extends StatelessWidget {
               strings: strings,
               onUpdate: () => feed.refreshNode(group.nodeId),
               onDelete: () => feed.deleteNode(group.nodeId),
+              onAdmin: onAdmin == null ? null : () => onAdmin!(feed.nodeOfGroup(group.id)!),
             ),
             if (settings case final settings?)
               if (feed.nodeRules[group.nodeId]?.news case final news? when !settings.rulesRead(group.nodeId, news.id)) ...[
@@ -181,16 +187,16 @@ class NodesScreen extends StatelessWidget {
           ],
           if (feed.deleted case final gone?) ...[
             const SizedBox(height: NikoSpace.s4),
-            _Snackbar(text: strings.profileDeleted(gone.saved.row.name), action: strings.undo, onAction: feed.undo),
+            NikoSnackbar(text: strings.profileDeleted(gone.saved.row.name), action: strings.undo, onAction: feed.undo),
           ] else if (feed.copied case final name?) ...[
             const SizedBox(height: NikoSpace.s4),
-            _Snackbar(text: strings.linkCopied(name)),
+            NikoSnackbar(text: strings.linkCopied(name)),
           ] else if (feed.testError case final why?) ...[
             const SizedBox(height: NikoSpace.s4),
-            _Snackbar(text: '${strings.testFailed}: $why'),
+            NikoSnackbar(text: '${strings.testFailed}: $why'),
           ] else if (feed.updated case final line?) ...[
             const SizedBox(height: NikoSpace.s4),
-            _Snackbar(
+            NikoSnackbar(
               text: !feed.updateFailed
                   ? line
                   : group?.nodeId.isNotEmpty == true
@@ -322,12 +328,20 @@ String nodeUpdates(NodeRow node, NikoStrings strings) {
 /// when it came and comes next, that it is signed, what keeps it from updating; its update, and its removal after a
 /// word that only a new invite brings it back.
 class NodeCard extends StatefulWidget {
-  const NodeCard({super.key, required this.node, required this.strings, required this.onUpdate, required this.onDelete});
+  const NodeCard({
+    super.key,
+    required this.node,
+    required this.strings,
+    required this.onUpdate,
+    required this.onDelete,
+    this.onAdmin,
+  });
 
   final NodeRow node;
   final NikoStrings strings;
   final VoidCallback onUpdate;
   final VoidCallback onDelete;
+  final VoidCallback? onAdmin;
 
   @override
   State<NodeCard> createState() => _NodeCardState();
@@ -374,6 +388,8 @@ class _NodeCardState extends State<NodeCard> {
               label: node.updating ? strings.subscriptionUpdating : strings.subscriptionUpdate,
               onPressed: node.updating || node.refused || node.unreadable || !node.subscription ? null : widget.onUpdate,
             ),
+            if (node.admin && !node.unreadable && widget.onAdmin != null)
+              NikoTonalButton(label: strings.nodeManage, onPressed: widget.onAdmin),
             NikoGhostButton(label: strings.nodeDelete, onPressed: () => setState(() => _confirming = true)),
           ],
         ),
@@ -795,45 +811,6 @@ class _PingBars extends CustomPainter {
 
   @override
   bool shouldRepaint(_PingBars old) => filled != old.filled || on != old.on || off != old.off;
-}
-
-/// m-snackbar: what was done, on surface-3, and the way back where there is one.
-class _Snackbar extends StatelessWidget {
-  const _Snackbar({required this.text, this.action, this.onAction});
-
-  final String text;
-  final String? action;
-  final VoidCallback? onAction;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = NikoTheme.of(context);
-    return Semantics(
-      liveRegion: true,
-      container: true,
-      child: Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 560),
-          child: DecoratedBox(
-            decoration: BoxDecoration(color: colors.surface3, borderRadius: BorderRadius.circular(NikoRadius.md)),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(NikoSpace.s4, NikoSpace.s1, NikoSpace.s1, NikoSpace.s1),
-              child: Row(
-                children: [
-                  Expanded(child: Text(text, maxLines: 2, style: NikoType.bodySm.style(colors.ink))),
-                  if (action case final label?)
-                    NikoGhostButton(label: label, onPressed: onAction)
-                  else
-                    const SizedBox(height: NikoSize.control),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 /// m-row + m-row::before: the hairline at the row's top, from space-4 to the end.
