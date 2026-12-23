@@ -36,6 +36,9 @@ class FakeDaemonServer {
   /// The deadlines of the stops that came while a Connect was on its way.
   final stopDeadlines = <Duration?>[];
 
+  /// What NodeAdminCall answers; null: UNIMPLEMENTED.
+  Future<nk.NodeAdminReply> Function(nk.NodeAdminRequest request)? onNodeAdmin;
+
   /// What a Connect does, and says: sets the core's state and [connection] as the daemon's start leaves them and
   /// returns, or throws the error the daemon would answer with. Null: connects the profile (the selected one, id 7).
   Future<void> Function(nk.ConnectRequest request)? onConnect;
@@ -512,6 +515,10 @@ class _Niko extends nk.NikoServiceBase {
       daemon._open--;
     }
   }
+
+  @override
+  Future<nk.NodeAdminReply> nodeAdminCall(ServiceCall call, nk.NodeAdminRequest request) =>
+      daemon.onNodeAdmin?.call(request) ?? (throw GrpcError.unimplemented('no nodes'));
 
   @override
   Future<nk.RuleList> listRules(ServiceCall call, nk.Empty request) async => nk.RuleList();

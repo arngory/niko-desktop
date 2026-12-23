@@ -17,12 +17,18 @@ import '../ui/pressable.dart';
 /// programs, where it goes, «Обход DPI» on a direct one) or deleted; a new one; the Russian preset; and the rule-sets
 /// the rules name, with when each was fetched and the update on demand.
 class RulesScreen extends StatefulWidget {
-  const RulesScreen({super.key, required this.feed, required this.linked});
+  const RulesScreen({super.key, required this.feed, required this.linked, this.above, this.onAbove});
 
   final RulesFeed feed;
 
   /// The window talks to the daemon: without it the store cannot be read.
   final bool linked;
+
+  /// The node traffic goes through and the rules its subscription enforces, above the user's own; null: none.
+  final (NodeRow, NodeRulesInfo)? above;
+
+  /// Opens that node's page.
+  final ValueChanged<NodeRow>? onAbove;
 
   @override
   State<RulesScreen> createState() => _RulesScreenState();
@@ -79,6 +85,22 @@ class _RulesScreenState extends State<RulesScreen> {
         const SizedBox(height: NikoSpace.s4),
         if (feed.error.isNotEmpty) ...[
           NikoBanner(icon: NikoIcons.alert, title: strings.rulesUnread, text: feed.error, danger: true),
+          const SizedBox(height: NikoSpace.s4),
+        ],
+        if (widget.above case (final node, final info)?) ...[
+          NikoSection(
+            overline: strings.nodeRulesFromNode,
+            rows: [
+              NikoLinkRow(
+                title: strings.nodeRulesNodeTitle('\u2068${node.name}\u2069'),
+                sub: [
+                  strings.nodeRulesNodeSub(info.rules.length),
+                  if (info.rules.where((r) => r.dropped).length case final n when n > 0) strings.nodeRulesNodeNotApplied(n),
+                ].join(' · '),
+                onPressed: () => widget.onAbove?.call(node),
+              ),
+            ],
+          ),
           const SizedBox(height: NikoSpace.s4),
         ],
         if (!feed.loaded)

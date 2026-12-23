@@ -34,6 +34,9 @@ class SettingsScreen extends StatefulWidget {
     required this.strings,
     this.window,
     this.onLanguage,
+    this.proxyOnly = false,
+    this.withoutService,
+    this.onWithoutService,
     this.coreVersion = '',
     this.nikoVersion = '',
     this.notice,
@@ -75,6 +78,15 @@ class SettingsScreen extends StatefulWidget {
 
   /// Called after the user saves a language choice, so the shell can inform the daemon.
   final ValueChanged<String>? onLanguage;
+
+  /// The daemon has no VPN mode (it runs without a service): the mode is not offered.
+  final bool proxyOnly;
+
+  /// Whether the window runs a daemon of its own in place of the service; null: it cannot, and it is not offered.
+  final bool? withoutService;
+
+  /// Null: not now, something runs at the daemon asked.
+  final ValueChanged<bool>? onWithoutService;
 
   /// Connected daemon's core and nikod versions (shown under About when non-empty).
   final String coreVersion;
@@ -504,8 +516,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         // the window's own: its start with the system, the tray (D-SET-04, D-TRAY)
         ..._windowRows(),
+        // D-STATE-SVC
+        if (widget.withoutService case final on?)
+          NikoSwitchRow(
+            title: _s.withoutService,
+            sub: widget.onWithoutService == null ? _s.setWithoutServiceBusy : _s.setWithoutServiceSub,
+            on: on,
+            enabled: widget.onWithoutService != null,
+            divider: true,
+            onChanged: (on) => widget.onWithoutService?.call(on),
+          ),
         if (withDaemon) ...[
-          _choice('serviceMode', _s.setMode, [('vpn', _s.setModeVpn), ('proxy', _s.setModeProxy)], cell: 96),
+          if (!widget.proxyOnly) _choice('serviceMode', _s.setMode, [('vpn', _s.setModeVpn), ('proxy', _s.setModeProxy)], cell: 96),
           _switch('systemProxy', _s.setSystemProxy, sub: _s.setSystemProxySub),
         ],
       ]);

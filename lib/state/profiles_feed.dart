@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:grpc/grpc.dart' show GrpcError, StatusCode;
 
 import '../daemon/daemon.dart';
 import 'connection_controller.dart';
@@ -17,6 +18,22 @@ class ProfilesFeed extends ChangeNotifier {
 
   /// The raycontrol nodes (D-NODE-01…07): each has a group of its own among [groups].
   List<NodeRow> nodes = const [];
+
+  /// What each node's subscription enforces (rules-v1), by the node's id: the nodes that set rules, and the ones that
+  /// still have a note of a change; empty with a daemon older than [nodeRulesApi].
+  Map<String, NodeRulesInfo> nodeRules = const {};
+
+  /// The daemon's API that enforces the nodes' rules (NikoService.GetNodeRules).
+  static const nodeRulesApi = 17;
+
+  /// The rule whose words are open, by its place in the shown node's; null: none.
+  int? openedRule;
+
+  /// The lists' state is open.
+  bool listsOpen = false;
+
+  /// Why the check of the lists did not begin; empty when it did.
+  String listsError = '';
 
   /// The group of the selected profile, for the node it may be of (D-MAIN-13); 0: none read.
   int selectedGroup = 0;
@@ -98,8 +115,10 @@ class ProfilesFeed extends ChangeNotifier {
   void hide() {
     if (!_shown) return;
     _shown = false;
-    // the dialog is of the screen that is left
+    // the dialogs are of the screen that is left
     sharing = null;
+    openedRule = null;
+    listsOpen = false;
     _link.removeListener(_sync);
     _stop();
   }
@@ -163,6 +182,9 @@ class ProfilesFeed extends ChangeNotifier {
       if (all || change.kind == StoreKind.nodes || change.kind == StoreKind.groups) {
         nodes = await daemon.nodes();
       }
+      if (all || change.kind == StoreKind.nodes || change.kind == StoreKind.nodeRules) {
+        await _readRules(daemon);
+      }
       if (all || change.kind == StoreKind.selected) {
         selected = await daemon.selected();
         selectedGroup = 0;
@@ -178,9 +200,72 @@ class ProfilesFeed extends ChangeNotifier {
         }
       }
       loaded = true;
-      error = '';
+      // rules that were not read are said, not taken for none
+      error = _rulesUnread;
     } catch (e) {
       error = '$e';
+    }
+    if (!_disposed) notifyListeners();
+  }
+
+  // why some node's rules were not read by the last try; empty where all were
+  String _rulesUnread = '';
+  Timer? _rulesRetry;
+
+  Future<void> _readRules(Daemon daemon) async {
+    _rulesRetry?.cancel();
+    _rulesUnread = '';
+    if (_link.nikoApi < nodeRulesApi) {
+      nodeRules = const {};
+      return;
+    }
+    final read = <String, NodeRulesInfo>{};
+    for (final node in nodes) {
+      try {
+        final rules = await daemon.nodeRules(node.id);
+        if (rules.rules.isNotEmpty || rules.news != null) read[node.id] = rules;
+      } catch (e) {
+        // removed between the two reads; anything else is said, what was shown of it stays, and it is read again
+        if (e is GrpcError && e.code == StatusCode.notFound) continue;
+        if (nodeRules[node.id] case final before?) read[node.id] = before;
+        _rulesUnread = daemonError(e);
+      }
+    }
+    nodeRules = Map.unmodifiable(read);
+    if (_rulesUnread.isEmpty) return;
+    _rulesRetry = Timer(const Duration(seconds: 10), () {
+      if (!_shown || _disposed || _link.daemon != daemon) return;
+      _reading = _reading.then((_) => _changed(daemon, const StoreChange(revision: 0, kind: StoreKind.nodeRules)));
+    });
+  }
+
+  /// The rules of the node shown; null where it sets none.
+  NodeRulesInfo? get shownRules {
+    final rules = nodeRules[nodeOfGroup(groupId)?.id];
+    return rules == null || rules.rules.isEmpty ? null : rules;
+  }
+
+  /// Opens the words of the shown node's rule at [index]; null closes them.
+  void openRule(int? index) {
+    openedRule = index;
+    notifyListeners();
+  }
+
+  void openLists({required bool open}) {
+    listsOpen = open;
+    listsError = '';
+    notifyListeners();
+  }
+
+  /// Checks the lists against GitHub now; how it ended the daemon says by a change (NODE_RULES).
+  Future<void> checkLists() async {
+    final daemon = _link.daemon;
+    if (daemon == null) return;
+    listsError = '';
+    try {
+      await daemon.checkNodeRules();
+    } catch (e) {
+      listsError = daemonError(e);
     }
     if (!_disposed) notifyListeners();
   }
@@ -198,6 +283,7 @@ class ProfilesFeed extends ChangeNotifier {
   }
 
   void _stop() {
+    _rulesRetry?.cancel();
     _retry?.cancel();
     _retry = null;
     unawaited(_subscription?.cancel());
@@ -209,6 +295,8 @@ class ProfilesFeed extends ChangeNotifier {
     if (id == groupId) return;
     groupId = id;
     profiles = const [];
+    openedRule = null;
+    listsOpen = false;
     notifyListeners();
     final daemon = _link.daemon;
     if (daemon == null) return;

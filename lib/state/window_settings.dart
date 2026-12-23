@@ -51,8 +51,11 @@ class WindowSettings extends ChangeNotifier {
     List<RecentRouteCheck> recentChecks = const [],
     this._closeToTray = false,
     this._notifications = true,
+    this._withoutService = false,
+    Map<String, int> rulesSeen = const {},
     Map<String, Object?> extra = const {},
-  })  : _theme = normalizeTheme(theme),
+  })  : _rulesSeen = Map<String, int>.of(rulesSeen),
+        _theme = normalizeTheme(theme),
         _language = normalizeLanguage(language),
         _recentChecks = List<RecentRouteCheck>.of(recentChecks.take(maxRecentChecks)),
         _extra = Map<String, Object?>.of(extra);
@@ -68,6 +71,8 @@ class WindowSettings extends ChangeNotifier {
   final List<RecentRouteCheck> _recentChecks;
   bool _closeToTray;
   bool _notifications;
+  bool _withoutService;
+  final Map<String, int> _rulesSeen;
 
   /// The view Расширенный.
   bool get advanced => _advanced;
@@ -111,6 +116,29 @@ class WindowSettings extends ChangeNotifier {
     _notifications = value;
     notifyListeners();
   }
+
+  /// The window runs a daemon of its own in place of the service (D-STATE-SVC); off by default.
+  bool get withoutService => _withoutService;
+  set withoutService(bool value) {
+    if (_withoutService == value) return;
+    _withoutService = value;
+    notifyListeners();
+  }
+
+  /// Whether the note of a node's new rules ([NodeRulesNote.id]) was read: another number is another note.
+  bool rulesRead(String nodeId, int noteId) => _rulesSeen[nodeId] == noteId;
+
+  void readRules(String nodeId, int noteId) {
+    if (rulesRead(nodeId, noteId)) return;
+    _rulesSeen[nodeId] = noteId;
+    notifyListeners();
+  }
+
+  static Map<String, int> _parseRulesSeen(Object? raw) => {
+        if (raw is Map)
+          for (final entry in raw.entries)
+            if (entry.key is String && entry.value is int) entry.key as String: entry.value as int,
+      };
 
   /// Recent successful route checks, newest first (at most [maxRecentChecks]).
   List<RecentRouteCheck> get recentChecks => List<RecentRouteCheck>.unmodifiable(_recentChecks);
@@ -188,6 +216,8 @@ class WindowSettings extends ChangeNotifier {
           recentChecks: _parseRecentChecks(extra['recentChecks']),
           closeToTray: extra['closeToTray'] == true,
           notifications: extra['notifications'] != false,
+          withoutService: extra['withoutService'] == true,
+          rulesSeen: _parseRulesSeen(extra['nodeRulesRead']),
           extra: extra,
         );
       }
@@ -220,6 +250,8 @@ class WindowSettings extends ChangeNotifier {
         'language': _language,
         'closeToTray': _closeToTray,
         'notifications': _notifications,
+        'withoutService': _withoutService,
+        if (_rulesSeen.isNotEmpty) 'nodeRulesRead': _rulesSeen,
         if (_recentChecks.isNotEmpty)
           'recentChecks': [for (final item in _recentChecks) item.toJson()]
         else

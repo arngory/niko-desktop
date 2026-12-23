@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:grpc/grpc.dart' show GrpcError, StatusCode;
 
 import '../daemon/daemon.dart';
+import '../daemon/release.dart' show WithoutService;
 
 /// The link to the daemon itself.
 enum LinkPhase {
@@ -40,6 +41,7 @@ class ConnectionController extends ChangeNotifier {
   ConnectionController({
     required Daemon? daemon,
     required this._loadConfig,
+    this.withoutService,
     this.retry = const Duration(seconds: 2),
     this.trafficInterval = const Duration(seconds: 1),
   })  : _daemon = daemon,
@@ -47,6 +49,12 @@ class ConnectionController extends ChangeNotifier {
 
   final Daemon? _daemon;
   final Future<String> Function()? _loadConfig;
+
+  /// The switch to a daemon of the window's own (D-STATE-SVC); null: there is none to start.
+  final WithoutService? withoutService;
+
+  /// The daemon that answers runs without a service: proxy mode alone.
+  bool private = false;
   final Duration retry;
   final Duration trafficInterval;
 
@@ -60,6 +68,8 @@ class ConnectionController extends ChangeNotifier {
 
   // an immediate relink was spent and the status stream has not answered since: the next drop waits [retry]
   bool _quickSpent = false;
+  // the daemon has said what its core does since the link came up: until then [service] is a guess
+  bool _statusSeen = false;
   String daemonVersion = '';
 
   /// Versions reported by the connected daemon (for Settings -> About).
@@ -168,6 +178,7 @@ class ConnectionController extends ChangeNotifier {
       daemonVersion = version;
       nikoApi = info?.api ?? 0;
       nikoVersion = info?.nikoVersion ?? '';
+      private = info?.private ?? false;
       coreVersion = (info != null && info.coreVersion.isNotEmpty) ? info.coreVersion : version;
       connection = info?.connection;
       link = LinkPhase.ready;
@@ -186,17 +197,38 @@ class ConnectionController extends ChangeNotifier {
 
   bool _stale(int generation) => _disposed || generation != _generation;
 
+  /// Goes over to the window's own daemon, or back to the service, and asks it at once. The core of the one left ends
+  /// with it where that is the window's own.
+  /// Not while something runs or is on its way at the daemon left ([canLeaveDaemon]): its core, a TUN of the service's
+  /// too, would go on with no window to stop it. Whether it went over.
+  bool setWithoutService(bool on) {
+    final way = withoutService;
+    if (way == null || way.on == on || _disposed || !canLeaveDaemon) return false;
+    way.on = on;
+    _unlink();
+    _quickSpent = false;
+    link = LinkPhase.connecting;
+    linkError = '';
+    failure = null;
+    actionError = '';
+    notifyListeners();
+    unawaited(_connect());
+    return true;
+  }
+
+  /// The daemon asked now is known to run nothing for the user, or does not answer, and no press is on its way.
+  bool get canLeaveDaemon =>
+      !busy &&
+      !_connecting &&
+      !cancelling &&
+      (link == LinkPhase.lost ||
+          (link == LinkPhase.ready &&
+              _statusSeen &&
+              (service.phase == ServicePhase.idle || service.phase == ServicePhase.fatal)));
+
   void _lost(int generation, String why) {
     if (_stale(generation)) return;
-    _generation++;
-    unawaited(_statusSubscription?.cancel());
-    _statusSubscription = null;
-    _dropTraffic();
-    // what the core does is not known any more: nothing is claimed about it
-    service = const ServiceState(ServicePhase.idle);
-    connection = null;
-    _connectionRead++;
-    _retryTimer?.cancel();
+    _unlink();
     if (link == LinkPhase.ready && !_quickSpent) {
       // A link that worked and dropped is asked again at once, and the window says it is connecting: the gRPC
       // package closes the whole connection when the window lets go of a stream at the moment the daemon ends it
@@ -218,8 +250,22 @@ class ConnectionController extends ChangeNotifier {
     });
   }
 
+  void _unlink() {
+    _generation++;
+    _statusSeen = false;
+    unawaited(_statusSubscription?.cancel());
+    _statusSubscription = null;
+    _dropTraffic();
+    // what the core does is not known any more: nothing is claimed about it
+    service = const ServiceState(ServicePhase.idle);
+    connection = null;
+    _connectionRead++;
+    _retryTimer?.cancel();
+  }
+
   void _onService(ServiceState state) {
     if (_disposed) return;
+    _statusSeen = true;
     // the link works end to end again: a later drop may be asked again at once
     _quickSpent = false;
     final before = service.phase;

@@ -151,6 +151,10 @@ class Change_Kind extends $pb.ProtobufEnum {
   static const Change_Kind TASK =
       Change_Kind._(9, _omitEnumNames ? '' : 'TASK');
 
+  /// the nodes' enforced rules or their lists (GetNodeRules)
+  static const Change_Kind NODE_RULES =
+      Change_Kind._(10, _omitEnumNames ? '' : 'NODE_RULES');
+
   static const $core.List<Change_Kind> values = <Change_Kind>[
     KIND_UNSPECIFIED,
     PROFILES,
@@ -162,10 +166,11 @@ class Change_Kind extends $pb.ProtobufEnum {
     TESTS,
     SELECTED,
     TASK,
+    NODE_RULES,
   ];
 
   static final $core.List<Change_Kind?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 9);
+      $pb.ProtobufEnum.$_initByValueList(values, 10);
   static Change_Kind? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 

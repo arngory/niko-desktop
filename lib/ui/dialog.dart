@@ -15,9 +15,9 @@ class NikoDialog extends StatefulWidget {
     required this.title,
     required this.body,
     required this.cancelLabel,
-    required this.saveLabel,
+    this.saveLabel,
     required this.onClose,
-    required this.onSave,
+    this.onSave,
     this.errorTitle = '',
     this.error = '',
     this.maxWidth = 480,
@@ -26,7 +26,9 @@ class NikoDialog extends StatefulWidget {
   final String title;
   final Widget body;
   final String cancelLabel;
-  final String saveLabel;
+
+  /// Null: the dialog only says something, and [cancelLabel] closes it.
+  final String? saveLabel;
   final VoidCallback onClose;
   final VoidCallback? onSave;
   final String errorTitle;
@@ -110,8 +112,10 @@ class _NikoDialogState extends State<NikoDialog> {
                                 mainAxisAlignment: MainAxisAlignment.end,
                                 children: [
                                   NikoGhostButton(label: widget.cancelLabel, onPressed: widget.onClose),
-                                  const SizedBox(width: NikoSpace.s2),
-                                  NikoPrimaryButton(label: widget.saveLabel, onPressed: widget.onSave),
+                                  if (widget.saveLabel case final save?) ...[
+                                    const SizedBox(width: NikoSpace.s2),
+                                    NikoPrimaryButton(label: save, onPressed: widget.onSave),
+                                  ],
                                 ],
                               ),
                             ],

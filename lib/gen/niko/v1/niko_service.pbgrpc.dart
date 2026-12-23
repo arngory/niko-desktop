@@ -260,6 +260,42 @@ class NikoServiceClient extends $grpc.Client {
     return $createUnaryCall(_$deleteNode, request, options: options);
   }
 
+  /// The rules a node's subscription enforces (raycontrol's rules-v1, 17): what its administrator set above the user's
+  /// own rules, each with what it does on this computer now, and the lists they stand on (RuleLists, one state for all
+  /// of the caller's nodes). On a computer a rule matches by its set's names and subnets, never by a program
+  /// (rules-v1 §7.4). Watch says NODE_RULES. A node without rules answers with none. NOT_FOUND.
+  $grpc.ResponseFuture<$0.NodeRules> getNodeRules(
+    $0.NodeId request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$getNodeRules, request, options: options);
+  }
+
+  /// Checks the lists against GitHub now, as the daemon does on its own once a week: through the caller's own running
+  /// core alone, never around it. It returns once the check has begun (RuleLists.checking); Watch says NODE_RULES when
+  /// it ended. FAILED_PRECONDITION where no core runs or the running one is another user's, ABORTED where a check runs.
+  $grpc.ResponseFuture<$0.Empty> checkNodeRules(
+    $0.Empty request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$checkNodeRules, request, options: options);
+  }
+
+  /// One call to the remote API of a node this computer is an admin device of (Node.admin; raycontrol's api-v1, 17): its
+  /// users, services, devices, DNS, access, updates and attest settings. The device's key and client certificate stay in
+  /// the daemon, which knocks and asks. The method is a name of the daemon's own list (libcore/nikoservice,
+  /// nodeadmin.go), the body and the answer are its messages in the protobuf JSON mapping. A call is sent once: where its
+  /// answer was lost it may have taken effect (NodeAdminReply.lost), and only the user repeats it. What the node itself
+  /// refused is in the reply, not the call's status. NOT_FOUND; PERMISSION_DENIED for a method not on the list;
+  /// INVALID_ARGUMENT for a body that is no JSON object; FAILED_PRECONDITION where this computer is no admin of the node
+  /// or its keys cannot be opened here; UNAVAILABLE where the node did not answer.
+  $grpc.ResponseFuture<$0.NodeAdminReply> nodeAdminCall(
+    $0.NodeAdminRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$nodeAdminCall, request, options: options);
+  }
+
   /// The route rules (D-RULES-01), in the order the build takes them: what Connect builds the config with, the
   /// enabled ones. Watch says RULES.
   $grpc.ResponseFuture<$0.RuleList> listRules(
@@ -519,6 +555,19 @@ class NikoServiceClient extends $grpc.Client {
       '/niko.v1.NikoService/DeleteNode',
       ($0.NodeId value) => value.writeToBuffer(),
       $0.Empty.fromBuffer);
+  static final _$getNodeRules = $grpc.ClientMethod<$0.NodeId, $0.NodeRules>(
+      '/niko.v1.NikoService/GetNodeRules',
+      ($0.NodeId value) => value.writeToBuffer(),
+      $0.NodeRules.fromBuffer);
+  static final _$checkNodeRules = $grpc.ClientMethod<$0.Empty, $0.Empty>(
+      '/niko.v1.NikoService/CheckNodeRules',
+      ($0.Empty value) => value.writeToBuffer(),
+      $0.Empty.fromBuffer);
+  static final _$nodeAdminCall =
+      $grpc.ClientMethod<$0.NodeAdminRequest, $0.NodeAdminReply>(
+          '/niko.v1.NikoService/NodeAdminCall',
+          ($0.NodeAdminRequest value) => value.writeToBuffer(),
+          $0.NodeAdminReply.fromBuffer);
   static final _$listRules = $grpc.ClientMethod<$0.Empty, $0.RuleList>(
       '/niko.v1.NikoService/ListRules',
       ($0.Empty value) => value.writeToBuffer(),
@@ -734,6 +783,27 @@ abstract class NikoServiceBase extends $grpc.Service {
         false,
         ($core.List<$core.int> value) => $0.NodeId.fromBuffer(value),
         ($0.Empty value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.NodeId, $0.NodeRules>(
+        'GetNodeRules',
+        getNodeRules_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) => $0.NodeId.fromBuffer(value),
+        ($0.NodeRules value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.Empty, $0.Empty>(
+        'CheckNodeRules',
+        checkNodeRules_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) => $0.Empty.fromBuffer(value),
+        ($0.Empty value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.NodeAdminRequest, $0.NodeAdminReply>(
+        'NodeAdminCall',
+        nodeAdminCall_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) => $0.NodeAdminRequest.fromBuffer(value),
+        ($0.NodeAdminReply value) => value.writeToBuffer()));
     $addMethod($grpc.ServiceMethod<$0.Empty, $0.RuleList>(
         'ListRules',
         listRules_Pre,
@@ -993,6 +1063,30 @@ abstract class NikoServiceBase extends $grpc.Service {
   }
 
   $async.Future<$0.Empty> deleteNode($grpc.ServiceCall call, $0.NodeId request);
+
+  $async.Future<$0.NodeRules> getNodeRules_Pre(
+      $grpc.ServiceCall $call, $async.Future<$0.NodeId> $request) async {
+    return getNodeRules($call, await $request);
+  }
+
+  $async.Future<$0.NodeRules> getNodeRules(
+      $grpc.ServiceCall call, $0.NodeId request);
+
+  $async.Future<$0.Empty> checkNodeRules_Pre(
+      $grpc.ServiceCall $call, $async.Future<$0.Empty> $request) async {
+    return checkNodeRules($call, await $request);
+  }
+
+  $async.Future<$0.Empty> checkNodeRules(
+      $grpc.ServiceCall call, $0.Empty request);
+
+  $async.Future<$0.NodeAdminReply> nodeAdminCall_Pre($grpc.ServiceCall $call,
+      $async.Future<$0.NodeAdminRequest> $request) async {
+    return nodeAdminCall($call, await $request);
+  }
+
+  $async.Future<$0.NodeAdminReply> nodeAdminCall(
+      $grpc.ServiceCall call, $0.NodeAdminRequest request);
 
   $async.Future<$0.RuleList> listRules_Pre(
       $grpc.ServiceCall $call, $async.Future<$0.Empty> $request) async {

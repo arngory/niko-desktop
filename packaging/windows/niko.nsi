@@ -109,8 +109,9 @@ FunctionEnd
 !insertmacro StopNiko ""
 !insertmacro StopNiko "un."
 
-; $INSTDIR.unfinished: what is in $INSTDIR is no whole installation, from the first file written until the service of it
-; runs. Beside the directory, as administrators' alone as it: one that lies in it goes with it
+; $INSTDIR.unfinished: what is in $INSTDIR is no whole installation, from the first file written until the last one, and
+; while PutBack takes one away. An installer cut short after the last file leaves a whole Niko, which may well run.
+; Beside the directory, as administrators' alone as it: one that lies in it goes with it
 !define UNFINISHED "$INSTDIR.unfinished"
 
 ; An installation there is set aside whole, tried for ten seconds: a directory with a file open in it cannot be renamed,
@@ -142,6 +143,11 @@ Function SetAside
   ${EndWhile}
 FunctionEnd
 
+Function MarkUnfinished
+  FileOpen $0 "${UNFINISHED}" w
+  FileClose $0
+FunctionEnd
+
 Function StartAgain
   ${If} ${FileExists} "$INSTDIR\resources\daemon\niko-daemon.exe"
     nsExec::ExecToLog '"$INSTDIR\resources\daemon\niko-daemon.exe" service start'
@@ -151,12 +157,13 @@ FunctionEnd
 
 ; An update that fails, SYSTEM's with nobody to see it above all, leaves no computer without Niko: the version before in
 ; its place, in the list of programs, and its service installed anew by it (the failed one may have changed it) and
-; running. Does nothing where no version was set aside, and the second time
+; running. Does nothing where no version was set aside. The programs alone, not the profiles: the first version that
+; raises the store's schema has to see to them (niko's libcore/nikostore/schema.go says what is missing)
 Function PutBack
-  ${IfNot} ${FileExists} "${UNFINISHED}"
-  ${OrIfNot} ${FileExists} "$INSTDIR.old\*.*"
+  ${IfNot} ${FileExists} "$INSTDIR.old\*.*"
     Return
   ${EndIf}
+  Call MarkUnfinished
   SetOutPath "$TEMP"
   Call StopNiko
   StrCpy $1 0
@@ -179,9 +186,12 @@ Function PutBack
 FunctionEnd
 
 ; Every way a started installation fails comes here (Abort; a file that cannot be unpacked, a full disk, which ends the
-; section where it stands with no error to ask for)
+; section where it stands with no error to ask for). Without the mark there is nothing to undo: the version before was
+; not touched, or is back
 Function .onInstFailed
-  Call PutBack
+  ${If} ${FileExists} "${UNFINISHED}"
+    Call PutBack
+  ${EndIf}
 FunctionEnd
 
 ; The programs go first, tried for ten seconds: a program that still runs cannot be deleted. $0: 1 when they are gone
@@ -249,9 +259,8 @@ Section "Niko"
     !insertmacro Fail "$(InUse)"
   ${EndIf}
 
+  Call MarkUnfinished
   ClearErrors
-  FileOpen $0 "${UNFINISHED}" w
-  FileClose $0
   SetOverwrite on
   SetOutPath "$INSTDIR"
   File /r "${SOURCE}/*"
@@ -260,6 +269,7 @@ Section "Niko"
     Call PutBack
     !insertmacro Fail "$(NotCopied)"
   ${EndIf}
+  Delete "${UNFINISHED}"
 
   ; in the list of programs before the service: an installation that ends here can be removed
   WriteRegStr HKLM "${UNINSTALL_KEY}" "DisplayName" "Niko"
@@ -285,7 +295,6 @@ Section "Niko"
     Call PutBack
     !insertmacro Fail "$(NoService)$\r$\n$R3"
   ${EndIf}
-  Delete "${UNFINISHED}"
   RMDir /r "$INSTDIR.old"
 SectionEnd
 

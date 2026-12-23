@@ -31,10 +31,15 @@ class MainScreen extends StatefulWidget {
     this.now = DateTime.now,
     this.mode,
     this.onMode,
+    this.onWithoutService,
     this.node,
     this.selectedId = 0,
     this.selectedName = '',
+    this.note,
   });
+
+  /// Something the user should read once, above all else (a node's new rules); null: nothing.
+  final Widget? note;
 
   final ConnectionController controller;
 
@@ -51,6 +56,9 @@ class MainScreen extends StatefulWidget {
   /// config of the window's, or the settings are not read yet, and nothing is chosen here.
   final ConnectMode? mode;
   final ValueChanged<ConnectMode>? onMode;
+
+  /// Goes over to a daemon of the window's own (D-STATE-SVC); null: there is none, or it is the one asked already.
+  final VoidCallback? onWithoutService;
 
   /// For the development group: where the daemon was asked for, and the config's file.
   final String daemonAddress;
@@ -233,6 +241,7 @@ class _MainScreenState extends State<MainScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (widget.note case final note?) ...[note, const SizedBox(height: NikoSpace.s6)],
                 // D-MAIN-04
                 Center(
                   child: ConnectButton(
@@ -245,7 +254,16 @@ class _MainScreenState extends State<MainScreen> {
                 // D-MAIN-02, D-MAIN-06
                 StatusBlock(label: status, detail: detail, tone: tone),
                 // D-NAV-02: the mode, chosen here as in the settings; a running core is started again in it
-                if (state.connectsProfile && mode != null) ...[
+                if (state.private && ready) ...[
+                  const SizedBox(height: NikoSpace.s6),
+                  Center(
+                    child: Text(
+                      strings.withoutServiceNow,
+                      textAlign: TextAlign.center,
+                      style: NikoType.bodySm.style(NikoTheme.of(context).ink2),
+                    ),
+                  ),
+                ] else if (state.connectsProfile && mode != null) ...[
                   const SizedBox(height: NikoSpace.s6),
                   Center(
                     child: NikoSegmented<ConnectMode>(
@@ -385,9 +403,19 @@ class _MainScreenState extends State<MainScreen> {
                   const SizedBox(height: NikoSpace.s6),
                   NikoBanner(
                     icon: NikoIcons.alert,
-                    title: strings.serviceSilentTitle,
+                    title: (state.withoutService?.on ?? false) ? strings.withoutServiceFailed : strings.serviceSilentTitle,
                     text: state.linkError,
                     danger: true,
+                  ),
+                ],
+                // D-STATE-SVC: a computer with no service, or no right to install one
+                if (state.link == LinkPhase.lost && widget.onWithoutService != null) ...[
+                  const SizedBox(height: NikoSpace.s3),
+                  NikoBanner(
+                    icon: NikoIcons.alert,
+                    title: strings.withoutServiceOffer,
+                    action: strings.withoutService,
+                    onAction: widget.onWithoutService,
                   ),
                 ],
                 if (ready && !state.canStart) ...[

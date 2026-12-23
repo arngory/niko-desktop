@@ -493,6 +493,15 @@ class _DelayedSaveSettings extends ChangeNotifier implements WindowSettings {
   bool notifications = true;
 
   @override
+  bool withoutService = false;
+
+  @override
+  bool rulesRead(String nodeId, int noteId) => false;
+
+  @override
+  void readRules(String nodeId, int noteId) {}
+
+  @override
   List<RecentRouteCheck> get recentChecks => const [];
 
   @override

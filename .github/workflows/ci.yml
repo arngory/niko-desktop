@@ -276,6 +276,8 @@ jobs:
             chmod +x "$daemon"
           fi
           NIKO_DAEMON="$daemon" flutter test test/real_daemon_test.dart
+          # the window's own daemon, without a service (D-STATE-SVC)
+          NIKO_DAEMON="$daemon" flutter test test/private_daemon_test.dart
 
       # VPN mode (slice 8b of Niko's docs/design/desktop-stage3.md): nikod in development mode opens its TUN on the
       # runner (an administrator's), Connect in VPN mode carries a request to an address of TEST-NET-3 through the
@@ -301,6 +303,7 @@ jobs:
         run: |
           NIKO_DAEMON="$RUNNER_TEMP/daemon/windows-amd64/nikod.exe" flutter test test/real_daemon_test.dart \
             --plain-name 'the system proxy'
+          NIKO_DAEMON="$RUNNER_TEMP/daemon/windows-amd64/nikod.exe" flutter test test/private_daemon_test.dart
 
       - name: The runner's proxy settings, put back
         if: ${{ always() && runner.os == 'Windows' }}
@@ -413,10 +416,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "service install: exit $LASTEXITCODE" }
           Get-Service niko-daemon | Format-List Name, DisplayName, Status
           if ((Get-Service niko-daemon).DisplayName -ne 'Niko') { throw 'the service is not Niko' }
-          function Check-Daemon($window, $name) {
+          function Check-Daemon($window, $name, $more = @()) {
             $out = "$env:RUNNER_TEMP\check-$name.out"
             $err = "$env:RUNNER_TEMP\check-$name.err"
-            $process = Start-Process -FilePath $window -ArgumentList '--check-daemon' -Wait -PassThru `
+            $process = Start-Process -FilePath $window -ArgumentList (@('--check-daemon') + $more) -Wait -PassThru `
               -RedirectStandardOutput $out -RedirectStandardError $err
             Write-Host "--- niko --check-daemon ($name): exit $($process.ExitCode)"
             Get-Content $out, $err | Write-Host
@@ -443,6 +446,9 @@ jobs:
           $elsewhere = Join-Path $env:RUNNER_TEMP 'niko-elsewhere'
           Copy-Item -Recurse $install $elsewhere
           if ((Check-Daemon "$elsewhere\niko.exe" 'elsewhere') -eq 0) { throw 'a window outside the installation reached the service' }
+          # that window with a daemon of its own, without the service
+          if ((Check-Daemon "$elsewhere\niko.exe" 'private' @('--without-service')) -ne 0) { throw 'no daemon without the service' }
+          Expect-Answer 'private'
 
       - name: The service, removed
         if: ${{ always() && runner.os == 'Windows' }}
@@ -488,6 +494,15 @@ jobs:
               grep -Eq "Niko .*, API [0-9]+, store schema [1-9]" "$RUNNER_TEMP/check-beside.out" ||
               { echo "::error::beside an open window ($status, window gone: $alive)"; cat "$RUNNER_TEMP/check-beside.err"; exit 1; }
           '
+          # the window with a daemon of its own beside it, without the service
+          cp -r "$WINDOW_OUT" "$RUNNER_TEMP/niko-private"
+          install -m 0755 "$daemon" "$RUNNER_TEMP/niko-private/nikod"
+          status=0
+          timeout 120 xvfb-run -a "$RUNNER_TEMP/niko-private/niko" --check-daemon --without-service \
+            > "$RUNNER_TEMP/check-private.out" 2> "$RUNNER_TEMP/check-private.err" || status=$?
+          cat "$RUNNER_TEMP/check-private.out"
+          [ "$status" -eq 0 ] && grep -Eq 'Niko .*, API [0-9]+, store schema [1-9]' "$RUNNER_TEMP/check-private.out" ||
+            { echo "::error::no daemon without the service ($status)"; cat "$RUNNER_TEMP/check-private.err"; exit 1; }
 
       - name: nikod as root, stopped
         if: ${{ always() && runner.os == 'Linux' }}

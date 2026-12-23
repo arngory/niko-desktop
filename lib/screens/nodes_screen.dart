@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
@@ -6,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import '../daemon/daemon.dart';
 import '../l10n/strings.dart';
 import '../state/profiles_feed.dart';
+import '../state/window_settings.dart';
 import '../theme/niko_theme.dart';
 import '../ui/banner.dart';
 import '../ui/controls.dart';
@@ -13,6 +15,8 @@ import '../ui/format.dart';
 import '../ui/header.dart';
 import '../ui/icons.dart';
 import '../ui/pressable.dart';
+import '../ui/snackbar.dart';
+import 'node_rules.dart';
 import 'share_dialog.dart';
 
 /// Узлы (B-Profiles, D-MAIN-07): the groups beside the profiles of the one chosen; a profile pressed is the one the
@@ -29,9 +33,14 @@ class NodesScreen extends StatelessWidget {
     required this.onAdd,
     this.onEdit,
     this.onNew,
+    this.onAdmin,
+    this.settings,
   });
 
   final ProfilesFeed feed;
+
+  /// Which notes of the nodes' new rules were read; null: none is shown.
+  final WindowSettings? settings;
 
   /// The window talks to the daemon: without it the store cannot be read.
   final bool linked;
@@ -42,6 +51,9 @@ class NodesScreen extends StatelessWidget {
 
   /// Opens the editor for a new profile in the group shown; null: no editor.
   final VoidCallback? onNew;
+
+  /// Opens the admin panel of a node this computer is an admin of; null: the service has none.
+  final ValueChanged<NodeRow>? onAdmin;
 
   @override
   Widget build(BuildContext context) {
@@ -64,6 +76,7 @@ class NodesScreen extends StatelessWidget {
           key: ValueKey(p.id),
           profile: p,
           test: feed.testOf(p),
+          note: p.type == 'naive' && (feed.nodeOfGroup(p.groupId)?.provenOnly ?? false) ? strings.nodeProvenOnly : '',
           selected: p.id == feed.selected,
           divider: i > 0,
           onPressed: () => feed.select(p.id),
@@ -130,7 +143,21 @@ class NodesScreen extends StatelessWidget {
               strings: strings,
               onUpdate: () => feed.refreshNode(group.nodeId),
               onDelete: () => feed.deleteNode(group.nodeId),
+              onAdmin: onAdmin == null ? null : () => onAdmin!(feed.nodeOfGroup(group.id)!),
             ),
+            if (settings case final settings?)
+              if (feed.nodeRules[group.nodeId]?.news case final news? when !settings.rulesRead(group.nodeId, news.id)) ...[
+                const SizedBox(height: NikoSpace.s3),
+                NodeRulesBanner(
+                  name: groupName(group, strings),
+                  news: news,
+                  strings: strings,
+                  onRead: () {
+                    settings.readRules(group.nodeId, news.id);
+                    unawaited(settings.save());
+                  },
+                ),
+              ],
           ] else if (group?.info case final info? when linked) ...[
             const SizedBox(height: NikoSpace.s2),
             _SubscriptionLine(
@@ -150,18 +177,27 @@ class NodesScreen extends StatelessWidget {
             const SizedBox(height: NikoSpace.s4),
           ],
           buildProfiles(scrollable: scrollable),
+          if (linked && feed.shownRules != null) ...[
+            const SizedBox(height: NikoSpace.s6),
+            NodeRulesSection(
+              info: feed.shownRules!,
+              strings: strings,
+              onRule: feed.openRule,
+              onLists: () => feed.openLists(open: true),
+            ),
+          ],
           if (feed.deleted case final gone?) ...[
             const SizedBox(height: NikoSpace.s4),
-            _Snackbar(text: strings.profileDeleted(gone.saved.row.name), action: strings.undo, onAction: feed.undo),
+            NikoSnackbar(text: strings.profileDeleted(gone.saved.row.name), action: strings.undo, onAction: feed.undo),
           ] else if (feed.copied case final name?) ...[
             const SizedBox(height: NikoSpace.s4),
-            _Snackbar(text: strings.linkCopied(name)),
+            NikoSnackbar(text: strings.linkCopied(name)),
           ] else if (feed.testError case final why?) ...[
             const SizedBox(height: NikoSpace.s4),
-            _Snackbar(text: '${strings.testFailed}: $why'),
+            NikoSnackbar(text: '${strings.testFailed}: $why'),
           ] else if (feed.updated case final line?) ...[
             const SizedBox(height: NikoSpace.s4),
-            _Snackbar(
+            NikoSnackbar(
               text: !feed.updateFailed
                   ? line
                   : group?.nodeId.isNotEmpty == true
@@ -219,6 +255,18 @@ class NodesScreen extends StatelessWidget {
         );
       },
     );
+    final rules = linked ? feed.shownRules : null;
+    if (rules != null && feed.listsOpen) {
+      return Stack(children: [layout, RuleListsDialog(feed: feed, lists: rules.lists, strings: strings)]);
+    }
+    if (feed.openedRule case final index? when rules != null && index < rules.rules.length) {
+      return Stack(
+        children: [
+          layout,
+          NodeRuleDialog(rule: rules.rules[index], strings: strings, onClose: () => feed.openRule(null)),
+        ],
+      );
+    }
     final sharing = feed.sharing;
     if (sharing == null) return layout;
     return Stack(
@@ -281,12 +329,20 @@ String nodeUpdates(NodeRow node, NikoStrings strings) {
 /// when it came and comes next, that it is signed, what keeps it from updating; its update, and its removal after a
 /// word that only a new invite brings it back.
 class NodeCard extends StatefulWidget {
-  const NodeCard({super.key, required this.node, required this.strings, required this.onUpdate, required this.onDelete});
+  const NodeCard({
+    super.key,
+    required this.node,
+    required this.strings,
+    required this.onUpdate,
+    required this.onDelete,
+    this.onAdmin,
+  });
 
   final NodeRow node;
   final NikoStrings strings;
   final VoidCallback onUpdate;
   final VoidCallback onDelete;
+  final VoidCallback? onAdmin;
 
   @override
   State<NodeCard> createState() => _NodeCardState();
@@ -333,6 +389,8 @@ class _NodeCardState extends State<NodeCard> {
               label: node.updating ? strings.subscriptionUpdating : strings.subscriptionUpdate,
               onPressed: node.updating || node.refused || node.unreadable || !node.subscription ? null : widget.onUpdate,
             ),
+            if (node.admin && !node.unreadable && widget.onAdmin != null)
+              NikoTonalButton(label: strings.nodeManage, onPressed: widget.onAdmin),
             NikoGhostButton(label: strings.nodeDelete, onPressed: () => setState(() => _confirming = true)),
           ],
         ),
@@ -540,6 +598,7 @@ class _ProfileRow extends StatelessWidget {
     super.key,
     required this.profile,
     this.test,
+    this.note = '',
     required this.selected,
     required this.divider,
     required this.onPressed,
@@ -553,6 +612,9 @@ class _ProfileRow extends StatelessWidget {
 
   /// Its test, the running one's or its last; null: none (D-MAIN-12)
   final ProfileTest? test;
+
+  /// Why it does not work here, under it; empty: nothing to say.
+  final String note;
   final bool selected;
   final bool divider;
   final VoidCallback onPressed;
@@ -573,7 +635,7 @@ class _ProfileRow extends StatelessWidget {
     final body = Semantics(
       inMutuallyExclusiveGroup: true,
       checked: selected,
-      label: '${profile.name}, ${typeLabel(profile.type)}, ${profile.address}',
+      label: [profile.name, typeLabel(profile.type), profile.address, if (note.isNotEmpty) note].join(', '),
       excludeSemantics: true,
       child: NikoPressable(
         radius: 0,
@@ -608,6 +670,10 @@ class _ProfileRow extends StatelessWidget {
                             ),
                           ],
                         ),
+                        if (note.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(note, style: NikoType.bodySm.style(colors.ink2)),
+                        ],
                       ],
                     ),
                   ),
@@ -754,45 +820,6 @@ class _PingBars extends CustomPainter {
 
   @override
   bool shouldRepaint(_PingBars old) => filled != old.filled || on != old.on || off != old.off;
-}
-
-/// m-snackbar: what was done, on surface-3, and the way back where there is one.
-class _Snackbar extends StatelessWidget {
-  const _Snackbar({required this.text, this.action, this.onAction});
-
-  final String text;
-  final String? action;
-  final VoidCallback? onAction;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = NikoTheme.of(context);
-    return Semantics(
-      liveRegion: true,
-      container: true,
-      child: Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 560),
-          child: DecoratedBox(
-            decoration: BoxDecoration(color: colors.surface3, borderRadius: BorderRadius.circular(NikoRadius.md)),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(NikoSpace.s4, NikoSpace.s1, NikoSpace.s1, NikoSpace.s1),
-              child: Row(
-                children: [
-                  Expanded(child: Text(text, maxLines: 2, style: NikoType.bodySm.style(colors.ink))),
-                  if (action case final label?)
-                    NikoGhostButton(label: label, onPressed: onAction)
-                  else
-                    const SizedBox(height: NikoSize.control),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 /// m-row + m-row::before: the hairline at the row's top, from space-4 to the end.
