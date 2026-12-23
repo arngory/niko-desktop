@@ -84,6 +84,8 @@ class SettingsScreen extends StatefulWidget {
 
   /// Whether the window runs a daemon of its own in place of the service; null: it cannot, and it is not offered.
   final bool? withoutService;
+
+  /// Null: not now, something runs at the daemon asked.
   final ValueChanged<bool>? onWithoutService;
 
   /// Connected daemon's core and nikod versions (shown under About when non-empty).
@@ -518,8 +520,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
         if (widget.withoutService case final on?)
           NikoSwitchRow(
             title: _s.withoutService,
-            sub: _s.setWithoutServiceSub,
+            sub: widget.onWithoutService == null ? _s.setWithoutServiceBusy : _s.setWithoutServiceSub,
             on: on,
+            enabled: widget.onWithoutService != null,
             divider: true,
             onChanged: (on) => widget.onWithoutService?.call(on),
           ),

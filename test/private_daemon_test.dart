@@ -133,17 +133,20 @@ void main() {
       );
       expect(await listening(port), isTrue, reason: 'the refusal touched the running core');
 
-      controller.setWithoutService(false);
+      // not from under a running core; the window's end (its stdin) stops it with the daemon
+      expect(controller.setWithoutService(false), isFalse);
+      own.stop();
       await until(() async => !await listening(port), 'the core to end with its daemon');
       if (before != null) {
         await until(() async => mapEquals(await proxyValues(), before), 'the system proxy as it was');
       }
-      await until(() => controller.link == LinkPhase.lost, 'the service again, which is not there');
-      // and again: its profile is there, and nothing runs by itself
-      controller.setWithoutService(true);
-      await until(() => controller.link == LinkPhase.ready, 'the window\'s own daemon again');
+      // another one, as the next window's: its profile is there, and nothing runs by itself
+      await until(() => controller.canLeaveDaemon, 'the window\'s own daemon again');
+      expect(controller.private, isTrue);
       expect((await daemon.nikoInfo()).connection!.running, isFalse);
       expect(await daemon.selected(), added.single);
+      expect(controller.setWithoutService(false), isTrue);
+      await until(() => controller.link == LinkPhase.lost, 'the service again, which is not there');
     },
     skip: nikod.isEmpty ? 'NIKO_DAEMON names no daemon' : false,
     timeout: const Timeout(Duration(minutes: 2)),

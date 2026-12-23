@@ -387,9 +387,9 @@ class _NikoShellState extends State<NikoShell> {
 
   // D-STATE-SVC: remembered for the next launch
   void _setWithoutService(bool on) {
+    if (!widget.controller.setWithoutService(on)) return;
     widget.settings.withoutService = on;
     unawaited(widget.settings.save());
-    widget.controller.setWithoutService(on);
   }
 
   @override
@@ -519,7 +519,7 @@ class _NikoShellState extends State<NikoShell> {
                 builder: (context, _) => SettingsScreen(
                   proxyOnly: state.private,
                   withoutService: state.withoutService?.on,
-                  onWithoutService: _setWithoutService,
+                  onWithoutService: state.canLeaveDaemon ? _setWithoutService : null,
                   values: _settings,
                   window: widget.settings,
                   strings: strings,

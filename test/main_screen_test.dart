@@ -839,8 +839,17 @@ void main() {
     expect((way.on, settings.withoutService, stopped), (true, true, 0));
     await tester.pump();
     expect(find.text('Без службы'), findsNothing);
-    controller.setWithoutService(false);
-    expect(stopped, 1);
+    // back to the service: not while the core runs or a press is on its way, which would leave it with no window
+    controller
+      ..link = LinkPhase.ready
+      ..service = const ServiceState(ServicePhase.started);
+    expect((controller.setWithoutService(false), way.on, stopped), (false, true, 0));
+    controller
+      ..link = LinkPhase.lost
+      ..busy = true;
+    expect(controller.setWithoutService(false), isFalse);
+    controller.busy = false;
+    expect((controller.setWithoutService(false), way.on, stopped), (true, false, 1));
     await tester.pump();
   });
 

@@ -486,6 +486,7 @@ class NikoStrings {
   String get setWithoutServiceSub => _ru
       ? 'Только режим «Прокси», пока открыто окно; профили и настройки отдельные от службы'
       : 'Proxy mode alone, while the window is open; its profiles and settings are apart from the service\'s';
+  String get setWithoutServiceBusy => _ru ? 'Чтобы переключить, отключитесь' : 'Disconnect to switch';
   String get setCloseToTraySub => _ru
       ? 'Крестик прячет окно, значок в трее возвращает'
       : 'The close button hides the window, the tray icon brings it back';

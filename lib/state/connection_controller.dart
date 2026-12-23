@@ -68,6 +68,8 @@ class ConnectionController extends ChangeNotifier {
 
   // an immediate relink was spent and the status stream has not answered since: the next drop waits [retry]
   bool _quickSpent = false;
+  // the daemon has said what its core does since the link came up: until then [service] is a guess
+  bool _statusSeen = false;
   String daemonVersion = '';
 
   /// Versions reported by the connected daemon (for Settings -> About).
@@ -197,9 +199,11 @@ class ConnectionController extends ChangeNotifier {
 
   /// Goes over to the window's own daemon, or back to the service, and asks it at once. The core of the one left ends
   /// with it where that is the window's own.
-  void setWithoutService(bool on) {
+  /// Not while something runs or is on its way at the daemon left ([canLeaveDaemon]): its core, a TUN of the service's
+  /// too, would go on with no window to stop it. Whether it went over.
+  bool setWithoutService(bool on) {
     final way = withoutService;
-    if (way == null || way.on == on || _disposed) return;
+    if (way == null || way.on == on || _disposed || !canLeaveDaemon) return false;
     way.on = on;
     _unlink();
     _quickSpent = false;
@@ -209,7 +213,18 @@ class ConnectionController extends ChangeNotifier {
     actionError = '';
     notifyListeners();
     unawaited(_connect());
+    return true;
   }
+
+  /// The daemon asked now is known to run nothing for the user, or does not answer, and no press is on its way.
+  bool get canLeaveDaemon =>
+      !busy &&
+      !_connecting &&
+      !cancelling &&
+      (link == LinkPhase.lost ||
+          (link == LinkPhase.ready &&
+              _statusSeen &&
+              (service.phase == ServicePhase.idle || service.phase == ServicePhase.fatal)));
 
   void _lost(int generation, String why) {
     if (_stale(generation)) return;
@@ -237,6 +252,7 @@ class ConnectionController extends ChangeNotifier {
 
   void _unlink() {
     _generation++;
+    _statusSeen = false;
     unawaited(_statusSubscription?.cancel());
     _statusSubscription = null;
     _dropTraffic();
@@ -249,6 +265,7 @@ class ConnectionController extends ChangeNotifier {
 
   void _onService(ServiceState state) {
     if (_disposed) return;
+    _statusSeen = true;
     // the link works end to end again: a later drop may be asked again at once
     _quickSpent = false;
     final before = service.phase;
