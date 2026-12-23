@@ -29,11 +29,13 @@ The pictures are the widget tests' goldens (`test/goldens/`), the window as it i
 
 ## How a release finds the daemon
 
-A build without `NIKO_DEV` talks only to `nikod` installed as a service, never over TCP (`lib/daemon/release.dart`):
+A build without `NIKO_DEV` never talks to a daemon over TCP. By default it is `nikod` installed as a service (`lib/daemon/release.dart`):
 on Linux its socket, `/run/niko/niko.sock`; on Windows its pipe through the worker,
 `<installation>\resources\daemon\niko-daemon.exe` beside `<installation>\niko.exe`, reached over AF_UNIX after a
 handshake on a secret the window gives it. `niko --check-daemon` says whether the window reaches it, without a window
-(CI runs it against the service on Windows and Linux). README.ru.md has the details.
+(CI runs it against the service on Windows and Linux).
+Without a service the window can run `nikod private` itself, with the user's rights: proxy mode alone, while the window
+is open (`--without-service`, or the switch in the settings). README.ru.md has the details.
 
 ## Building and testing against a Niko checkout
 

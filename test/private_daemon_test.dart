@@ -1,33 +1,20 @@
 // The daemon without a service (D-STATE-SVC, slice 16 of Niko's docs/design/desktop-stage3.md): where it lies and how it
 // is started; then, where NIKO_DAEMON names nikod's executable (CI: on Windows and on Linux), the real one: started by
 // the window's switch, reached over its socket, a profile connected in proxy mode and a request through it, VPN mode
-// refused, and all of it gone when the window goes back to the service.
+// refused, and all of it gone when the window goes back to the service. With NIKO_PROXY_TEST=1 (CI's Windows) the user's
+// system proxy is the local one meanwhile, and as it was after.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:grpc/grpc.dart';
 import 'package:niko_desktop/daemon/daemon.dart';
 import 'package:niko_desktop/daemon/release.dart';
 import 'package:niko_desktop/state/connection_controller.dart';
 
-Future<void> until(FutureOr<bool> Function() condition, String what, {int seconds = 30}) async {
-  final deadline = DateTime.now().add(Duration(seconds: seconds));
-  while (!await condition()) {
-    if (DateTime.now().isAfter(deadline)) fail('timed out waiting for $what');
-    await Future<void>.delayed(const Duration(milliseconds: 50));
-  }
-}
-
-Future<bool> listening(int port) async {
-  try {
-    (await Socket.connect(InternetAddress.loopbackIPv4, port, timeout: const Duration(seconds: 1))).destroy();
-    return true;
-  } catch (_) {
-    return false;
-  }
-}
+import 'real_daemon_test.dart' show listening, proxyValues, restoreProxyValues, until;
 
 void main() {
   test('the daemon beside the window, its files and socket in the user\'s folders', () {
@@ -58,6 +45,7 @@ void main() {
   });
 
   final nikod = Platform.environment['NIKO_DAEMON'] ?? '';
+  final systemProxy = Platform.isWindows && Platform.environment['NIKO_PROXY_TEST'] == '1';
   test(
     'the real daemon without a service',
     () async {
@@ -105,8 +93,10 @@ void main() {
       final free = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
       final port = free.port;
       await free.close();
-      // the system's proxy stays as it is: the test's machine may be someone's
-      await daemon.updateSettings({'mixedPort': port, 'systemProxy': false});
+      // the system's proxy stays as it is unless asked: the test's machine may be someone's
+      final before = systemProxy ? await proxyValues() : null;
+      if (before != null) addTearDown(() => restoreProxyValues(before));
+      await daemon.updateSettings({'mixedPort': port, 'systemProxy': systemProxy});
       // a proxy of the test's: HTTP CONNECT and plain requests answered by the origin itself
       final upstream = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
       addTearDown(upstream.close);
@@ -135,6 +125,7 @@ void main() {
       addTearDown(() => client.close(force: true));
       final response = await (await client.getUrl(Uri.parse('http://example.test/'))).close();
       expect(await utf8.decodeStream(response), 'through');
+      if (before != null) expect((await proxyValues())['ProxyServer']?.$2, contains('127.0.0.1:$port'));
 
       await expectLater(
         daemon.connect(0, mode: ConnectMode.vpn),
@@ -144,6 +135,9 @@ void main() {
 
       controller.setWithoutService(false);
       await until(() async => !await listening(port), 'the core to end with its daemon');
+      if (before != null) {
+        await until(() async => mapEquals(await proxyValues(), before), 'the system proxy as it was');
+      }
       await until(() => controller.link == LinkPhase.lost, 'the service again, which is not there');
       // and again: its profile is there, and nothing runs by itself
       controller.setWithoutService(true);
