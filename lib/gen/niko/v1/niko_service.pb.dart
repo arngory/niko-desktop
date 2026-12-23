@@ -195,7 +195,8 @@ class Info extends $pb.GeneratedMessage {
   /// route rules, the Russian preset and the rule-sets (ListRules…UpdateRuleSets), their settings; 11: raycontrol
   /// nodes (their import by invite with its PIN, ListNodes, DeleteNode, Refresh of a node, their profiles in Connect);
   /// 12: the profiles' tests (TestProfiles, Profile.test); 13: Ping, the setting icmp_through_node; 14: Trace, Ping's
-  /// ttl; 15: the local forwards (the setting forwards); 16: TestConnection and ExitAddress
+  /// ttl; 15: the local forwards (the setting forwards); 16: TestConnection and ExitAddress; 17: the rules a node's
+  /// subscription enforces (GetNodeRules, CheckNodeRules), the node's remote API for its admin (NodeAdminCall)
   @$pb.TagNumber(4)
   $core.int get api => $_getIZ(3);
   @$pb.TagNumber(4)
@@ -4461,7 +4462,10 @@ class ImportInput extends $pb.GeneratedMessage {
   @$pb.TagNumber(1)
   void clearText() => $_clearField(1);
 
-  /// a file's content, which the window read (the daemon reads no path); taken as text where text is empty
+  /// a file's content, which the window read (the daemon reads no path); taken where text is empty, as the app reads
+  /// a file: a Clash config, a WireGuard .conf (its profiles named by the file), JSON, base64 of links or links; a
+  /// .zip (by file_name, in any case) entry by entry so, a .conf's profiles named by the entry's last element, 16 MiB
+  /// unpacked and 1000 entries at most. A text is read for its links
   @$pb.TagNumber(2)
   $core.List<$core.int> get file => $_getN(1);
   @$pb.TagNumber(2)
@@ -4992,7 +4996,7 @@ class Node extends $pb.GeneratedMessage {
   @$pb.TagNumber(7)
   void clearDnsName() => $_clearField(7);
 
-  /// the device is an admin of the node (its remote API); the admin mode is not the desktop's yet
+  /// the device is an admin of the node: NodeAdminCall reaches its remote API
   @$pb.TagNumber(8)
   $core.bool get admin => $_getBF(7);
   @$pb.TagNumber(8)
@@ -5250,6 +5254,983 @@ class NodeTraffic extends $pb.GeneratedMessage {
   $core.bool hasNearLimit() => $_has(5);
   @$pb.TagNumber(6)
   void clearNearLimit() => $_clearField(6);
+}
+
+class NodeAdminRequest extends $pb.GeneratedMessage {
+  factory NodeAdminRequest({
+    $core.String? nodeId,
+    $core.String? method,
+    $core.String? body,
+  }) {
+    final result = NodeAdminRequest._();
+    if (nodeId != null) result.nodeId = nodeId;
+    if (method != null) result.method = method;
+    if (body != null) result.body = body;
+    return result;
+  }
+
+  NodeAdminRequest._();
+
+  factory NodeAdminRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      NodeAdminRequest()..mergeFromBuffer(data, registry);
+  factory NodeAdminRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      NodeAdminRequest()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'NodeAdminRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'niko.v1'),
+      createEmptyInstance: NodeAdminRequest.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'nodeId')
+    ..aOS(2, _omitFieldNames ? '' : 'method')
+    ..aOS(3, _omitFieldNames ? '' : 'body')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  NodeAdminRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  NodeAdminRequest copyWith(void Function(NodeAdminRequest) updates) =>
+      super.copyWith((message) => updates(message as NodeAdminRequest))
+          as NodeAdminRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use NodeAdminRequest() / NodeAdminRequest.new instead')
+  static NodeAdminRequest create() => NodeAdminRequest._();
+  static $pb.GeneratedMessage $_createMessage() => NodeAdminRequest._();
+  @$core.override
+  NodeAdminRequest createEmptyInstance() => NodeAdminRequest._();
+  @$core.pragma('dart2js:noInline')
+  static NodeAdminRequest getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<NodeAdminRequest>(
+          NodeAdminRequest.$_createMessage);
+  static NodeAdminRequest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get nodeId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set nodeId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasNodeId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearNodeId() => $_clearField(1);
+
+  /// "ListUsers", "SetUserTraffic", …
+  @$pb.TagNumber(2)
+  $core.String get method => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set method($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasMethod() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearMethod() => $_clearField(2);
+
+  /// the method's request in JSON; "" for an empty one
+  @$pb.TagNumber(3)
+  $core.String get body => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set body($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasBody() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearBody() => $_clearField(3);
+}
+
+class NodeAdminReply extends $pb.GeneratedMessage {
+  factory NodeAdminReply({
+    $core.String? body,
+    $core.String? code,
+    $core.String? message,
+    $core.bool? lost,
+  }) {
+    final result = NodeAdminReply._();
+    if (body != null) result.body = body;
+    if (code != null) result.code = code;
+    if (message != null) result.message = message;
+    if (lost != null) result.lost = lost;
+    return result;
+  }
+
+  NodeAdminReply._();
+
+  factory NodeAdminReply.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      NodeAdminReply()..mergeFromBuffer(data, registry);
+  factory NodeAdminReply.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      NodeAdminReply()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'NodeAdminReply',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'niko.v1'),
+      createEmptyInstance: NodeAdminReply.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'body')
+    ..aOS(2, _omitFieldNames ? '' : 'code')
+    ..aOS(3, _omitFieldNames ? '' : 'message')
+    ..aOB(4, _omitFieldNames ? '' : 'lost')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  NodeAdminReply clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  NodeAdminReply copyWith(void Function(NodeAdminReply) updates) =>
+      super.copyWith((message) => updates(message as NodeAdminReply))
+          as NodeAdminReply;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use NodeAdminReply() / NodeAdminReply.new instead')
+  static NodeAdminReply create() => NodeAdminReply._();
+  static $pb.GeneratedMessage $_createMessage() => NodeAdminReply._();
+  @$core.override
+  NodeAdminReply createEmptyInstance() => NodeAdminReply._();
+  @$core.pragma('dart2js:noInline')
+  static NodeAdminReply getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<NodeAdminReply>(
+          NodeAdminReply.$_createMessage);
+  static NodeAdminReply? _defaultInstance;
+
+  /// the method's answer in JSON (int64 fields are strings there)
+  @$pb.TagNumber(1)
+  $core.String get body => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set body($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasBody() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearBody() => $_clearField(1);
+
+  /// the node's refusal: its Connect code (not_found, failed_precondition, unimplemented for an older node, …) and its
+  /// words; "" where it did what was asked
+  @$pb.TagNumber(2)
+  $core.String get code => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set code($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasCode() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearCode() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get message => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set message($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasMessage() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearMessage() => $_clearField(3);
+
+  /// the request went out and no answer came: it may have taken effect
+  @$pb.TagNumber(4)
+  $core.bool get lost => $_getBF(3);
+  @$pb.TagNumber(4)
+  set lost($core.bool value) => $_setBool(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasLost() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearLost() => $_clearField(4);
+}
+
+/// What a node's subscription enforces here.
+class NodeRules extends $pb.GeneratedMessage {
+  factory NodeRules({
+    $core.String? nodeId,
+    $core.String? preset,
+    $core.Iterable<NodeRule>? rules,
+    RuleLists? lists,
+    NodeRulesNews? news,
+    $core.bool? restartNeeded,
+  }) {
+    final result = NodeRules._();
+    if (nodeId != null) result.nodeId = nodeId;
+    if (preset != null) result.preset = preset;
+    if (rules != null) result.rules.addAll(rules);
+    if (lists != null) result.lists = lists;
+    if (news != null) result.news = news;
+    if (restartNeeded != null) result.restartNeeded = restartNeeded;
+    return result;
+  }
+
+  NodeRules._();
+
+  factory NodeRules.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      NodeRules()..mergeFromBuffer(data, registry);
+  factory NodeRules.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      NodeRules()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'NodeRules',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'niko.v1'),
+      createEmptyInstance: NodeRules.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'nodeId')
+    ..aOS(2, _omitFieldNames ? '' : 'preset')
+    ..pPM<NodeRule>(3, _omitFieldNames ? '' : 'rules',
+        subBuilder: NodeRule.$_createMessage)
+    ..aOM<RuleLists>(4, _omitFieldNames ? '' : 'lists',
+        subBuilder: RuleLists.$_createMessage)
+    ..aOM<NodeRulesNews>(5, _omitFieldNames ? '' : 'news',
+        subBuilder: NodeRulesNews.$_createMessage)
+    ..aOB(6, _omitFieldNames ? '' : 'restartNeeded')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  NodeRules clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  NodeRules copyWith(void Function(NodeRules) updates) =>
+      super.copyWith((message) => updates(message as NodeRules)) as NodeRules;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use NodeRules() / NodeRules.new instead')
+  static NodeRules create() => NodeRules._();
+  static $pb.GeneratedMessage $_createMessage() => NodeRules._();
+  @$core.override
+  NodeRules createEmptyInstance() => NodeRules._();
+  @$core.pragma('dart2js:noInline')
+  static NodeRules getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<NodeRules>(NodeRules.$_createMessage);
+  static NodeRules? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get nodeId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set nodeId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasNodeId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearNodeId() => $_clearField(1);
+
+  /// the node's hint of a ready-made set of rules, "" for none
+  @$pb.TagNumber(2)
+  $core.String get preset => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set preset($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasPreset() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearPreset() => $_clearField(2);
+
+  /// in the order they act: the first that matches decides
+  @$pb.TagNumber(3)
+  $pb.PbList<NodeRule> get rules => $_getList(2);
+
+  @$pb.TagNumber(4)
+  RuleLists get lists => $_getN(3);
+  @$pb.TagNumber(4)
+  set lists(RuleLists value) => $_setField(4, value);
+  @$pb.TagNumber(4)
+  $core.bool hasLists() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearLists() => $_clearField(4);
+  @$pb.TagNumber(4)
+  RuleLists ensureLists() => $_ensure(3);
+
+  /// the rules the last update brought new or changed; absent: none so far. The window says each once, by its id
+  @$pb.TagNumber(5)
+  NodeRulesNews get news => $_getN(4);
+  @$pb.TagNumber(5)
+  set news(NodeRulesNews value) => $_setField(5, value);
+  @$pb.TagNumber(5)
+  $core.bool hasNews() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearNews() => $_clearField(5);
+  @$pb.TagNumber(5)
+  NodeRulesNews ensureNews() => $_ensure(4);
+
+  /// the core runs a profile of this node with other rules than these: they are in force once it starts again. The
+  /// daemon starts it again by itself where it can
+  @$pb.TagNumber(6)
+  $core.bool get restartNeeded => $_getBF(5);
+  @$pb.TagNumber(6)
+  set restartNeeded($core.bool value) => $_setBool(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasRestartNeeded() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearRestartNeeded() => $_clearField(6);
+}
+
+/// One enforced rule: as the subscription has it, and what the client does about it (libcore/nikorules' PlanRule).
+class NodeRule extends $pb.GeneratedMessage {
+  factory NodeRule({
+    $core.String? set,
+    $core.String? action,
+    $core.String? relay,
+    $core.String? fallback,
+    $core.bool? adaptive,
+    $core.String? state,
+    $core.String? reason,
+    $core.String? does,
+    $core.int? kinds,
+    $core.String? setKind,
+    $core.String? setCountry,
+    $core.Iterable<$core.String>? setNames,
+    OwnSet? own,
+  }) {
+    final result = NodeRule._();
+    if (set != null) result.set = set;
+    if (action != null) result.action = action;
+    if (relay != null) result.relay = relay;
+    if (fallback != null) result.fallback = fallback;
+    if (adaptive != null) result.adaptive = adaptive;
+    if (state != null) result.state = state;
+    if (reason != null) result.reason = reason;
+    if (does != null) result.does = does;
+    if (kinds != null) result.kinds = kinds;
+    if (setKind != null) result.setKind = setKind;
+    if (setCountry != null) result.setCountry = setCountry;
+    if (setNames != null) result.setNames.addAll(setNames);
+    if (own != null) result.own = own;
+    return result;
+  }
+
+  NodeRule._();
+
+  factory NodeRule.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      NodeRule()..mergeFromBuffer(data, registry);
+  factory NodeRule.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      NodeRule()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'NodeRule',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'niko.v1'),
+      createEmptyInstance: NodeRule.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'set')
+    ..aOS(2, _omitFieldNames ? '' : 'action')
+    ..aOS(3, _omitFieldNames ? '' : 'relay')
+    ..aOS(4, _omitFieldNames ? '' : 'fallback')
+    ..aOB(5, _omitFieldNames ? '' : 'adaptive')
+    ..aOS(6, _omitFieldNames ? '' : 'state')
+    ..aOS(7, _omitFieldNames ? '' : 'reason')
+    ..aOS(8, _omitFieldNames ? '' : 'does')
+    ..aI(9, _omitFieldNames ? '' : 'kinds')
+    ..aOS(10, _omitFieldNames ? '' : 'setKind')
+    ..aOS(11, _omitFieldNames ? '' : 'setCountry')
+    ..pPS(12, _omitFieldNames ? '' : 'setNames')
+    ..aOM<OwnSet>(13, _omitFieldNames ? '' : 'own',
+        subBuilder: OwnSet.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  NodeRule clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  NodeRule copyWith(void Function(NodeRule) updates) =>
+      super.copyWith((message) => updates(message as NodeRule)) as NodeRule;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use NodeRule() / NodeRule.new instead')
+  static NodeRule create() => NodeRule._();
+  static $pb.GeneratedMessage $_createMessage() => NodeRule._();
+  @$core.override
+  NodeRule createEmptyInstance() => NodeRule._();
+  @$core.pragma('dart2js:noInline')
+  static NodeRule getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<NodeRule>(NodeRule.$_createMessage);
+  static NodeRule? _defaultInstance;
+
+  /// the set's tag: of the lists ("ru-inside-only"), of an app ("ru.gosuslugi"), or the node's own ("own:acme")
+  @$pb.TagNumber(1)
+  $core.String get set => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set set($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasSet() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearSet() => $_clearField(1);
+
+  /// block, node, direct or relay; another one as the node wrote it (dropped)
+  @$pb.TagNumber(2)
+  $core.String get action => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set action($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasAction() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearAction() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get relay => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set relay($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasRelay() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearRelay() => $_clearField(3);
+
+  /// relay's: none or node
+  @$pb.TagNumber(4)
+  $core.String get fallback => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set fallback($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasFallback() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearFallback() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.bool get adaptive => $_getBF(4);
+  @$pb.TagNumber(5)
+  set adaptive($core.bool value) => $_setBool(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasAdaptive() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearAdaptive() => $_clearField(5);
+
+  /// ok, not-found, waiting or dropped, and why where it is not ok
+  @$pb.TagNumber(6)
+  $core.String get state => $_getSZ(5);
+  @$pb.TagNumber(6)
+  set state($core.String value) => $_setString(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasState() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearState() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  $core.String get reason => $_getSZ(6);
+  @$pb.TagNumber(7)
+  set reason($core.String value) => $_setString(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasReason() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearReason() => $_clearField(7);
+
+  /// what it does now: reject, proxy, direct or none
+  @$pb.TagNumber(8)
+  $core.String get does => $_getSZ(7);
+  @$pb.TagNumber(8)
+  set does($core.String value) => $_setString(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasDoes() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearDoes() => $_clearField(8);
+
+  /// what the set holds: 1 names, 2 subnets
+  @$pb.TagNumber(9)
+  $core.int get kinds => $_getIZ(8);
+  @$pb.TagNumber(9)
+  set kinds($core.int value) => $_setSignedInt32(8, value);
+  @$pb.TagNumber(9)
+  $core.bool hasKinds() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearKinds() => $_clearField(9);
+
+  /// the set for a person: its kind and country in the lists, an app's names
+  @$pb.TagNumber(10)
+  $core.String get setKind => $_getSZ(9);
+  @$pb.TagNumber(10)
+  set setKind($core.String value) => $_setString(9, value);
+  @$pb.TagNumber(10)
+  $core.bool hasSetKind() => $_has(9);
+  @$pb.TagNumber(10)
+  void clearSetKind() => $_clearField(10);
+
+  @$pb.TagNumber(11)
+  $core.String get setCountry => $_getSZ(10);
+  @$pb.TagNumber(11)
+  set setCountry($core.String value) => $_setString(10, value);
+  @$pb.TagNumber(11)
+  $core.bool hasSetCountry() => $_has(10);
+  @$pb.TagNumber(11)
+  void clearSetCountry() => $_clearField(11);
+
+  @$pb.TagNumber(12)
+  $pb.PbList<$core.String> get setNames => $_getList(11);
+
+  /// a node's own set's size; absent for a set of the lists, or an own one not here yet
+  @$pb.TagNumber(13)
+  OwnSet get own => $_getN(12);
+  @$pb.TagNumber(13)
+  set own(OwnSet value) => $_setField(13, value);
+  @$pb.TagNumber(13)
+  $core.bool hasOwn() => $_has(12);
+  @$pb.TagNumber(13)
+  void clearOwn() => $_clearField(13);
+  @$pb.TagNumber(13)
+  OwnSet ensureOwn() => $_ensure(12);
+}
+
+class OwnSet extends $pb.GeneratedMessage {
+  factory OwnSet({
+    $fixnum.Int64? names,
+    $fixnum.Int64? subnets,
+    $fixnum.Int64? ipv4,
+    $fixnum.Int64? ipv664,
+  }) {
+    final result = OwnSet._();
+    if (names != null) result.names = names;
+    if (subnets != null) result.subnets = subnets;
+    if (ipv4 != null) result.ipv4 = ipv4;
+    if (ipv664 != null) result.ipv664 = ipv664;
+    return result;
+  }
+
+  OwnSet._();
+
+  factory OwnSet.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      OwnSet()..mergeFromBuffer(data, registry);
+  factory OwnSet.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      OwnSet()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'OwnSet',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'niko.v1'),
+      createEmptyInstance: OwnSet.$_createMessage)
+    ..aInt64(1, _omitFieldNames ? '' : 'names')
+    ..aInt64(2, _omitFieldNames ? '' : 'subnets')
+    ..a<$fixnum.Int64>(3, _omitFieldNames ? '' : 'ipv4', $pb.PbFieldType.OU6,
+        defaultOrMaker: $fixnum.Int64.ZERO)
+    ..a<$fixnum.Int64>(4, _omitFieldNames ? '' : 'ipv664', $pb.PbFieldType.OU6,
+        protoName: 'ipv6_64', defaultOrMaker: $fixnum.Int64.ZERO)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  OwnSet clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  OwnSet copyWith(void Function(OwnSet) updates) =>
+      super.copyWith((message) => updates(message as OwnSet)) as OwnSet;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use OwnSet() / OwnSet.new instead')
+  static OwnSet create() => OwnSet._();
+  static $pb.GeneratedMessage $_createMessage() => OwnSet._();
+  @$core.override
+  OwnSet createEmptyInstance() => OwnSet._();
+  @$core.pragma('dart2js:noInline')
+  static OwnSet getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<OwnSet>(OwnSet.$_createMessage);
+  static OwnSet? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $fixnum.Int64 get names => $_getI64(0);
+  @$pb.TagNumber(1)
+  set names($fixnum.Int64 value) => $_setInt64(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasNames() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearNames() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $fixnum.Int64 get subnets => $_getI64(1);
+  @$pb.TagNumber(2)
+  set subnets($fixnum.Int64 value) => $_setInt64(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasSubnets() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearSubnets() => $_clearField(2);
+
+  /// the space the subnets cover: IPv4 addresses, of 2^32, and IPv6 /64 blocks, of 2^64 (the largest number: all)
+  @$pb.TagNumber(3)
+  $fixnum.Int64 get ipv4 => $_getI64(2);
+  @$pb.TagNumber(3)
+  set ipv4($fixnum.Int64 value) => $_setInt64(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasIpv4() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearIpv4() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $fixnum.Int64 get ipv664 => $_getI64(3);
+  @$pb.TagNumber(4)
+  set ipv664($fixnum.Int64 value) => $_setInt64(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasIpv664() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearIpv664() => $_clearField(4);
+}
+
+/// The signed lists the nodes' rules stand on (rules-v1 §3): one state for all of a user's nodes.
+class RuleLists extends $pb.GeneratedMessage {
+  factory RuleLists({
+    $fixnum.Int64? version,
+    $fixnum.Int64? issued,
+    $core.String? source,
+    $core.String? freshness,
+    $fixnum.Int64? signed,
+    $fixnum.Int64? expires,
+    $core.bool? reference,
+    $fixnum.Int64? lastOk,
+    $fixnum.Int64? lastTry,
+    $core.int? failures,
+    $core.bool? checking,
+    $core.bool? waiting,
+    $core.Iterable<RuleAlarm>? alarms,
+  }) {
+    final result = RuleLists._();
+    if (version != null) result.version = version;
+    if (issued != null) result.issued = issued;
+    if (source != null) result.source = source;
+    if (freshness != null) result.freshness = freshness;
+    if (signed != null) result.signed = signed;
+    if (expires != null) result.expires = expires;
+    if (reference != null) result.reference = reference;
+    if (lastOk != null) result.lastOk = lastOk;
+    if (lastTry != null) result.lastTry = lastTry;
+    if (failures != null) result.failures = failures;
+    if (checking != null) result.checking = checking;
+    if (waiting != null) result.waiting = waiting;
+    if (alarms != null) result.alarms.addAll(alarms);
+    return result;
+  }
+
+  RuleLists._();
+
+  factory RuleLists.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      RuleLists()..mergeFromBuffer(data, registry);
+  factory RuleLists.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      RuleLists()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'RuleLists',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'niko.v1'),
+      createEmptyInstance: RuleLists.$_createMessage)
+    ..a<$fixnum.Int64>(1, _omitFieldNames ? '' : 'version', $pb.PbFieldType.OU6,
+        defaultOrMaker: $fixnum.Int64.ZERO)
+    ..aInt64(2, _omitFieldNames ? '' : 'issued')
+    ..aOS(3, _omitFieldNames ? '' : 'source')
+    ..aOS(4, _omitFieldNames ? '' : 'freshness')
+    ..aInt64(5, _omitFieldNames ? '' : 'signed')
+    ..aInt64(6, _omitFieldNames ? '' : 'expires')
+    ..aOB(7, _omitFieldNames ? '' : 'reference')
+    ..aInt64(8, _omitFieldNames ? '' : 'lastOk')
+    ..aInt64(9, _omitFieldNames ? '' : 'lastTry')
+    ..aI(10, _omitFieldNames ? '' : 'failures')
+    ..aOB(11, _omitFieldNames ? '' : 'checking')
+    ..aOB(12, _omitFieldNames ? '' : 'waiting')
+    ..pPM<RuleAlarm>(13, _omitFieldNames ? '' : 'alarms',
+        subBuilder: RuleAlarm.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  RuleLists clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  RuleLists copyWith(void Function(RuleLists) updates) =>
+      super.copyWith((message) => updates(message as RuleLists)) as RuleLists;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use RuleLists() / RuleLists.new instead')
+  static RuleLists create() => RuleLists._();
+  static $pb.GeneratedMessage $_createMessage() => RuleLists._();
+  @$core.override
+  RuleLists createEmptyInstance() => RuleLists._();
+  @$core.pragma('dart2js:noInline')
+  static RuleLists getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<RuleLists>(RuleLists.$_createMessage);
+  static RuleLists? _defaultInstance;
+
+  /// the manifest in use: its version (0: none), its build time (Unix seconds) and where it came from (node, github or
+  /// snapshot)
+  @$pb.TagNumber(1)
+  $fixnum.Int64 get version => $_getI64(0);
+  @$pb.TagNumber(1)
+  set version($fixnum.Int64 value) => $_setInt64(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasVersion() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearVersion() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $fixnum.Int64 get issued => $_getI64(1);
+  @$pb.TagNumber(2)
+  set issued($fixnum.Int64 value) => $_setInt64(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasIssued() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearIssued() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get source => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set source($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasSource() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearSource() => $_clearField(3);
+
+  /// confirmed, unconfirmed or expired; the signature's times (Unix seconds, 0 while none is confirmed)
+  @$pb.TagNumber(4)
+  $core.String get freshness => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set freshness($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasFreshness() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearFreshness() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $fixnum.Int64 get signed => $_getI64(4);
+  @$pb.TagNumber(5)
+  set signed($fixnum.Int64 value) => $_setInt64(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasSigned() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearSigned() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $fixnum.Int64 get expires => $_getI64(5);
+  @$pb.TagNumber(6)
+  set expires($fixnum.Int64 value) => $_setInt64(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasExpires() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearExpires() => $_clearField(6);
+
+  /// GitHub's time is known since this computer started; without it nothing new is confirmed
+  @$pb.TagNumber(7)
+  $core.bool get reference => $_getBF(6);
+  @$pb.TagNumber(7)
+  set reference($core.bool value) => $_setBool(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasReference() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearReference() => $_clearField(7);
+
+  /// the check against GitHub: the last good one and the last try (Unix seconds, 0: never), the failures in a row
+  @$pb.TagNumber(8)
+  $fixnum.Int64 get lastOk => $_getI64(7);
+  @$pb.TagNumber(8)
+  set lastOk($fixnum.Int64 value) => $_setInt64(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasLastOk() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearLastOk() => $_clearField(8);
+
+  @$pb.TagNumber(9)
+  $fixnum.Int64 get lastTry => $_getI64(8);
+  @$pb.TagNumber(9)
+  set lastTry($fixnum.Int64 value) => $_setInt64(8, value);
+  @$pb.TagNumber(9)
+  $core.bool hasLastTry() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearLastTry() => $_clearField(9);
+
+  @$pb.TagNumber(10)
+  $core.int get failures => $_getIZ(9);
+  @$pb.TagNumber(10)
+  set failures($core.int value) => $_setSignedInt32(9, value);
+  @$pb.TagNumber(10)
+  $core.bool hasFailures() => $_has(9);
+  @$pb.TagNumber(10)
+  void clearFailures() => $_clearField(10);
+
+  @$pb.TagNumber(11)
+  $core.bool get checking => $_getBF(10);
+  @$pb.TagNumber(11)
+  set checking($core.bool value) => $_setBool(10, value);
+  @$pb.TagNumber(11)
+  $core.bool hasChecking() => $_has(10);
+  @$pb.TagNumber(11)
+  void clearChecking() => $_clearField(11);
+
+  /// no core of the caller's runs: a check waits for a connection
+  @$pb.TagNumber(12)
+  $core.bool get waiting => $_getBF(11);
+  @$pb.TagNumber(12)
+  set waiting($core.bool value) => $_setBool(11, value);
+  @$pb.TagNumber(12)
+  $core.bool hasWaiting() => $_has(11);
+  @$pb.TagNumber(12)
+  void clearWaiting() => $_clearField(12);
+
+  @$pb.TagNumber(13)
+  $pb.PbList<RuleAlarm> get alarms => $_getList(12);
+}
+
+/// What the user must see (libcore/nikorules' Alarm): a code (node-serves-old-lists, could-not-verify, lists-ci, expired,
+/// snapshot-in-use, manifest-refused, file-refused), the node it is about ("" for the lists), a line for the log.
+class RuleAlarm extends $pb.GeneratedMessage {
+  factory RuleAlarm({
+    $core.String? code,
+    $core.String? nodeId,
+    $core.String? detail,
+  }) {
+    final result = RuleAlarm._();
+    if (code != null) result.code = code;
+    if (nodeId != null) result.nodeId = nodeId;
+    if (detail != null) result.detail = detail;
+    return result;
+  }
+
+  RuleAlarm._();
+
+  factory RuleAlarm.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      RuleAlarm()..mergeFromBuffer(data, registry);
+  factory RuleAlarm.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      RuleAlarm()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'RuleAlarm',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'niko.v1'),
+      createEmptyInstance: RuleAlarm.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'code')
+    ..aOS(2, _omitFieldNames ? '' : 'nodeId')
+    ..aOS(3, _omitFieldNames ? '' : 'detail')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  RuleAlarm clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  RuleAlarm copyWith(void Function(RuleAlarm) updates) =>
+      super.copyWith((message) => updates(message as RuleAlarm)) as RuleAlarm;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use RuleAlarm() / RuleAlarm.new instead')
+  static RuleAlarm create() => RuleAlarm._();
+  static $pb.GeneratedMessage $_createMessage() => RuleAlarm._();
+  @$core.override
+  RuleAlarm createEmptyInstance() => RuleAlarm._();
+  @$core.pragma('dart2js:noInline')
+  static RuleAlarm getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<RuleAlarm>(RuleAlarm.$_createMessage);
+  static RuleAlarm? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get code => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set code($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasCode() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearCode() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get nodeId => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set nodeId($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasNodeId() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearNodeId() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get detail => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set detail($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasDetail() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearDetail() => $_clearField(3);
+}
+
+/// The rules an update of a node's subscription brought new or changed, in force at once (rules-v1 §6.3).
+class NodeRulesNews extends $pb.GeneratedMessage {
+  factory NodeRulesNews({
+    $fixnum.Int64? id,
+    $fixnum.Int64? at,
+    $core.Iterable<NodeRule>? rules,
+    $core.bool? direct,
+  }) {
+    final result = NodeRulesNews._();
+    if (id != null) result.id = id;
+    if (at != null) result.at = at;
+    if (rules != null) result.rules.addAll(rules);
+    if (direct != null) result.direct = direct;
+    return result;
+  }
+
+  NodeRulesNews._();
+
+  factory NodeRulesNews.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      NodeRulesNews()..mergeFromBuffer(data, registry);
+  factory NodeRulesNews.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      NodeRulesNews()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'NodeRulesNews',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'niko.v1'),
+      createEmptyInstance: NodeRulesNews.$_createMessage)
+    ..aInt64(1, _omitFieldNames ? '' : 'id')
+    ..aInt64(2, _omitFieldNames ? '' : 'at')
+    ..pPM<NodeRule>(3, _omitFieldNames ? '' : 'rules',
+        subBuilder: NodeRule.$_createMessage)
+    ..aOB(4, _omitFieldNames ? '' : 'direct')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  NodeRulesNews clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  NodeRulesNews copyWith(void Function(NodeRulesNews) updates) =>
+      super.copyWith((message) => updates(message as NodeRulesNews))
+          as NodeRulesNews;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use NodeRulesNews() / NodeRulesNews.new instead')
+  static NodeRulesNews create() => NodeRulesNews._();
+  static $pb.GeneratedMessage $_createMessage() => NodeRulesNews._();
+  @$core.override
+  NodeRulesNews createEmptyInstance() => NodeRulesNews._();
+  @$core.pragma('dart2js:noInline')
+  static NodeRulesNews getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<NodeRulesNews>(
+          NodeRulesNews.$_createMessage);
+  static NodeRulesNews? _defaultInstance;
+
+  /// grows with each: what a window has shown it does not show again
+  @$pb.TagNumber(1)
+  $fixnum.Int64 get id => $_getI64(0);
+  @$pb.TagNumber(1)
+  set id($fixnum.Int64 value) => $_setInt64(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearId() => $_clearField(1);
+
+  /// when (Unix seconds)
+  @$pb.TagNumber(2)
+  $fixnum.Int64 get at => $_getI64(1);
+  @$pb.TagNumber(2)
+  set at($fixnum.Int64 value) => $_setInt64(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasAt() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearAt() => $_clearField(2);
+
+  /// the new ones, those that let a set go past the node (direct) first
+  @$pb.TagNumber(3)
+  $pb.PbList<NodeRule> get rules => $_getList(2);
+
+  /// one of them is direct: the set's services see the user's own address
+  @$pb.TagNumber(4)
+  $core.bool get direct => $_getBF(3);
+  @$pb.TagNumber(4)
+  set direct($core.bool value) => $_setBool(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasDirect() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearDirect() => $_clearField(4);
 }
 
 class ImportRequest extends $pb.GeneratedMessage {

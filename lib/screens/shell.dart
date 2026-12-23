@@ -32,6 +32,7 @@ import 'connections_screen.dart';
 import 'faq_screen.dart';
 import 'log_screen.dart';
 import 'main_screen.dart';
+import 'node_rules.dart';
 import 'nodes_screen.dart';
 import 'profile_editor.dart';
 import 'rules_screen.dart';
@@ -256,7 +257,8 @@ class _NikoShellState extends State<NikoShell> {
     _section == AppSection.log ? _log.open() : _log.close();
     _section == AppSection.connections ? _connections.show() : _connections.hide();
     // main screen (D-MAIN-13) and route check (selected profile/group label) read profiles too
-    _section == AppSection.nodes || _section == AppSection.home || _section == AppSection.check
+    // and the rules' section, the node's rules above the user's
+    const {AppSection.nodes, AppSection.home, AppSection.check, AppSection.rules}.contains(_section)
         ? _profiles.show()
         : _profiles.hide();
     _section == AppSection.rules || _section == AppSection.check ? _rules.show() : _rules.hide();
@@ -292,6 +294,40 @@ class _NikoShellState extends State<NikoShell> {
       if (!advanced && (_section == AppSection.connections || _section == AppSection.rules)) _section = AppSection.home;
     });
     _read();
+  }
+
+  /// The node the traffic goes through: the connected profile's where the daemon names it, else the selected one's.
+  NodeRow? get _node =>
+      (widget.controller.connection?.named ?? false) ? _profiles.connectedNode : _profiles.selectedNode;
+
+  // that node's rules, where it sets any: they stand above the user's
+  (NodeRow, NodeRulesInfo)? _rulesAbove() {
+    final node = _node;
+    final rules = _profiles.nodeRules[node?.id];
+    return node == null || rules == null || rules.rules.isEmpty ? null : (node, rules);
+  }
+
+  // the first note of a node's new rules not read yet
+  Widget? _rulesNote(NikoStrings strings) {
+    for (final node in _profiles.nodes) {
+      final news = _profiles.nodeRules[node.id]?.news;
+      if (news == null || widget.settings.rulesRead(node.id, news.id)) continue;
+      return NodeRulesBanner(
+        name: node.name,
+        news: news,
+        strings: strings,
+        onRead: () {
+          widget.settings.readRules(node.id, news.id);
+          unawaited(widget.settings.save());
+        },
+      );
+    }
+    return null;
+  }
+
+  void _openNode(NodeRow node) {
+    _show(AppSection.nodes);
+    unawaited(_profiles.choose(node.groupId));
   }
 
   // a stored profile opens once its bean is read; where it is not, the list says why
@@ -345,11 +381,11 @@ class _NikoShellState extends State<NikoShell> {
           Expanded(
             child: switch (_section) {
               AppSection.home => ListenableBuilder(
-                listenable: Listenable.merge([_settings, _profiles, state]),
+                listenable: Listenable.merge([_settings, _profiles, state, widget.settings]),
                 builder: (context, _) => MainScreen(
                   controller: state,
                   // the node traffic goes through is the connected profile's where the daemon names it, else the selected
-                  node: (state.connection?.named ?? false) ? _profiles.connectedNode : _profiles.selectedNode,
+                  node: _node,
                   selectedId: _profiles.selected,
                   selectedName: _profiles.selectedProfile?.name ?? '',
                   daemonAddress: widget.daemonAddress,
@@ -357,6 +393,7 @@ class _NikoShellState extends State<NikoShell> {
                   now: widget.now,
                   mode: _mode(),
                   onMode: _setMode,
+                  note: _rulesNote(strings),
                 ),
               ),
               AppSection.check => ListenableBuilder(
@@ -382,7 +419,7 @@ class _NikoShellState extends State<NikoShell> {
                 now: widget.now,
               ),
               AppSection.nodes => ListenableBuilder(
-                listenable: Listenable.merge([_profiles, state]),
+                listenable: Listenable.merge([_profiles, state, widget.settings]),
                 builder: (context, _) => switch (_editing) {
                   final draft? => ProfileEditor(
                       key: ObjectKey(draft),
@@ -403,6 +440,7 @@ class _NikoShellState extends State<NikoShell> {
                     ),
                   _ => NodesScreen(
                       feed: _profiles,
+                      settings: widget.settings,
                       linked: state.link == LinkPhase.ready,
                       onAdd: () => setState(() {
                         _adding = true;
@@ -415,8 +453,13 @@ class _NikoShellState extends State<NikoShell> {
                 },
               ),
               AppSection.rules => ListenableBuilder(
-                listenable: Listenable.merge([_rules, state]),
-                builder: (context, _) => RulesScreen(feed: _rules, linked: state.link == LinkPhase.ready),
+                listenable: Listenable.merge([_rules, _profiles, state]),
+                builder: (context, _) => RulesScreen(
+                  feed: _rules,
+                  linked: state.link == LinkPhase.ready,
+                  above: _rulesAbove(),
+                  onAbove: _openNode,
+                ),
               ),
               AppSection.log => LogScreen(feed: _log, stun: _stun, ping: _ping, trace: _trace),
               AppSection.settings when _faq => FaqScreen(onBack: () => setState(() => _faq = false)),

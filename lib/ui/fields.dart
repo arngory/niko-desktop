@@ -260,22 +260,25 @@ class _Hairline extends CustomPainter {
 
 /// The title of a row (m-row__title) and the line under it, where there is one (m-row__sub).
 class _RowTitle extends StatelessWidget {
-  const _RowTitle(this.title, this.sub);
+  const _RowTitle(this.title, this.sub, {this.lines = 1});
 
   final String title;
   final String? sub;
 
+  /// How many lines each may take before an ellipsis.
+  final int lines;
+
   @override
   Widget build(BuildContext context) {
     final colors = NikoTheme.of(context);
-    final line = Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: NikoType.body.style(colors.ink));
+    final line = Text(title, maxLines: lines, overflow: TextOverflow.ellipsis, style: NikoType.body.style(colors.ink));
     if (sub == null) return line;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
         line,
-        Text(sub!, maxLines: 1, overflow: TextOverflow.ellipsis, style: NikoType.bodySm.style(colors.ink2)),
+        Text(sub!, maxLines: lines, overflow: TextOverflow.ellipsis, style: NikoType.bodySm.style(colors.ink2)),
       ],
     );
   }
@@ -292,6 +295,7 @@ class NikoLinkRow extends StatelessWidget {
     this.mono = false,
     required this.onPressed,
     this.divider = false,
+    this.lines = 1,
   });
 
   final String title;
@@ -300,6 +304,9 @@ class NikoLinkRow extends StatelessWidget {
   final bool mono;
   final VoidCallback onPressed;
   final bool divider;
+
+  /// How many lines the title and [sub] may take, each.
+  final int lines;
 
   @override
   Widget build(BuildContext context) {
@@ -322,7 +329,7 @@ class NikoLinkRow extends StatelessWidget {
                 child: Row(
                   children: [
                     // with a value: each half the row, the value at its end
-                    Expanded(child: _RowTitle(title, sub)),
+                    Expanded(child: _RowTitle(title, sub, lines: lines)),
                     if (value != null) ...[
                       const SizedBox(width: NikoSpace.s3),
                       Expanded(

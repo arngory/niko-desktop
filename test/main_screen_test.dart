@@ -325,6 +325,16 @@ class MemoryDaemon implements Daemon {
   @override
   Future<List<NodeRow>> nodes() async => nodeRows;
 
+  /// The rules each node's subscription enforces, by its id; the checks of the lists the window asked.
+  var nodeRulesOf = <String, NodeRulesInfo>{};
+  var ruleChecks = 0;
+
+  @override
+  Future<NodeRulesInfo> nodeRules(String id) async => nodeRulesOf[id] ?? NodeRulesInfo(nodeId: id);
+
+  @override
+  Future<void> checkNodeRules() async => ruleChecks++;
+
   @override
   Future<TaskResult> importNode(String text, {String pin = ''}) async {
     pins.add(pin);
@@ -1881,6 +1891,109 @@ void main() {
     await settle();
     expect(daemon.nodesDeleted, ['n1']);
     expect(find.text('Домашний узел'), findsNothing);
+  });
+
+  testWidgets('Узлы: the rules a node enforces, their words, the lists and the note of new ones (rules-v1)', (tester) async {
+    await show(tester, brightness: Brightness.light, api: 17);
+    await core(tester, ServicePhase.idle);
+    Future<void> settle() async {
+      for (var i = 0; i < 10; i++) {
+        await tester.pump();
+      }
+    }
+
+    daemon.groupRows = [const GroupRow(id: 5, name: 'Домашний узел', profiles: 1, nodeId: 'n1')];
+    daemon.profileRows = [const ProfileRow(id: 7, groupId: 5, order: 1, type: 'vmess', name: 'REALITY', address: '203.0.113.7:443')];
+    daemon.nodeRows = [
+      const NodeRow(id: 'n1', host: '203.0.113.7', name: 'Домашний узел', groupId: 5, profiles: 1, subscription: true, updated: 1790000000),
+    ];
+    daemon.selectedId = 7;
+    const direct = NodeRuleRow(set: 'ru-inside-only', action: 'direct', setKind: 'inside-only', setCountry: 'ru');
+    NodeRulesInfo rules({bool checking = false, bool waiting = false}) => NodeRulesInfo(
+          nodeId: 'n1',
+          rules: const [
+            direct,
+            NodeRuleRow(set: 'ads', action: 'block', setKind: 'ads', state: 'waiting'),
+            NodeRuleRow(set: 'own:acme', action: 'node', own: OwnSetSize(names: 3, subnets: 1, ipv4: 0.5)),
+            NodeRuleRow(set: 'ru.bank', action: 'relay', fallback: 'node', setNames: ['Банк']),
+            NodeRuleRow(set: 'cdn-test', action: 'direct', setKind: 'cdn', state: 'dropped', reason: 'cdn'),
+          ],
+          lists: RuleListsInfo(
+            version: 12,
+            issued: 1790000000,
+            source: 'node',
+            freshness: 'confirmed',
+            expires: 1790600000,
+            reference: true,
+            failures: 1,
+            checking: checking,
+            waiting: waiting,
+            alarms: const [RuleListsAlarm('node-serves-old-lists', nodeId: 'n1')],
+          ),
+          news: const NodeRulesNote(id: 100, rules: [direct], direct: true),
+        );
+    daemon.nodeRulesOf = {'n1': rules()};
+    daemon.storeEvents.add(const StoreChange(revision: 99, reset: true));
+    await settle();
+
+    // the note stands on the main screen and on the node's page until it is read, and is not said again after
+    expect(find.text('\u2068Домашний узел\u2069 отправляет часть трафика напрямую'), findsOneWidget);
+    expect(find.textContaining('Доступное только изнутри (Россия): Напрямую'), findsOneWidget);
+    await picture('main_node_rules_light');
+    await tester.tap(find.text('Узлы'));
+    await settle();
+    expect(find.text('\u2068Домашний узел\u2069 отправляет часть трафика напрямую'), findsOneWidget);
+    await tester.tap(find.text('Понятно'));
+    await settle();
+    expect(find.textContaining('отправляет часть трафика напрямую'), findsNothing);
+
+    // each rule with what is done and its state; a relay's does what it is set to do without one
+    expect(find.text('ПРАВИЛА УЗЛА'), findsOneWidget);
+    expect(find.bySemanticsLabel('Доступное только изнутри (Россия), Действует, Напрямую'), findsOneWidget);
+    expect(find.bySemanticsLabel('Реклама и трекеры, Ждёт файлы, Блок'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp(r'acme.*Набор узла · действует\n3 имени · 50 % IPv4, Через узел')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Банк.*Действует, Через узел')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Адреса CDN: test.*Отброшено')), findsOneWidget);
+    await picture('node_rules_light');
+
+    Future<void> open(Pattern row) async {
+      await tester.ensureVisible(find.bySemanticsLabel(row));
+      await settle();
+      await tester.tap(find.bySemanticsLabel(row));
+      await settle();
+    }
+
+    await open(RegExp('^Доступное только изнутри'));
+    expect(find.text('ru-inside-only'), findsOneWidget);
+    expect(find.text('Эти сервисы видят ваш настоящий адрес, а не адрес узла.'), findsOneWidget);
+    await picture('node_rule_light');
+    await tester.tap(find.text('Закрыть'));
+    await settle();
+    await open(RegExp('^Адреса CDN: test'));
+    expect(find.text('Набор для проверки ретрансляторов.'), findsOneWidget);
+    expect(find.text('Эти сервисы видят ваш настоящий адрес, а не адрес узла.'), findsNothing, reason: 'it is not in force');
+    await tester.tap(find.text('Закрыть'));
+    await settle();
+
+    // the lists: what to do, where they are from, the check
+    await open(RegExp('^Списки'));
+    expect(find.text('Узел \u2068Домашний узел\u2069 отдаёт старые списки'), findsOneWidget);
+    await picture('rule_lists_light');
+    await tester.ensureVisible(find.text('Проверить сейчас'));
+    await tester.tap(find.text('Проверить сейчас'));
+    await settle();
+    expect(daemon.ruleChecks, 1);
+    daemon.nodeRulesOf = {'n1': rules(checking: true)};
+    daemon.storeEvents.add(const StoreChange(revision: 100, kind: StoreKind.nodeRules));
+    await settle();
+    expect(find.text('Проверяю…'), findsOneWidget);
+    daemon.nodeRulesOf = {'n1': rules(waiting: true)};
+    daemon.storeEvents.add(const StoreChange(revision: 101, kind: StoreKind.nodeRules));
+    await settle();
+    expect(find.text('Проверка идёт через подключение: сначала подключитесь.'), findsOneWidget);
+    await tester.tap(find.text('Проверить сейчас'));
+    await settle();
+    expect(daemon.ruleChecks, 1, reason: 'nothing to check through');
   });
 
   testWidgets('Главная: the node of the selected profile, its term, traffic and last update (D-MAIN-13)', (tester) async {

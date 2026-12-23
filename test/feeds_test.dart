@@ -171,6 +171,10 @@ class TracedDaemon implements Daemon {
   @override
   Future<void> deleteNode(String id) => _inner.deleteNode(id);
   @override
+  Future<NodeRulesInfo> nodeRules(String id) => _inner.nodeRules(id);
+  @override
+  Future<void> checkNodeRules() => _inner.checkNodeRules();
+  @override
   Future<List<RuleRow>> rules() => _inner.rules();
   @override
   Future<RuleRow> saveRule(RuleRow rule) => _inner.saveRule(rule);

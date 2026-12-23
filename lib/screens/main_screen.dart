@@ -34,7 +34,11 @@ class MainScreen extends StatefulWidget {
     this.node,
     this.selectedId = 0,
     this.selectedName = '',
+    this.note,
   });
+
+  /// Something the user should read once, above all else (a node's new rules); null: nothing.
+  final Widget? note;
 
   final ConnectionController controller;
 
@@ -233,6 +237,7 @@ class _MainScreenState extends State<MainScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (widget.note case final note?) ...[note, const SizedBox(height: NikoSpace.s6)],
                 // D-MAIN-04
                 Center(
                   child: ConnectButton(

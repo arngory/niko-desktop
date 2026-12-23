@@ -947,4 +947,178 @@ class NikoStrings {
         ];
 
   String get checkNotes => _ru ? 'Заметки ядра' : 'Core notes';
+
+  // the nodes' rules (rules-v1): the Android app's words
+  static String _ruCount(int n, String one, String few, String many) {
+    final tens = n % 100, ones = n % 10;
+    if (ones == 1 && tens != 11) return '$n $one';
+    if (ones >= 2 && ones <= 4 && (tens < 12 || tens > 14)) return '$n $few';
+    return '$n $many';
+  }
+  String get nodeRules => _ru ? 'Правила узла' : 'Node rules';
+  String get nodeRulesLocked => _ru ? 'Задано подпиской' : 'Set by the subscription';
+  String get nodeRulesNote => _ru
+      ? 'Стоят выше ваших правил. На этом компьютере их не изменить: их задаёт администратор узла.'
+      : 'They stand above your rules. They cannot be changed on this computer: the node\'s administrator sets them.';
+  String get nodeRulesLists => _ru ? 'Списки' : 'Lists';
+  String nodeRulesListsSub(String a, String b, String c) => _ru
+      ? 'версия %1\$s · %2\$s · %3\$s'
+      : 'version %1\$s · %2\$s · %3\$s';
+  String get nodeRulesListsNone => _ru ? 'списков ещё нет' : 'no lists yet';
+  String get nodeRulesSourceNode => _ru ? 'от узла' : 'from the node';
+  String get nodeRulesSourceGithub => _ru ? 'с GitHub' : 'from GitHub';
+  String get nodeRulesSourceSnapshot => _ru ? 'встроенные' : 'built in';
+  String nodeRulesFreshUntil(String a) => _ru ? 'подтверждены до $a' : 'confirmed until $a';
+  String get nodeRulesFreshUnconfirmed => _ru ? 'не подтверждены' : 'not confirmed';
+  String get nodeRulesFreshExpired => _ru ? 'устарели' : 'out of date';
+  String get nodeRuleDoBlock => _ru ? 'Блок' : 'Block';
+  String get nodeRuleDoNode => _ru ? 'Через узел' : 'Through the node';
+  String get nodeRuleDoRelayUnknown => _ru ? 'Ретранслятор' : 'Relay';
+  String get nodeRuleDoDirect => _ru ? 'Напрямую' : 'Direct';
+  String get nodeRuleDoDropped => _ru ? 'Отброшено' : 'Dropped';
+  String get nodeRuleStateOk => _ru ? 'Действует' : 'In force';
+  String get nodeRuleStateWaiting => _ru ? 'Ждёт файлы' : 'Waiting for files';
+  String get nodeRuleStateDirectWaits => _ru ? 'Ждёт правила выше' : 'Waiting for the rules above';
+  String get nodeRuleStateNotFound => _ru ? 'Нет в списках: не применяется' : 'Not in the lists: not applied';
+  String get nodeRuleStateDropped => _ru ? 'Не применяется' : 'Not applied';
+  String get nodeRuleStateCdn => _ru
+      ? 'Не применяется: набор для проверки ретрансляторов'
+      : 'Not applied: a set for checking relays';
+  String get nodeRuleStateRelayNotInsideOnly => _ru
+      ? 'Не применяется: через ретранслятор идут только наборы, доступные изнутри страны'
+      : 'Not applied: only sets reachable from inside a country go through a relay';
+  String get nodeRuleStateRelayOwn => _ru
+      ? 'Не применяется: набор узла через ретранслятор не идёт'
+      : 'Not applied: the node\'s own set cannot go through a relay';
+  String get nodeRuleStateRelayOtherCountry => _ru
+      ? 'Не применяется: ретранслятор в другой стране'
+      : 'Not applied: the relay is in another country';
+  String get nodeRuleStateOwnTag => _ru
+      ? 'Не применяется: набор узла назван неверно'
+      : 'Not applied: the node\'s set is misnamed';
+  String get nodeRuleStateUnknownAction => _ru
+      ? 'Не применяется: действие, которого эта версия не знает'
+      : 'Not applied: an action this version does not know';
+  String get nodeRuleOwnHolds => _ru ? 'В наборе' : 'Holds';
+  String get nodeRuleOwnEmpty => _ru ? 'Ничего' : 'Nothing';
+  String nodeRuleOwnNames(int n) => _ru
+      ? _ruCount(n, 'имя', 'имени', 'имён')
+      : '$n ${n == 1 ? 'name' : 'names'}';
+  String nodeRuleOwnSubnets(int n) => _ru
+      ? _ruCount(n, 'подсеть', 'подсети', 'подсетей')
+      : '$n ${n == 1 ? 'subnet' : 'subnets'}';
+  String nodeRuleOwnSub(String a) => _ru ? 'Набор узла · $a' : 'Node\'s set · $a';
+  String get nodeRuleTitleAds => _ru ? 'Реклама и трекеры' : 'Ads and trackers';
+  String nodeRuleTitleAdsIn(String a) => _ru ? 'Реклама и трекеры ($a)' : 'Ads and trackers ($a)';
+  String nodeRuleTitleBlocked(String a) => _ru ? 'Заблокированное ($a)' : 'Blocked ($a)';
+  String nodeRuleTitleInsideOnly(String a) => _ru
+      ? 'Доступное только изнутри ($a)'
+      : 'Reachable only from inside ($a)';
+  String nodeRuleTitleCountry(String a) => _ru ? 'Все адреса ($a)' : 'All addresses ($a)';
+  String nodeRuleTitleCdn(String a) => _ru ? 'Адреса CDN: $a' : 'CDN addresses: $a';
+  String get nodeRulePath => _ru ? 'Путь' : 'Path';
+  String get nodeRuleStateTitle => _ru ? 'Состояние' : 'State';
+  String get nodeRuleSetTitle => _ru ? 'Набор' : 'Set';
+  String get nodeRuleNoteWaiting => _ru
+      ? 'Начнёт действовать, когда скачается файл набора: Niko скачает его сам при подключении.'
+      : 'It takes effect once the set\'s file is downloaded: Niko downloads it by itself while connected.';
+  String get nodeRuleNoteDirectWaits => _ru
+      ? 'Начнёт действовать, когда скачаются наборы правил выше: без них то, что эти правила держат в туннеле, ушло бы мимо.'
+      : 'It takes effect once the sets of the rules above it are downloaded: without them, what those rules keep in the tunnel would go around it.';
+  String get nodeRuleNoteNotFound => _ru
+      ? 'В списках на этом компьютере такого набора нет: обновите узел или напишите его администратору.'
+      : 'This computer\'s lists have no such set: update the node, or write to its administrator.';
+  String get nodeRuleNoteDropped => _ru ? 'Напишите администратору узла.' : 'Write to the node\'s administrator.';
+  String get nodeRuleRelayAsked => _ru ? 'Узел просит' : 'The node asks for';
+  String get nodeRuleNoteRelayLater => _ru
+      ? 'Ретрансляторы для правил появятся в следующей версии. Пока правило делает то, что задано на случай, когда ретранслятор недоступен.'
+      : 'Relays for rules come in a later version. Until then this rule does what it is set to do when the relay is unavailable.';
+  String get nodeRuleNoteDirect => _ru
+      ? 'Эти сервисы видят ваш настоящий адрес, а не адрес узла.'
+      : 'These services see your real address, not the node\'s.';
+  String nodeRulesNew(String a) => _ru ? '$a: новые правила' : '$a: new rules';
+  String nodeRulesNewDirect(String a) => _ru
+      ? '$a отправляет часть трафика напрямую'
+      : '$a sends some traffic direct';
+  String get nodeRulesNewText => _ru
+      ? 'Эти правила задал администратор узла, и они уже действуют. Правило «Напрямую» показывает этим сервисам ваш настоящий адрес, а не адрес узла.'
+      : 'The node\'s administrator set these rules, and they are in force now. A direct rule shows those services your real address, not the node\'s.';
+  String get nodeRulesAttention => _ru ? 'Требует внимания' : 'Needs attention';
+  String get nodeRulesAttentionNote => _ru
+      ? 'Списки при этом работают, выключать ничего не нужно.'
+      : 'The lists keep working: nothing needs turning off.';
+  String nodeRulesAlarmOld(String a) => _ru ? 'Узел $a отдаёт старые списки' : 'Node $a serves old lists';
+  String get nodeRulesAlarmOldSub => _ru
+      ? 'На GitHub уже новее. Обновите узел, а если не поможет, напишите его администратору.'
+      : 'GitHub has newer ones. Update the node, and if that does not help, write to its administrator.';
+  String get nodeRulesAlarmVerify => _ru ? 'Не удалось проверить списки' : 'The lists could not be checked';
+  String get nodeRulesAlarmVerifySub => _ru
+      ? 'Проверки на GitHub не проходят. Проверьте подключение и нажмите «Проверить сейчас».'
+      : 'The checks on GitHub fail. Check the connection and press “Check now”.';
+  String get nodeRulesAlarmCi => _ru ? 'Выпуск списков не завершён' : 'The lists\' release is not finished';
+  String get nodeRulesAlarmCiSub => _ru
+      ? 'Новый выпуск ещё не подтверждён. Делать ничего не нужно: Niko проверит снова сам.'
+      : 'A newer release is not confirmed yet. Nothing to do: Niko checks again by itself.';
+  String get nodeRulesAlarmExpired => _ru ? 'Списки устарели' : 'The lists are out of date';
+  String get nodeRulesAlarmExpiredSub => _ru
+      ? 'Срок их подтверждения истёк. Подключитесь: Niko проверит их через подключение.'
+      : 'Their confirmation has expired. Connect: Niko checks them through the connection.';
+  String get nodeRulesAlarmSnapshot => _ru ? 'Работают встроенные списки' : 'The built-in lists are in use';
+  String get nodeRulesAlarmSnapshotSub => _ru
+      ? 'Niko возьмёт проверенные списки с узла или GitHub, как только сможет.'
+      : 'Niko takes checked lists from the node or GitHub as soon as it can.';
+  String get nodeRulesAlarmManifest => _ru ? 'Версия списков отклонена' : 'A version of the lists was refused';
+  String get nodeRulesAlarmManifestSub => _ru
+      ? 'Её подпись не сошлась. Остаются прежние списки.'
+      : 'Its signature did not verify. The lists in use stay.';
+  String get nodeRulesAlarmFile => _ru ? 'Файл списков отклонён' : 'A file of the lists was refused';
+  String get nodeRulesAlarmFileSub => _ru
+      ? 'Он не совпал с подписанными списками. Остаётся прежний файл.'
+      : 'It is not the one the signed lists name. The former file stays.';
+  String get nodeRulesVersion => _ru ? 'Версия' : 'Version';
+  String nodeRulesVersionBuilt(String a) => _ru ? 'собрана $a' : 'built $a';
+  String get nodeRulesVersionNone => _ru ? 'ещё нет' : 'none yet';
+  String get nodeRulesSource => _ru ? 'Откуда' : 'Source';
+  String get nodeRulesFreshness => _ru ? 'Свежесть' : 'Freshness';
+  String nodeRulesFreshUntilValue(String a) => _ru ? 'до $a' : 'until $a';
+  String get nodeRulesFreshConfirmed => _ru ? 'подтверждена' : 'confirmed';
+  String get nodeRulesFreshSinceRestart => _ru
+      ? 'не проверялась после перезагрузки'
+      : 'not checked since the restart';
+  String get nodeRulesGithub => _ru ? 'Проверка на GitHub' : 'Check on GitHub';
+  String get nodeRulesLastOk => _ru ? 'Последняя удачная' : 'Last good';
+  String get nodeRulesLastTry => _ru ? 'Последняя попытка' : 'Last try';
+  String get nodeRulesFailures => _ru ? 'Неудач подряд' : 'Failures in a row';
+  String get nodeRulesNever => _ru ? 'никогда' : 'never';
+  String get nodeRulesCheckNow => _ru ? 'Проверить сейчас' : 'Check now';
+  String get nodeRulesChecking => _ru ? 'Проверяю…' : 'Checking…';
+  String get nodeRulesCheckOffline => _ru
+      ? 'Проверка идёт через подключение: сначала подключитесь.'
+      : 'The check goes through the connection: connect first.';
+  String get nodeRulesFromNode => _ru ? 'От узла' : 'From the node';
+  String nodeRulesNodeTitle(String a) => _ru ? 'Правила узла $a' : 'Rules of $a';
+  String nodeRulesNodeSub(int n) => _ru
+      ? _ruCount(n, 'правило · выше ваших', 'правила · выше ваших', 'правил · выше ваших')
+      : '$n ${n == 1 ? 'rule · above yours' : 'rules · above yours'}';
+  String nodeRulesNodeNotApplied(int n) => _ru
+      ? _ruCount(n, 'не применяется', 'не применяются', 'не применяются')
+      : '$n ${n == 1 ? 'not applied' : 'not applied'}';
+  /// A number written with a point, with the language's own mark.
+  String decimal(String number) => _ru ? number.replaceFirst('.', ',') : number;
+  String get nodeRulesRead => _ru ? 'Понятно' : 'Got it';
+  String get nodeRulesRestart => _ru
+      ? 'Подключение работает со старыми правилами: переподключитесь, чтобы действовали эти'
+      : 'The connection runs with the former rules: reconnect to put these in force';
+
+  /// A country the lists name, by its code: the ones they have today; another one is shown by its code.
+  String country(String code) => switch (code.toLowerCase()) {
+        'ru' => _ru ? 'Россия' : 'Russia',
+        'by' => _ru ? 'Беларусь' : 'Belarus',
+        'kz' => _ru ? 'Казахстан' : 'Kazakhstan',
+        'ua' => _ru ? 'Украина' : 'Ukraine',
+        'ir' => _ru ? 'Иран' : 'Iran',
+        'cn' => _ru ? 'Китай' : 'China',
+        'tr' => _ru ? 'Турция' : 'Türkiye',
+        _ => code.toUpperCase(),
+      };
 }

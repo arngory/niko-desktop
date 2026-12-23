@@ -517,7 +517,7 @@ class RouteVerdict {
 }
 
 /// What a change of the daemon's store is of (NikoService.Watch).
-enum StoreKind { other, profiles, groups, selected, settings, task, rules, ruleSets, nodes, tests }
+enum StoreKind { other, profiles, groups, selected, settings, task, rules, ruleSets, nodes, tests, nodeRules }
 
 /// A change of the daemon's store (NikoService.Watch): what it is of and the ids it touched, added, changed or
 /// removed (none: all of that kind). [reset]: the first change, and one after changes were lost: all that is shown is
@@ -731,6 +731,134 @@ class NodeRow {
 
   /// Its keys were sealed elsewhere: to be imported again.
   final bool unreadable;
+}
+
+/// What a node's subscription enforces on this computer (rules-v1, NikoService.GetNodeRules): its rules in the order
+/// they act, the lists they stand on, and what the last update brought. [rules] is empty for a node that sets none.
+class NodeRulesInfo {
+  const NodeRulesInfo({
+    required this.nodeId,
+    this.rules = const [],
+    this.lists = const RuleListsInfo(),
+    this.news,
+    this.restartNeeded = false,
+  });
+
+  final String nodeId;
+  final List<NodeRuleRow> rules;
+  final RuleListsInfo lists;
+  final NodeRulesNote? news;
+
+  /// The core runs this node's profile with other rules than these.
+  final bool restartNeeded;
+}
+
+/// One rule of a node's: a set and what is done with it. The daemon's words as they are ([action], [state], [reason],
+/// [setKind]): one the window does not know is shown as written.
+class NodeRuleRow {
+  const NodeRuleRow({
+    required this.set,
+    required this.action,
+    this.fallback = '',
+    this.state = 'ok',
+    this.reason = '',
+    this.setKind = '',
+    this.setCountry = '',
+    this.setNames = const [],
+    this.own,
+  });
+
+  final String set;
+
+  /// block, node, direct or relay; [fallback] is the relay's: none or node.
+  final String action;
+  final String fallback;
+
+  /// ok, waiting, not-found or dropped, and why where it is not ok.
+  final String state;
+  final String reason;
+  final String setKind;
+  final String setCountry;
+  final List<String> setNames;
+
+  /// What the node's own set holds; null for a set of the lists, or an own one not here yet.
+  final OwnSetSize? own;
+
+  /// The set is the node's own («own:acme»), not one of the lists.
+  bool get isOwn => set.startsWith('own:');
+
+  /// Not in force, and it will not be by waiting.
+  bool get dropped => state == 'dropped' || state == 'not-found';
+}
+
+/// A node's own set's size: its names, its subnets and the shares (0…1) of the IPv4 and IPv6 space they cover.
+class OwnSetSize {
+  const OwnSetSize({this.names = 0, this.subnets = 0, this.ipv4 = 0, this.ipv6 = 0});
+
+  final int names;
+  final int subnets;
+  final double ipv4;
+  final double ipv6;
+}
+
+/// The signed lists the nodes' rules stand on, one state for all of the user's nodes. The times are unix seconds, 0 for
+/// none.
+class RuleListsInfo {
+  const RuleListsInfo({
+    this.version = 0,
+    this.issued = 0,
+    this.source = '',
+    this.freshness = '',
+    this.expires = 0,
+    this.reference = false,
+    this.lastOk = 0,
+    this.lastTry = 0,
+    this.failures = 0,
+    this.checking = false,
+    this.waiting = false,
+    this.alarms = const [],
+  });
+
+  /// The version in use (0: none yet), when it was built and where it came from: node, github or snapshot.
+  final int version;
+  final int issued;
+  final String source;
+
+  /// confirmed (until [expires]), unconfirmed or expired.
+  final String freshness;
+  final int expires;
+
+  /// GitHub's time is known since this computer started.
+  final bool reference;
+
+  /// The check against GitHub.
+  final int lastOk;
+  final int lastTry;
+  final int failures;
+  final bool checking;
+
+  /// No core of the user's runs: a check waits for a connection.
+  final bool waiting;
+  final List<RuleListsAlarm> alarms;
+}
+
+/// Something about the lists the user should know, by the daemon's code; [nodeId] for one about a node.
+class RuleListsAlarm {
+  const RuleListsAlarm(this.code, {this.nodeId = ''});
+
+  final String code;
+  final String nodeId;
+}
+
+/// The rules an update brought new or changed, the direct ones first: said once, by [id].
+class NodeRulesNote {
+  const NodeRulesNote({required this.id, this.rules = const [], this.direct = false});
+
+  final int id;
+  final List<NodeRuleRow> rules;
+
+  /// One of them lets its set go past the node: its services see the user's own address.
+  final bool direct;
 }
 
 /// A node's traffic: used of the limit, since and until the reset (unix seconds, 0: none); used up, or near it.
@@ -1165,6 +1293,13 @@ abstract interface class Daemon {
 
   /// Removes a node with its group and key (D-NODE-07).
   Future<void> deleteNode(String id);
+
+  /// The rules a node's subscription enforces here (NikoService.GetNodeRules, API 17).
+  Future<NodeRulesInfo> nodeRules(String id);
+
+  /// Checks the nodes' lists against GitHub now, through the user's own running core (API 17): it returns once the
+  /// check has begun.
+  Future<void> checkNodeRules();
 
   /// The route rules, in the order the config takes them (NikoService.ListRules, D-RULES-01).
   Future<List<RuleRow>> rules();
@@ -1646,6 +1781,7 @@ class GrpcDaemon implements Daemon {
             niko.Change_Kind.RULE_SETS => StoreKind.ruleSets,
             niko.Change_Kind.NODES => StoreKind.nodes,
             niko.Change_Kind.TESTS => StoreKind.tests,
+            niko.Change_Kind.NODE_RULES => StoreKind.nodeRules,
             _ => StoreKind.other,
           },
           ids: List.unmodifiable(change.ids.map((id) => id.toInt())),
@@ -1967,6 +2103,61 @@ class GrpcDaemon implements Daemon {
 
   @override
   Future<void> deleteNode(String id) => _niko.deleteNode(niko.NodeId(id: id), options: _short);
+
+  @override
+  Future<NodeRulesInfo> nodeRules(String id) async {
+    final r = await _niko.getNodeRules(niko.NodeId(id: id), options: _short);
+    final lists = r.lists;
+    return NodeRulesInfo(
+      nodeId: r.nodeId,
+      rules: List.unmodifiable(r.rules.map(_nodeRule)),
+      lists: RuleListsInfo(
+        version: lists.version.toInt(),
+        issued: lists.issued.toInt(),
+        source: lists.source,
+        freshness: lists.freshness,
+        expires: lists.expires.toInt(),
+        reference: lists.reference,
+        lastOk: lists.lastOk.toInt(),
+        lastTry: lists.lastTry.toInt(),
+        failures: lists.failures,
+        checking: lists.checking,
+        waiting: lists.waiting,
+        alarms: List.unmodifiable(lists.alarms.map((a) => RuleListsAlarm(a.code, nodeId: a.nodeId))),
+      ),
+      news: !r.hasNews()
+          ? null
+          : NodeRulesNote(
+              id: r.news.id.toInt(),
+              rules: List.unmodifiable(r.news.rules.map(_nodeRule)),
+              direct: r.news.direct,
+            ),
+      restartNeeded: r.restartNeeded,
+    );
+  }
+
+  static NodeRuleRow _nodeRule(niko.NodeRule r) => NodeRuleRow(
+        set: r.set,
+        action: r.action,
+        fallback: r.fallback,
+        state: r.state,
+        reason: r.reason,
+        setKind: r.setKind,
+        setCountry: r.setCountry,
+        setNames: List.unmodifiable(r.setNames),
+        own: !r.hasOwn()
+            ? null
+            : OwnSetSize(
+                names: r.own.names.toInt(),
+                subnets: r.own.subnets.toInt(),
+                // unsigned on the wire: the largest number is all of the space
+                ipv4: double.parse(r.own.ipv4.toStringUnsigned()) / 4294967296.0,
+                ipv6: double.parse(r.own.ipv664.toStringUnsigned()) / 18446744073709551616.0,
+              ),
+      );
+
+  @override
+  Future<void> checkNodeRules() => _niko.checkNodeRules(niko.Empty(), options: _short);
 
   static RuleRow _rule(niko.Rule r) => RuleRow(
         id: r.id.toInt(),

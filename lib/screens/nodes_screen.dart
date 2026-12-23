@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
@@ -6,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import '../daemon/daemon.dart';
 import '../l10n/strings.dart';
 import '../state/profiles_feed.dart';
+import '../state/window_settings.dart';
 import '../theme/niko_theme.dart';
 import '../ui/banner.dart';
 import '../ui/controls.dart';
@@ -13,6 +15,7 @@ import '../ui/format.dart';
 import '../ui/header.dart';
 import '../ui/icons.dart';
 import '../ui/pressable.dart';
+import 'node_rules.dart';
 import 'share_dialog.dart';
 
 /// Узлы (B-Profiles, D-MAIN-07): the groups beside the profiles of the one chosen; a profile pressed is the one the
@@ -29,9 +32,13 @@ class NodesScreen extends StatelessWidget {
     required this.onAdd,
     this.onEdit,
     this.onNew,
+    this.settings,
   });
 
   final ProfilesFeed feed;
+
+  /// Which notes of the nodes' new rules were read; null: none is shown.
+  final WindowSettings? settings;
 
   /// The window talks to the daemon: without it the store cannot be read.
   final bool linked;
@@ -131,6 +138,19 @@ class NodesScreen extends StatelessWidget {
               onUpdate: () => feed.refreshNode(group.nodeId),
               onDelete: () => feed.deleteNode(group.nodeId),
             ),
+            if (settings case final settings?)
+              if (feed.nodeRules[group.nodeId]?.news case final news? when !settings.rulesRead(group.nodeId, news.id)) ...[
+                const SizedBox(height: NikoSpace.s3),
+                NodeRulesBanner(
+                  name: groupName(group, strings),
+                  news: news,
+                  strings: strings,
+                  onRead: () {
+                    settings.readRules(group.nodeId, news.id);
+                    unawaited(settings.save());
+                  },
+                ),
+              ],
           ] else if (group?.info case final info? when linked) ...[
             const SizedBox(height: NikoSpace.s2),
             _SubscriptionLine(
@@ -150,6 +170,15 @@ class NodesScreen extends StatelessWidget {
             const SizedBox(height: NikoSpace.s4),
           ],
           buildProfiles(scrollable: scrollable),
+          if (linked && feed.shownRules != null) ...[
+            const SizedBox(height: NikoSpace.s6),
+            NodeRulesSection(
+              info: feed.shownRules!,
+              strings: strings,
+              onRule: feed.openRule,
+              onLists: () => feed.openLists(open: true),
+            ),
+          ],
           if (feed.deleted case final gone?) ...[
             const SizedBox(height: NikoSpace.s4),
             _Snackbar(text: strings.profileDeleted(gone.saved.row.name), action: strings.undo, onAction: feed.undo),
@@ -219,6 +248,18 @@ class NodesScreen extends StatelessWidget {
         );
       },
     );
+    final rules = linked ? feed.shownRules : null;
+    if (rules != null && feed.listsOpen) {
+      return Stack(children: [layout, RuleListsDialog(feed: feed, lists: rules.lists, strings: strings)]);
+    }
+    if (feed.openedRule case final index? when rules != null && index < rules.rules.length) {
+      return Stack(
+        children: [
+          layout,
+          NodeRuleDialog(rule: rules.rules[index], strings: strings, onClose: () => feed.openRule(null)),
+        ],
+      );
+    }
     final sharing = feed.sharing;
     if (sharing == null) return layout;
     return Stack(
