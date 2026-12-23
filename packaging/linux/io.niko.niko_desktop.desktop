@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Niko
+GenericName=VPN client
+GenericName[ru]=VPN-клиент
+Comment=Connect through your own nodes and profiles
+Comment[ru]=Подключение через свои узлы и профили
+Exec=/usr/lib/niko/niko
+Icon=io.niko.niko_desktop
+Terminal=false
+Categories=Network;
+Keywords=vpn;proxy;sing-box;
+StartupWMClass=io.niko.niko_desktop

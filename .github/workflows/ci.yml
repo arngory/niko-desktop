@@ -71,6 +71,22 @@ jobs:
           cd sing-box
           chromium="$(sed -n 's/^const ChromiumAnchorsVersion = "\(.*\)"$/\1/p' common/certificate/chromium_anchors_neko_generated.go)"
           [ -n "$chromium" ] || { echo "::error::no Chromium version of the core's anchors"; exit 1; }
+          # naive's library of a system beside its daemon: the one the fork's SHA256SUMS names, with its notices
+          library() { # SYSTEM_ARCH FILE VERSION_FILE OUT
+            local lib sums file want have
+            go mod download "github.com/sagernet/cronet-go/lib/$1"
+            lib="$(go list -m -f '{{.Dir}}' "github.com/sagernet/cronet-go/lib/$1")"
+            sums="$(go list -m -f '{{.Dir}}' github.com/sagernet/cronet-go)/SHA256SUMS"
+            for file in "$2" NOTICE.chromium.txt; do
+              want="$(awk -v f="lib/$1/$file" '$2 == f {print $1}' "$sums")"
+              have="$(sha256sum "$lib/$file" | cut -d' ' -f1)"
+              [ -n "$want" ] && [ "$have" = "$want" ] ||
+                { echo "::error::$1 $file $have, the fork's SHA256SUMS says '${want:-none}'"; exit 1; }
+              install -m 0644 "$lib/$file" "$4/$file"
+            done
+            grep -q "const Version = \"$chromium\"" "$lib/$3" ||
+              { echo "::error::$1 is not Chromium $chromium"; exit 1; }
+          }
           for arch in amd64 arm64; do
             out="$out_root/windows-$arch"
             mkdir -p "$out"
@@ -84,26 +100,20 @@ jobs:
               -ldflags="-s -w -checklinkname=0 -X libcore/nikoservice.Version=$NIKO_VERSION" \
               -tags="$TAGS,with_naive_outbound,with_purego,with_external_windivert,with_external_usbip_drivers" \
               -o "$out/nikod.exe" ./cmd/nikod)
-            go mod download "github.com/sagernet/cronet-go/lib/windows_$arch"
-            lib="$(go list -m -f '{{.Dir}}' "github.com/sagernet/cronet-go/lib/windows_$arch")"
-            sums="$(go list -m -f '{{.Dir}}' github.com/sagernet/cronet-go)/SHA256SUMS"
-            want="$(awk -v f="lib/windows_$arch/libcronet.dll" '$2 == f {print $1}' "$sums")"
-            have="$(sha256sum "$lib/libcronet.dll" | cut -d' ' -f1)"
-            [ -n "$want" ] && [ "$have" = "$want" ] ||
-              { echo "::error::windows_$arch libcronet.dll $have, the fork's SHA256SUMS says '${want:-none}'"; exit 1; }
-            grep -q "const Version = \"$chromium\"" "$lib/libcronet.go" ||
-              { echo "::error::windows_$arch is not Chromium $chromium"; exit 1; }
-            cp "$lib/libcronet.dll" "$out/libcronet.dll"
-            echo "windows-$arch: $(du -h "$out"/* | tr '\t\n' ' ')(libcronet.dll $have, Chromium $chromium)"
+            library "windows_$arch" libcronet.dll libcronet.go "$out"
+            echo "windows-$arch: $(du -h "$out"/* | tr '\t\n' ' ')(Chromium $chromium)"
           done
-          # the daemon for Linux, for the window's test against it there (Niko's tags; naive needs its library and is
-          # not what that test asks for)
+          # the daemon for Linux, for the window's test against it there and for the package: Niko's tags, naive through
+          # purego as on Windows; and the core's own program, a server for the package's test
           mkdir -p "$out_root/linux-amd64"
           GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -checklinkname=0" -tags="$TAGS" \
             -o "$out_root/linux-amd64/boxdd" ./cmd/boxdd
+          GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -checklinkname=0" -tags="$TAGS" \
+            -o "$out_root/linux-amd64/sing-box" ./cmd/sing-box
+          library linux_amd64 libcronet.so libcronet_purego.go "$out_root/linux-amd64"
           (cd "$GITHUB_WORKSPACE/niko/libcore" && GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath \
-            -ldflags="-s -w -checklinkname=0 -X libcore/nikoservice.Version=$NIKO_VERSION" -tags="$TAGS" \
-            -o "$out_root/linux-amd64/nikod" ./cmd/nikod)
+            -ldflags="-s -w -checklinkname=0 -X libcore/nikoservice.Version=$NIKO_VERSION" \
+            -tags="$TAGS,with_naive_outbound,with_purego" -o "$out_root/linux-amd64/nikod" ./cmd/nikod)
           # nikoctl, nikod's command line for Linux without the window (arngory/niko#191): no tags, it only talks to the
           # daemon; it ships in the Linux window's archive beside the window
           (cd "$GITHUB_WORKSPACE/niko/libcore" && GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath \
@@ -492,10 +502,113 @@ jobs:
           path: ${{ env.WINDOW_OUT }}
           retention-days: 7
 
+  # The slipstream client the daemon runs beside the core on Linux: Niko's own script at the pin, one static file
+  slipstream-client:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          path: niko-desktop
+          persist-credentials: false
+
+      - name: Niko, at its pin
+        run: niko-desktop/.github/scripts/niko.sh .
+
+      - name: The client
+        run: niko/buildScript/lib/slipstream/linux.sh "$RUNNER_TEMP/slipstream/slipstream-client"
+
+      - name: The client, kept
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: slipstream-client
+          path: ${{ runner.temp }}/slipstream
+          retention-days: 7
+
+  # What a user installs (packaging/): the Debian package and the installer for Windows, of this run's window and
+  # daemon, signed with a certificate made here and thrown away: nothing of this run is for users. The Debian package
+  # is then installed, used, updated and removed on this machine
+  packages:
+    needs: [daemon, app, slipstream-client]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: This run's window, daemon and slipstream client
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          path: ${{ runner.temp }}/parts
+
+      # Debian 13 for its NSIS 3.11 (packaging/windows/niko.nsi says why that one); the image by its digest. The key
+      # never leaves this job's directory
+      - name: The installer for Windows
+        run: |
+          mkdir -p "$RUNNER_TEMP/sign" "$RUNNER_TEMP/packages"
+          openssl req -x509 -newkey rsa:3072 -nodes -keyout "$RUNNER_TEMP/sign/key.pem" -out "$RUNNER_TEMP/sign/cert.pem" \
+            -days 2 -subj "/CN=Niko CI" -addext extendedKeyUsage=codeSigning -addext keyUsage=digitalSignature 2> /dev/null
+          docker run --rm -v "$PWD":/src:ro -v "$RUNNER_TEMP":/t -e OWNER="$(id -u):$(id -g)" \
+            -e NIKO_SIGN_CERT=/t/sign/cert.pem -e NIKO_SIGN_KEY=/t/sign/key.pem \
+            debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 sh -euc '
+              apt-get update -qq
+              apt-get install -y -qq --no-install-recommends nsis osslsigncode > /dev/null
+              /src/packaging/windows/build_installer.sh /t/parts/niko-window-Windows /t/parts/daemon/windows-amd64 /t/packages
+              chown -R "$OWNER" /t/packages'
+          rm -rf "$RUNNER_TEMP/sign"
+
+      # an artifact keeps no file modes: build_deb.sh sets its own
+      - name: The Debian package
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends dpkg-dev libgtk-3-dev > /dev/null
+          mv "$RUNNER_TEMP/parts/slipstream-client/slipstream-client" "$RUNNER_TEMP/parts/daemon/linux-amd64/"
+          packaging/linux/build_deb.sh "$RUNNER_TEMP/parts/niko-window-Linux" "$RUNNER_TEMP/parts/daemon/linux-amd64" \
+            "$RUNNER_TEMP/packages"
+          ls -la "$RUNNER_TEMP/packages"
+
+      - name: The packages
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: packages
+          path: ${{ runner.temp }}/packages
+          retention-days: 7
+
+      - name: The Debian package, installed, used, updated and removed
+        run: |
+          sudo apt-get install -y -qq --no-install-recommends xvfb polkitd > /dev/null
+          chmod +x "$RUNNER_TEMP/parts/daemon/linux-amd64/sing-box"
+          packaging/linux/test_deb.sh "$RUNNER_TEMP"/packages/niko_*.deb "$RUNNER_TEMP/parts/daemon/linux-amd64/sing-box"
+
+  installer:
+    needs: packages
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: The packages of this run
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: packages
+          path: ${{ runner.temp }}/packages
+
+      - name: The installer, installed, used, updated and removed
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem "$env:RUNNER_TEMP\packages\Niko-*-setup.exe"
+          packaging\windows\test_installer.ps1 -Setup $setup.FullName
+
   result:
     name: CI result
     if: always()
-    needs: [daemon, app]
+    needs: [daemon, app, slipstream-client, packages, installer]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
