@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration Information 1.0//EN"
+  "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- What nikod asks polkit before it does it for a caller (the core's fork: experimental/boxdd/authorize_linux.go).
+     Without this file polkit knows neither action, and the daemon can only refuse. An administrator's password each
+     time, never kept: both change what the service does for every user of the machine. -->
+<policyconfig>
+  <vendor>Niko</vendor>
+  <vendor_url>https://github.com/arngory/niko</vendor_url>
+
+  <action id="io.niko.daemon.take-over-service">
+    <description>Take over the Niko service from another user</description>
+    <description xml:lang="ru">Забрать службу Niko у другого пользователя</description>
+    <message>Authentication is required to take over the Niko service: the connection of the user who runs it now ends</message>
+    <message xml:lang="ru">Чтобы забрать службу Niko, нужно подтверждение администратора: подключение пользователя, который занимает её сейчас, прервётся</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+  </action>
+
+  <action id="io.niko.daemon.set-insecure-mode">
+    <description>Let configurations of the Niko service use privileges beyond networking</description>
+    <description xml:lang="ru">Разрешить конфигам службы Niko права, не связанные с сетью</description>
+    <message>Authentication is required to let configurations run programs and reach files as the Niko service, which runs as root</message>
+    <message xml:lang="ru">Чтобы конфиги могли запускать программы и открывать файлы от имени службы Niko, то есть root, нужно подтверждение администратора</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+  </action>
+</policyconfig>

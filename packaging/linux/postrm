@@ -1,0 +1,18 @@
+#!/bin/sh
+# Removed: the profiles, the settings and the keys stay for the next installation. Purged: they go, of every user of
+# the machine (/var/lib/niko, written by the service alone).
+set -e
+unit=niko-daemon.service
+if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
+  systemctl --system daemon-reload > /dev/null || true
+fi
+if [ -x /usr/bin/deb-systemd-helper ]; then
+  if [ "$1" = remove ]; then deb-systemd-helper mask "$unit" > /dev/null || true; fi
+  if [ "$1" = purge ]; then
+    deb-systemd-helper purge "$unit" > /dev/null || true
+    deb-systemd-helper unmask "$unit" > /dev/null || true
+  fi
+fi
+if [ "$1" = purge ]; then
+  rm -rf /var/lib/niko
+fi
