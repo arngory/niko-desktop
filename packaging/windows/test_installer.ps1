@@ -1,9 +1,11 @@
 # Niko's installer on a machine of CI's (an administrator without UAC's question): silent; the service runs and the
-# window reaches it; over itself with a window open; not over a file in use, and the version before runs on; as the
-# daemon's InstallUpdate starts it, SYSTEM with --updated; removed with the profiles kept; removed with them.
+# window reaches it; over itself with a window open; not over a file in use, not on a full disk, not where its service
+# does not start, and the version before runs on each time; as SYSTEM with --updated, the way InstallUpdate starts one; removed with the profiles kept; removed with them.
 #
-#   packaging\windows\test_installer.ps1 -Setup Niko-x.y.z-x64-setup.exe
-param([Parameter(Mandatory)][string]$Setup)
+#   packaging\windows\test_installer.ps1 -Setup Niko-x.y.z-x64-setup.exe -Broken Niko-9.9.9-x64-setup.exe
+#
+# Broken: a newer version whose niko-daemon.exe installs no service (ci.yml makes it).
+param([Parameter(Mandatory)][string]$Setup, [Parameter(Mandatory)][string]$Broken)
 $ErrorActionPreference = 'Stop'
 if ($env:CI -ne 'true') { throw 'for CI alone: it installs the service on this machine' }
 $install = Join-Path $env:ProgramFiles 'Niko'
@@ -25,6 +27,7 @@ function Install($name) {
 
 function Test-Installed($name) {
   if (Test-Path "$install.old") { throw "the version before stayed ($name)" }
+  if (Test-Path "$install.unfinished") { throw "the mark of an unfinished installation stayed ($name)" }
   if ((Get-Service niko-daemon).Status -ne 'Running') { throw "the service does not run ($name)" }
   $out = Join-Path $temp 'setup-check.out'
   $err = Join-Path $temp 'setup-check.err'
@@ -36,13 +39,28 @@ function Test-Installed($name) {
   }
 }
 
-# the uninstaller runs from a copy of itself and returns at once: its work is waited for
+# an update that has to fail: all of the version before in its place, in the list of programs, its service running
+function Test-Refused($name, $installer) {
+  $before = (Get-ChildItem -Recurse -File $install).Count
+  $listed = (Get-ItemProperty $key).DisplayVersion
+  $process = Start-Process -FilePath $installer -ArgumentList '/S' -Wait -PassThru
+  Write-Host "--- setup /S ($name): exit $($process.ExitCode)"
+  if ($process.ExitCode -ne 2) { throw "setup ($name): exit $($process.ExitCode), not 2" }
+  $after = (Get-ChildItem -Recurse -File $install).Count
+  if ($after -ne $before) { throw "a refused update left $after files of $before ($name)" }
+  $now = (Get-ItemProperty $key).DisplayVersion
+  if ($now -ne $listed) { throw "the list of programs has $now, not $listed ($name)" }
+}
+
+# the uninstaller runs from a copy of itself (Un.exe; Un_A.exe of an older NSIS) and returns at once: its work is waited
+# for
 function Uninstall($name, $arguments) {
   Start-Process -FilePath "$install\uninstall.exe" -ArgumentList $arguments -Wait
   foreach ($i in 1..120) {
-    if (-not (Test-Path $install) -and -not (Test-Path $key) -and -not (Get-Process 'Un_*' -ErrorAction SilentlyContinue)) { break }
+    if (-not (Test-Path $install) -and -not (Test-Path $key) -and -not (Get-Process 'Un', 'Un_*' -ErrorAction SilentlyContinue)) { break }
     Start-Sleep -Milliseconds 500
   }
+  if (Test-Path "$install.old") { throw "a version set aside stayed ($name)" }
   if (Test-Path $install) { Get-ChildItem -Recurse $install | Write-Host; throw "files stayed ($name)" }
   if (Test-Path $key) { throw "still in the list of programs ($name)" }
   if (Get-Service niko-daemon -ErrorAction SilentlyContinue) { throw "the service stayed ($name)" }
@@ -58,7 +76,7 @@ foreach ($file in 'resources\daemon\libcronet.dll', 'msvcp140.dll', 'vcruntime14
 }
 $version = (Get-Item $Setup).VersionInfo
 if ($version.ProductName.Trim() -ne 'Niko' -or $version.FileVersion.Trim() -notmatch '^\d+\.\d+\.\d+$') {
-  throw "InstallUpdate would refuse this installer: '$($version.ProductName)' '$($version.FileVersion)'"
+  throw "not a product and a version InstallUpdate can read: '$($version.ProductName)' '$($version.FileVersion)'"
 }
 if ((Get-ItemProperty $key).DisplayVersion -ne $version.FileVersion.Trim()) { throw 'the list of programs has another version' }
 
@@ -72,17 +90,44 @@ if (-not $window.WaitForExit(5000)) { throw 'the old window outlived the update'
 if (Test-Path "$install\left-behind.dll") { throw 'a file of the version before stayed' }
 
 # a file another program holds open: refused, all of the version before in its place and its service running
-$before = (Get-ChildItem -Recurse -File $install).Count
 $held = [IO.File]::Open("$install\niko.exe", 'Open', 'Read', 'Read')
 try {
-  $process = Start-Process -FilePath $Setup -ArgumentList '/S' -Wait -PassThru
-  Write-Host "--- setup /S (a file in use): exit $($process.ExitCode)"
-  if ($process.ExitCode -ne 2) { throw "over a file in use: exit $($process.ExitCode)" }
+  Test-Refused 'a file in use' $Setup
 } finally {
   $held.Close()
 }
-if ((Get-ChildItem -Recurse -File $install).Count -ne $before) { throw 'a refused update took files away' }
-Test-Installed 'after a refused update'
+Test-Installed 'after a file in use'
+
+# the disk fills up while the files are unpacked
+$drive = $env:SystemDrive.Substring(0, 1)
+$filler = "${drive}:\niko-test-filler"
+$size = (Get-ChildItem -Recurse -File $install | Measure-Object -Property Length -Sum).Sum
+# room for the installer's own unpacked copy of its data, and for a part of the files
+$room = [long]($size * 1.4)
+fsutil file createnew $filler ([long](Get-PSDrive $drive).Free - $room) | Write-Host
+try {
+  if ((Get-PSDrive $drive).Free -gt $size * 1.5) { throw 'the disk was not filled' }
+  Test-Refused 'a full disk' $Setup
+} finally {
+  Remove-Item $filler -ErrorAction SilentlyContinue
+}
+Test-Installed 'after a full disk'
+
+# a newer version whose service does not start
+Test-Refused 'a service that does not start' $Broken
+Test-Installed 'after a service that does not start'
+
+# an installer cut short in the middle: a piece in the place of the version set aside, which is what stays
+Stop-Service niko-daemon
+Get-Process niko-daemon -ErrorAction SilentlyContinue | Wait-Process -Timeout 20
+Rename-Item $install "$install.old"
+New-Item -ItemType Directory $install | Out-Null
+Set-Content "$install\piece.dll" 'x'
+Set-Content "$install.unfinished" ''
+$process = Start-Process -FilePath $Broken -ArgumentList '/S' -Wait -PassThru
+if ($process.ExitCode -ne 2) { throw "over a piece of an installation: exit $($process.ExitCode)" }
+if (Test-Path "$install\piece.dll") { throw 'the piece of an installation stayed' }
+Test-Installed 'after an installer cut short'
 
 # as SYSTEM, in the session of services
 Set-Content "$install\left-behind.dll" 'x'

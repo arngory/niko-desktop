@@ -572,8 +572,26 @@ jobs:
               apt-get update -qq
               apt-get install -y -qq --no-install-recommends nsis osslsigncode > /dev/null
               /src/packaging/windows/build_installer.sh /t/parts/niko-window-Windows /t/parts/daemon/windows-amd64 /t/packages
-              chown -R "$OWNER" /t/packages'
+              # a newer version whose daemon does nothing and fails: what the installer does with an update that
+              # does not start (test_installer.ps1)
+              mkdir -p /tmp/broken/windows/runner /tmp/broken/daemon
+              cp -R /src/packaging /src/pubspec.yaml /src/LICENSE /tmp/broken/
+              cp -R /src/windows/runner/resources /tmp/broken/windows/runner/
+              sed -i "s/^version: .*/version: 9.9.9/" /tmp/broken/pubspec.yaml
+              cp /t/parts/daemon/windows-amd64/* /tmp/broken/daemon/
+              printf "%s\n" "Unicode true" "RequestExecutionLevel user" "SilentInstall silent" \
+                "OutFile /tmp/broken/daemon/nikod.exe" Section "SetErrorLevel 3" SectionEnd > /tmp/broken/fails.nsi
+              makensis -V2 /tmp/broken/fails.nsi
+              /tmp/broken/packaging/windows/build_installer.sh /t/parts/niko-window-Windows /tmp/broken/daemon /t/broken
+              chown -R "$OWNER" /t/packages /t/broken'
           rm -rf "$RUNNER_TEMP/sign"
+
+      - name: The installer that has to fail
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: broken-installer
+          path: ${{ runner.temp }}/broken
+          retention-days: 1
 
       # an artifact keeps no file modes: build_deb.sh sets its own
       - name: The Debian package
@@ -614,11 +632,18 @@ jobs:
           name: packages
           path: ${{ runner.temp }}/packages
 
+      - name: The installer that has to fail
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: broken-installer
+          path: ${{ runner.temp }}/broken
+
       - name: The installer, installed, used, updated and removed
         shell: pwsh
         run: |
           $setup = Get-ChildItem "$env:RUNNER_TEMP\packages\Niko-*-setup.exe"
-          packaging\windows\test_installer.ps1 -Setup $setup.FullName
+          $broken = Get-ChildItem "$env:RUNNER_TEMP\broken\Niko-*-setup.exe"
+          packaging\windows\test_installer.ps1 -Setup $setup.FullName -Broken $broken.FullName
 
   result:
     name: CI result
