@@ -65,6 +65,8 @@ Install 'over itself'
 if (-not $window.WaitForExit(5000)) { throw 'the old window outlived the update' }
 if (Test-Path "$install\left-behind.dll") { throw 'a file of the version before stayed' }
 
+# a new user has no such key: the window's `reg add` makes it
+if (-not (Test-Path $run)) { New-Item -Path $run | Out-Null }
 New-ItemProperty -Path $run -Name Niko -Value "`"$install\niko.exe`"" -Force | Out-Null
 Uninstall 'the profiles kept' '/S'
 if (-not (Test-Path "$state\users")) { throw 'removal took the profiles' }
