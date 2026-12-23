@@ -763,11 +763,17 @@ class AdminError implements Exception {
 }
 
 /// The daemon went, or its time ran out, under a call that changes the node: the daemon may have sent it, as with an
-/// answer the node's own link lost. A read is only a failure.
-bool adminCallLost(String method, GrpcError error) =>
-    !method.startsWith('Get') &&
-    !method.startsWith('List') &&
-    const {StatusCode.unavailable, StatusCode.deadlineExceeded, StatusCode.cancelled}.contains(error.code);
+/// answer the node's own link lost. A read is only a failure. A status the daemon gave has its details, an empty list at
+/// least; package:grpc's own errors have null, and a connection that broke under the call is its `unknown`. The daemon's
+/// own `unavailable` is a request that never went out: it tells a lost answer by [AdminError.lost].
+bool adminCallLost(String method, GrpcError error) {
+  if (method.startsWith('Get') || method.startsWith('List')) return false;
+  return switch (error.code) {
+    StatusCode.deadlineExceeded || StatusCode.cancelled => true,
+    StatusCode.unavailable || StatusCode.unknown => error.details == null,
+    _ => false,
+  };
+}
 
 /// What a node's subscription enforces on this computer (rules-v1, NikoService.GetNodeRules): its rules in the order
 /// they act, the lists they stand on, and what the last update brought. [rules] is empty for a node that sets none.

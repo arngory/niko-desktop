@@ -1,13 +1,18 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:grpc/grpc.dart' show GrpcError, StatusCode;
 import 'package:niko_desktop/admin/admin_logic.dart';
 import 'package:niko_desktop/admin/admin_model.dart';
 import 'package:niko_desktop/admin/node_text.dart';
-import 'package:niko_desktop/daemon/daemon.dart' show AdminError, NodeRow, adminCallLost;
+import 'package:niko_desktop/daemon/daemon.dart' show AdminError, GrpcDaemon, NodeRow, adminCallLost;
+import 'package:niko_desktop/daemon/endpoint.dart';
+import 'package:niko_desktop/gen/niko/v1/niko_service.pb.dart' as nk;
 import 'package:niko_desktop/l10n/admin_strings.dart';
+
+import 'fake_daemon_server.dart';
 
 // The admin panel apart from its screen: what it says of the node's answers (the app's AdminLogicTest and
 // AdminLimitsTest), and what it asks and sends (its calls, in their order).
@@ -446,12 +451,79 @@ void main() {
   });
 
   test('the daemon gone under a call: a change may have been made, a read has only failed', () {
-    for (final code in [StatusCode.unavailable, StatusCode.deadlineExceeded, StatusCode.cancelled]) {
+    for (final code in [
+      StatusCode.unavailable,
+      StatusCode.deadlineExceeded,
+      StatusCode.cancelled,
+      StatusCode.unknown,
+    ]) {
       expect(adminCallLost('RenewUser', GrpcError.custom(code)), isTrue);
       expect(adminCallLost('ListUsers', GrpcError.custom(code)), isFalse);
       expect(adminCallLost('GetSelf', GrpcError.custom(code)), isFalse);
     }
     expect(adminCallLost('RenewUser', const GrpcError.permissionDenied()), isFalse);
+  });
+
+  test('the connection to the daemon breaks under a call it took; what the daemon says itself is no loss', () async {
+    final server = FakeDaemonServer();
+    await server.serve();
+    // the way to the daemon, cut as a daemon that crashes cuts it
+    final cut = <Socket>[];
+    final way = await ServerSocket.bind('127.0.0.1', 0);
+    way.listen((client) async {
+      final there = await Socket.connect('127.0.0.1', server.port);
+      cut.addAll([client, there]);
+      client.listen(there.add, onError: (Object _) {}, onDone: there.destroy);
+      there.listen(client.add, onError: (Object _) {}, onDone: client.destroy);
+    });
+    final daemon = GrpcDaemon.dev(DevEndpoint.parse('127.0.0.1:${way.port}')!);
+    Future<Object> failure(String method) =>
+        daemon.nodeAdmin('n1', method).then<Object>((_) => 'answered', onError: (Object e) => e);
+
+    for (final said in const [GrpcError.unknown('its own word'), GrpcError.unavailable('the node did not answer')]) {
+      server.onNodeAdmin = (_) async => throw said;
+      expect(await failure('RenewUser'), isA<GrpcError>().having((e) => e.message, 'message', said.message));
+    }
+
+    final never = Completer<nk.NodeAdminReply>();
+    for (final (method, lost) in [('RenewUser', true), ('ListUsers', false)]) {
+      final taken = Completer<void>();
+      server.onNodeAdmin = (_) {
+        taken.complete();
+        return never.future;
+      };
+      final failed = failure(method);
+      await taken.future;
+      for (final socket in cut) {
+        socket.destroy();
+      }
+      cut.clear();
+      final error = await failed;
+      expect(error, isNot('answered'));
+      expect(answerLost(error), lost, reason: '$method: $error');
+    }
+    never.complete(nk.NodeAdminReply());
+    await daemon.close();
+    await way.close();
+    await server.shutdown();
+  });
+
+  test('a read that fails after the panel is closed is not told; an old node is told in plain words', () async {
+    final slow = Completer<void>();
+    final node = Node();
+    for (final method in ['GetMetrics', 'GetPorts', 'SetUserEnabled']) {
+      node.on(method, (_) async {
+        await slow.future;
+        throw const AdminError(code: 'unimplemented');
+      });
+    }
+    final m = node.model;
+    final presses = [m.showMetrics(), m.showPorts(), m.setUserEnabled('bob', on: false)];
+    await settle();
+    m.dispose();
+    slow.complete();
+    await Future.wait(presses);
+    expect(node.late, [t.adNodeOld]);
   });
 
   test('a change whose answer is lost is not sent again: the list is read', () async {

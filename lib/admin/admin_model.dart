@@ -263,10 +263,12 @@ class AdminModel extends ChangeNotifier {
       };
 
   /// What [work] answers, the page busy meanwhile; null where it failed: said, unless [handled] took the failure.
-  /// [read]: the work reads the page shown, and its failure stays on it.
+  /// [read]: the work reads the page shown, and its failure stays on it. [change]: it changes the node, so its failure is
+  /// told even once the panel is closed ([failedLate]).
   Future<T?> _api<T extends Object>(
     Future<T> Function() work, {
     bool read = false,
+    bool change = true,
     FutureOr<bool> Function(Object e)? handled,
   }) async {
     _calls++;
@@ -281,7 +283,7 @@ class AdminModel extends ChangeNotifier {
     }
     _calls--;
     if (_gone) {
-      if (failed != null && !read) failedLate?.call(_failure(failed));
+      if (failed != null && change && !read) failedLate?.call(unimplemented(failed) ? _t.adNodeOld : _failure(failed));
       return null;
     }
     _changed();
@@ -506,13 +508,13 @@ class AdminModel extends ChangeNotifier {
   }
 
   Future<void> showMetrics() async {
-    final answer = await _api(() => _node('GetMetrics'));
+    final answer = await _api(() => _node('GetMetrics'), change: false);
     if (answer != null) _push(TextPage(_t.metrics, metricSamples(answer.s('text')), mono: true));
   }
 
   /// Every port of the node for a provider's firewall (GetPorts); a node without it is said once, and the row goes.
   Future<void> showPorts() async {
-    final answer = await _api(() => _node('GetPorts'), handled: (e) {
+    final answer = await _api(() => _node('GetPorts'), change: false, handled: (e) {
       if (!unimplemented(e)) return false;
       noPorts = true;
       say(_t.portsOld);
@@ -647,7 +649,7 @@ class AdminModel extends ChangeNotifier {
           _node('ListDevices', {'user': name}),
           // the proofs beside: not on a node before v0.37.5
           _optional('ListAttestedDevices', {'user': name}),
-        ]));
+        ]), change: false);
     if (read == null) return;
     devices = read[0];
     proofs = read[1]?.arr('devices') ?? const [];
@@ -1218,7 +1220,7 @@ class AdminModel extends ChangeNotifier {
   }
 
   Future<void> checkZones() async {
-    final answer = await _api(() => _node('CheckDNSZones', {'now': true}));
+    final answer = await _api(() => _node('CheckDNSZones', {'now': true}), change: false);
     if (answer != null) _push(TextPage(_t.dnsCheck, zonesText(answer, _t), mono: true));
   }
 
@@ -1325,7 +1327,7 @@ class AdminModel extends ChangeNotifier {
         }
       case AttestList.trusted:
         // of the node's users as they are now
-        final answer = await _api(() => _node('ListUsers'));
+        final answer = await _api(() => _node('ListUsers'), change: false);
         // the page left, or a question over it, meanwhile
         if (answer == null || page is! AttestPage || sheet != null) return;
         final trusted = attest?.strs('exempt') ?? const [];
