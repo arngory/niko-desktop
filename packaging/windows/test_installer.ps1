@@ -1,5 +1,6 @@
 # Niko's installer on a machine of CI's (an administrator without UAC's question): silent; the service runs and the
-# window reaches it; over itself with a window open; removed with the profiles kept; removed with them.
+# window reaches it; over itself with a window open; not over a file in use, and the version before runs on; as the
+# daemon's InstallUpdate starts it, SYSTEM with --updated; removed with the profiles kept; removed with them.
 #
 #   packaging\windows\test_installer.ps1 -Setup Niko-x.y.z-x64-setup.exe
 param([Parameter(Mandatory)][string]$Setup)
@@ -19,6 +20,11 @@ function Install($name) {
     & "$install\resources\daemon\niko-daemon.exe" service install
     throw "setup ($name): exit $($process.ExitCode)"
   }
+  Test-Installed $name
+}
+
+function Test-Installed($name) {
+  if (Test-Path "$install.old") { throw "the version before stayed ($name)" }
   if ((Get-Service niko-daemon).Status -ne 'Running') { throw "the service does not run ($name)" }
   $out = Join-Path $temp 'setup-check.out'
   $err = Join-Path $temp 'setup-check.err'
@@ -64,6 +70,40 @@ if ($window.HasExited) { throw "the window did not stay open: exit $($window.Exi
 Install 'over itself'
 if (-not $window.WaitForExit(5000)) { throw 'the old window outlived the update' }
 if (Test-Path "$install\left-behind.dll") { throw 'a file of the version before stayed' }
+
+# a file another program holds open: refused, all of the version before in its place and its service running
+$before = (Get-ChildItem -Recurse -File $install).Count
+$held = [IO.File]::Open("$install\niko.exe", 'Open', 'Read', 'Read')
+try {
+  $process = Start-Process -FilePath $Setup -ArgumentList '/S' -Wait -PassThru
+  Write-Host "--- setup /S (a file in use): exit $($process.ExitCode)"
+  if ($process.ExitCode -ne 2) { throw "over a file in use: exit $($process.ExitCode)" }
+} finally {
+  $held.Close()
+}
+if ((Get-ChildItem -Recurse -File $install).Count -ne $before) { throw 'a refused update took files away' }
+Test-Installed 'after a refused update'
+
+# as SYSTEM, in the session of services
+Set-Content "$install\left-behind.dll" 'x'
+$task = 'niko-test-update'
+Register-ScheduledTask -TaskName $task -Action (New-ScheduledTaskAction -Execute $Setup -Argument '--updated') `
+  -Principal (New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest) | Out-Null
+try {
+  Start-ScheduledTask -TaskName $task
+  foreach ($i in 1..240) {
+    Start-Sleep -Milliseconds 500
+    $result = (Get-ScheduledTaskInfo -TaskName $task).LastTaskResult
+    # 267009: it runs; 267011: it has not run yet
+    if ((Get-ScheduledTask -TaskName $task).State -eq 'Ready' -and $result -notin 267009, 267011) { break }
+  }
+  Write-Host "--- setup --updated (SYSTEM): exit $result"
+  if ($result -ne 0) { throw "the update by SYSTEM: $result" }
+} finally {
+  Unregister-ScheduledTask -TaskName $task -Confirm:$false
+}
+if (Test-Path "$install\left-behind.dll") { throw 'the update by SYSTEM did nothing' }
+Test-Installed 'updated by SYSTEM'
 
 # a new user has no such key: the window's `reg add` makes it
 if (-not (Test-Path $run)) { New-Item -Path $run | Out-Null }

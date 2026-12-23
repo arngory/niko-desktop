@@ -78,8 +78,8 @@ LangString UnProgram ${LANG_ENGLISH} "Niko and its service"
 LangString UnProgram ${LANG_RUSSIAN} "Niko и служба"
 LangString UnData ${LANG_ENGLISH} "Profiles, settings and node keys of every user"
 LangString UnData ${LANG_RUSSIAN} "Профили, настройки и ключи узлов всех пользователей"
-LangString UnDataText ${LANG_ENGLISH} "Cannot be undone: a node's access kept only on this computer is lost."
-LangString UnDataText ${LANG_RUSSIAN} "Вернуть нельзя: доступ к узлу, который хранится только на этом компьютере, пропадёт."
+LangString UnDataText ${LANG_ENGLISH} "Cannot be undone: a node's access kept only here is lost. Not removed: %LOCALAPPDATA%\Niko of each user."
+LangString UnDataText ${LANG_RUSSIAN} "Вернуть нельзя: доступ, который хранится только здесь, пропадёт. Останется %LOCALAPPDATA%\Niko каждого пользователя."
 
 ; WHY goes to a window, or with /S nowhere: the exit code is 2
 !macro Fail WHY
@@ -105,6 +105,47 @@ FunctionEnd
 !insertmacro StopNiko ""
 !insertmacro StopNiko "un."
 
+; An installation there is set aside whole, tried for ten seconds: a directory with a file open in it cannot be renamed,
+; so either all of it moves or nothing is touched. $0: 1 when nothing is in the way. One set aside by an installer that
+; was cut short, with none in its place, stays: it is what PutBack has
+Function SetAside
+  ${If} ${FileExists} "$INSTDIR\*.*"
+    RMDir /r "$INSTDIR.old"
+  ${EndIf}
+  StrCpy $0 1
+  StrCpy $1 0
+  ${While} ${FileExists} "$INSTDIR\*.*"
+    ClearErrors
+    Rename "$INSTDIR" "$INSTDIR.old"
+    ${IfNot} ${Errors}
+      Return
+    ${EndIf}
+    ${If} $1 >= 20
+      StrCpy $0 0
+      Return
+    ${EndIf}
+    Sleep 500
+    IntOp $1 $1 + 1
+  ${EndWhile}
+FunctionEnd
+
+; An update that fails, SYSTEM's with nobody to see it above all, leaves no computer without Niko: the version before in
+; its place (PutBack), its service running again
+Function StartAgain
+  ${If} ${FileExists} "$INSTDIR\resources\daemon\niko-daemon.exe"
+    nsExec::ExecToLog '"$INSTDIR\resources\daemon\niko-daemon.exe" service start'
+    Pop $0
+  ${EndIf}
+FunctionEnd
+
+Function PutBack
+  ${If} ${FileExists} "$INSTDIR.old\*.*"
+    RMDir /r "$INSTDIR"
+    Rename "$INSTDIR.old" "$INSTDIR"
+    Call StartAgain
+  ${EndIf}
+FunctionEnd
+
 ; The programs go first, tried for ten seconds: a program that still runs cannot be deleted. $0: 1 when they are gone
 !macro RemovePrograms un
 Function ${un}RemovePrograms
@@ -124,7 +165,6 @@ Function ${un}RemovePrograms
   StrCpy $0 0
 FunctionEnd
 !macroend
-!insertmacro RemovePrograms ""
 !insertmacro RemovePrograms "un."
 
 Function .onInit
@@ -163,12 +203,12 @@ FunctionEnd
 
 Section "Niko"
   Call StopNiko
-  Call RemovePrograms
+  ; nothing of the version before stays: the directory is administrators' alone, and all of it is Niko's
+  Call SetAside
   ${If} $0 != 1
+    Call StartAgain
     !insertmacro Fail "$(InUse)"
   ${EndIf}
-  ; nothing of the version before stays: the directory is administrators' alone, and all of it is Niko's
-  RMDir /r "$INSTDIR"
 
   ClearErrors
   SetOverwrite on
@@ -176,6 +216,8 @@ Section "Niko"
   File /r "${SOURCE}/*"
   WriteUninstaller "$INSTDIR\uninstall.exe"
   ${If} ${Errors}
+    SetOutPath "$TEMP"
+    Call PutBack
     !insertmacro Fail "$(NotCopied)"
   ${EndIf}
 
@@ -201,6 +243,7 @@ Section "Niko"
   ${If} $0 != 0
     !insertmacro Fail "$(NoService)$\r$\n$1"
   ${EndIf}
+  RMDir /r "$INSTDIR.old"
 SectionEnd
 
 !macro RemoveScheme NAME
