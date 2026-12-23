@@ -108,6 +108,7 @@ class Info extends $pb.GeneratedMessage {
     $core.int? storeSchema,
     $core.int? api,
     Connection? connection,
+    $core.bool? private,
   }) {
     final result = Info._();
     if (nikoVersion != null) result.nikoVersion = nikoVersion;
@@ -115,6 +116,7 @@ class Info extends $pb.GeneratedMessage {
     if (storeSchema != null) result.storeSchema = storeSchema;
     if (api != null) result.api = api;
     if (connection != null) result.connection = connection;
+    if (private != null) result.private = private;
     return result;
   }
 
@@ -137,6 +139,7 @@ class Info extends $pb.GeneratedMessage {
     ..aI(4, _omitFieldNames ? '' : 'api')
     ..aOM<Connection>(5, _omitFieldNames ? '' : 'connection',
         subBuilder: Connection.$_createMessage)
+    ..aOB(6, _omitFieldNames ? '' : 'private')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -218,6 +221,17 @@ class Info extends $pb.GeneratedMessage {
   void clearConnection() => $_clearField(5);
   @$pb.TagNumber(5)
   Connection ensureConnection() => $_ensure(4);
+
+  /// the daemon runs without a service, with the rights of the user whose window started it (nikod private): no TUN,
+  /// Connect in VPN mode is refused (FAILED_PRECONDITION), and the core stops with the window
+  @$pb.TagNumber(6)
+  $core.bool get private => $_getBF(5);
+  @$pb.TagNumber(6)
+  set private($core.bool value) => $_setBool(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasPrivate() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearPrivate() => $_clearField(6);
 }
 
 /// What the core runs for the caller. The selected profile (GetSelected) is the one Connect takes by default, not

@@ -8,6 +8,7 @@ import 'package:grpc/grpc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:niko_desktop/app.dart';
 import 'package:niko_desktop/daemon/daemon.dart';
+import 'package:niko_desktop/daemon/release.dart';
 import 'package:niko_desktop/l10n/strings.dart';
 import 'package:niko_desktop/screens/faq_screen.dart';
 import 'package:niko_desktop/screens/share_dialog.dart';
@@ -812,6 +813,35 @@ void main() {
     expect(find.text('Служба не установлена'), findsOneWidget);
     expect(tester.widget<ConnectButton>(find.byType(ConnectButton)).onPressed, isNull);
     await picture('main_no_service_light');
+  });
+
+  testWidgets('the service silent: work without it is offered, taken once and remembered (D-STATE-SVC)', (tester) async {
+    tester.view.physicalSize = const Size(1100, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final settings = WindowSettings.memory();
+    var stopped = 0;
+    final channel = ClientChannel('127.0.0.1', port: 9);
+    final way = WithoutService(channel, channel, stopOwn: () => stopped++);
+    final controller = ConnectionController(daemon: MemoryDaemon(), loadConfig: null, withoutService: way);
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(NikoApp(controller: controller, settings: settings, locale: const Locale('ru')));
+    controller
+      ..link = LinkPhase.lost
+      ..linkError = 'нет сокета';
+    // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
+    controller.notifyListeners();
+    await tester.pumpAndSettle();
+    expect(find.text('Служба не отвечает'), findsOneWidget);
+    await tester.ensureVisible(find.text('Без службы'));
+    await tester.tap(find.text('Без службы'));
+    await tester.pump();
+    expect((way.on, settings.withoutService, stopped), (true, true, 0));
+    await tester.pump();
+    expect(find.text('Без службы'), findsNothing);
+    controller.setWithoutService(false);
+    expect(stopped, 1);
+    await tester.pump();
   });
 
   testWidgets('no config: said, and the button does nothing', (tester) async {

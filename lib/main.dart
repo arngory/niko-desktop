@@ -23,7 +23,7 @@ const _dev = bool.fromEnvironment('NIKO_DEV');
 /// a release, the daemon installed as a service, by this system's way to it (lib/daemon/release.dart).
 ///
 /// `niko --check-daemon`: whether the window reaches the daemon, said on stdout or stderr and by the exit code, with no
-/// window shown.
+/// window shown. With `--without-service`, a daemon of the window's own (lib/daemon/release.dart), started for it.
 ///
 /// `niko <link>`: a link of Niko's (`sn://…`, an invite), as the system starts the window where the user made it the
 /// links' handler; Добавление opens with it, and nothing is added until the user presses Add.
@@ -48,7 +48,15 @@ Future<void> main(List<String> arguments) async {
       }
     }
   }
-  daemon ??= releaseDaemon();
+  // the view chosen last time, before the first frame: the window does not open in one view and turn to the other; and
+  // whether it runs a daemon of its own in place of the service
+  final settings = await WindowSettings.load(settingsFile());
+  WithoutService? withoutService;
+  if (daemon == null) {
+    final link = releaseLink(withoutService: settings.withoutService || arguments.contains('--without-service'));
+    daemon = link?.daemon;
+    withoutService = link?.withoutService;
+  }
   if (arguments.contains('--check-daemon')) {
     final code = await checkDaemon(daemon, stdout, stderr);
     await Future.wait([stdout.flush(), stderr.flush()]).timeout(const Duration(seconds: 2), onTimeout: () => []);
@@ -59,9 +67,8 @@ Future<void> main(List<String> arguments) async {
     daemon: daemon,
     // read at each press: the file may be edited between two starts
     loadConfig: file?.readAsString,
+    withoutService: withoutService,
   )..attach();
-  // the view chosen last time, before the first frame: the window does not open in one view and turn to the other
-  final settings = await WindowSettings.load(settingsFile());
   // the runner's channel is listened to before the first frame: the binding is there first
   WidgetsFlutterBinding.ensureInitialized();
   runApp(NikoApp(

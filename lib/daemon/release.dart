@@ -11,6 +11,10 @@
 //   The worker takes connections from the window's PID alone and relays them to the daemon's pipe; the daemon checks
 //   the worker and the window by their signature and the installed layout (the core's fork:
 //   experimental/boxdd/worker_unix_relay_windows.go, peer_windows.go).
+// - Without a service, on both (the owner's decision 9): the window starts the daemon itself, `<nikod> private --socket
+//   <path> --working-directory <the user's> --parent-pid <its PID>`, with the same secret on stdin and the same
+//   handshake (experimental/boxdd/private.go). It has the user's rights alone: the proxy, no TUN; and it ends with the
+//   window. The user chooses it ([WithoutService]); the profiles it keeps are its own, not the service's.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -19,6 +23,7 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:grpc/grpc.dart';
+import 'package:grpc/service_api.dart' as api;
 import 'package:http2/transport.dart' as http2;
 
 import 'daemon.dart';
@@ -26,23 +31,81 @@ import 'daemon.dart';
 /// nikod's socket on Linux (its Names.Socket; nikoctl's defaultSocket).
 const linuxSocket = '/run/niko/niko.sock';
 
-/// The daemon of a release, by this system's way to it; null where there is none.
-GrpcDaemon? releaseDaemon() {
-  if (Platform.isLinux) return GrpcDaemon.socket(linuxSocket);
-  if (Platform.isWindows) {
+/// A release's daemon, and the switch to one of the window's own; [withoutService] null: there is no such daemon here.
+class ReleaseLink {
+  const ReleaseLink(this.daemon, this.withoutService);
+
+  final GrpcDaemon daemon;
+  final WithoutService? withoutService;
+}
+
+/// The daemon of a release, by this system's way to it, or, [withoutService], the window's own from the start; null
+/// where there is none.
+ReleaseLink? releaseLink({bool withoutService = false}) {
+  final api.ClientChannel service;
+  if (Platform.isLinux) {
+    service = GrpcDaemon.socketChannel(linuxSocket);
+  } else if (Platform.isWindows) {
     final worker = WindowsWorker.installed(Platform.resolvedExecutable, Platform.environment);
     if (worker == null) return null;
-    return GrpcDaemon(
-      ClientTransportConnectorChannel(
-        WorkerConnector(worker.ensure),
-        options: const ChannelOptions(
-          credentials: ChannelCredentials.insecure(),
-          connectTimeout: Duration(seconds: 10),
-        ),
-      ),
-    );
+    service = _workerChannel(worker);
+  } else {
+    return null;
   }
-  return null;
+  final own = PrivateDaemon.beside(Platform.resolvedExecutable, Platform.environment, windows: Platform.isWindows);
+  if (own == null || !File(own.executable).existsSync()) return ReleaseLink(GrpcDaemon(service), null);
+  final way = WithoutService(service, _workerChannel(own), stopOwn: own.stop, on: withoutService);
+  return ReleaseLink(GrpcDaemon(way.channel), way);
+}
+
+api.ClientChannel _workerChannel(WindowsWorker worker) => ClientTransportConnectorChannel(
+  WorkerConnector(worker.ensure),
+  options: const ChannelOptions(credentials: ChannelCredentials.insecure(), connectTimeout: Duration(seconds: 10)),
+);
+
+/// Which daemon the calls go to: the service's, or the window's own while [on].
+class WithoutService {
+  WithoutService(this._service, this._own, {required this._stopOwn, this._on = false});
+
+  final api.ClientChannel _service;
+  final api.ClientChannel _own;
+  final void Function() _stopOwn;
+
+  bool _on;
+  bool get on => _on;
+
+  /// The next calls go to the other daemon; the window's own ends when it is left, its core with it.
+  set on(bool value) {
+    if (_on == value) return;
+    _on = value;
+    if (!value) _stopOwn();
+  }
+
+  late final api.ClientChannel channel = _SwitchChannel(this);
+}
+
+class _SwitchChannel implements api.ClientChannel {
+  _SwitchChannel(this._way);
+
+  final WithoutService _way;
+
+  @override
+  ClientCall<Q, R> createCall<Q, R>(ClientMethod<Q, R> method, Stream<Q> requests, CallOptions options) =>
+      (_way.on ? _way._own : _way._service).createCall(method, requests, options);
+
+  @override
+  Future<void> shutdown() async {
+    await Future.wait([_way._own.shutdown(), _way._service.shutdown()]);
+  }
+
+  @override
+  Future<void> terminate() async {
+    await Future.wait([_way._own.terminate(), _way._service.terminate()]);
+  }
+
+  @override
+  Stream<ConnectionState> get onConnectionStateChanged =>
+      (_way.on ? _way._own : _way._service).onConnectionStateChanged;
 }
 
 /// `niko --check-daemon`: whether this build reaches the daemon, and as whom it is taken (NikoService answers only a
@@ -130,6 +193,8 @@ class WindowsWorker {
   Process? _process;
   var _started = 0;
 
+  String get separator => '\\';
+
   /// The arguments of the worker's command line, as the daemon checks them: these and nothing more.
   List<String> arguments(String socket) => [
     'worker',
@@ -150,7 +215,7 @@ class WindowsWorker {
 
   Future<RunningWorker> _start() async {
     final secret = _randomBytes(_secretSize);
-    final socket = '$socketFolder\\$parentPid-${_started++}.sock';
+    final socket = '$socketFolder$separator$parentPid-${_started++}.sock';
     final process = await Process.start(executable, arguments(socket));
     _process = process;
     final errors = <String>[];
@@ -198,6 +263,64 @@ class WindowsWorker {
     _process?.kill();
     _process = null;
     _running = null;
+  }
+}
+
+/// The window's own daemon, without a service: started and reached as the worker is.
+class PrivateDaemon extends WindowsWorker {
+  PrivateDaemon(super.executable, super.socketFolder, this.workingDirectory, {required this.windows, super.parentPid});
+
+  /// The daemon laid out with the window ([application]: the window's executable): in resources\daemon on Windows,
+  /// beside the window on Linux. Its files are in a folder of the user's; its socket, on Linux, in the session's
+  /// (XDG_RUNTIME_DIR) where there is one. Null where the user's folder cannot be told.
+  static PrivateDaemon? beside(String application, Map<String, String> environment, {required bool windows}) {
+    if (windows) {
+      final worker = WindowsWorker.installed(application, environment);
+      if (worker == null) return null;
+      return PrivateDaemon(
+        worker.executable,
+        worker.socketFolder,
+        '${environment['LOCALAPPDATA']}\\Niko\\daemon',
+        windows: true,
+      );
+    }
+    String? absolute(String? value) => value != null && value.startsWith('/') ? value : null;
+    final home = absolute(environment['HOME']);
+    final data = absolute(environment['XDG_DATA_HOME']) ?? (home == null ? null : '$home/.local/share');
+    if (data == null) return null;
+    final runtime = absolute(environment['XDG_RUNTIME_DIR']);
+    return PrivateDaemon(
+      '${application.substring(0, application.lastIndexOf('/') + 1)}nikod',
+      runtime == null ? '$data/niko/run' : '$runtime/niko',
+      '$data/niko/daemon',
+      windows: false,
+    );
+  }
+
+  final String workingDirectory;
+  final bool windows;
+
+  @override
+  String get separator => windows ? '\\' : '/';
+
+  @override
+  List<String> arguments(String socket) => [
+    'private',
+    '--socket',
+    socket,
+    '--working-directory',
+    workingDirectory,
+    '--parent-pid',
+    '$parentPid',
+  ];
+
+  /// Ends the daemon by its stdin, as the window's end does: it stops the core and puts the system proxy back itself.
+  @override
+  void stop() {
+    final process = _process;
+    _process = null;
+    _running = null;
+    if (process != null) unawaited(process.stdin.close().catchError((Object _) {}));
   }
 }
 

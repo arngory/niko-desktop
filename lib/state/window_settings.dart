@@ -51,6 +51,7 @@ class WindowSettings extends ChangeNotifier {
     List<RecentRouteCheck> recentChecks = const [],
     this._closeToTray = false,
     this._notifications = true,
+    this._withoutService = false,
     Map<String, int> rulesSeen = const {},
     Map<String, Object?> extra = const {},
   })  : _rulesSeen = Map<String, int>.of(rulesSeen),
@@ -70,6 +71,7 @@ class WindowSettings extends ChangeNotifier {
   final List<RecentRouteCheck> _recentChecks;
   bool _closeToTray;
   bool _notifications;
+  bool _withoutService;
   final Map<String, int> _rulesSeen;
 
   /// The view Расширенный.
@@ -112,6 +114,14 @@ class WindowSettings extends ChangeNotifier {
   set notifications(bool value) {
     if (_notifications == value) return;
     _notifications = value;
+    notifyListeners();
+  }
+
+  /// The window runs a daemon of its own in place of the service (D-STATE-SVC); off by default.
+  bool get withoutService => _withoutService;
+  set withoutService(bool value) {
+    if (_withoutService == value) return;
+    _withoutService = value;
     notifyListeners();
   }
 
@@ -206,6 +216,7 @@ class WindowSettings extends ChangeNotifier {
           recentChecks: _parseRecentChecks(extra['recentChecks']),
           closeToTray: extra['closeToTray'] == true,
           notifications: extra['notifications'] != false,
+          withoutService: extra['withoutService'] == true,
           rulesSeen: _parseRulesSeen(extra['nodeRulesRead']),
           extra: extra,
         );
@@ -239,6 +250,7 @@ class WindowSettings extends ChangeNotifier {
         'language': _language,
         'closeToTray': _closeToTray,
         'notifications': _notifications,
+        'withoutService': _withoutService,
         if (_rulesSeen.isNotEmpty) 'nodeRulesRead': _rulesSeen,
         if (_recentChecks.isNotEmpty)
           'recentChecks': [for (final item in _recentChecks) item.toJson()]

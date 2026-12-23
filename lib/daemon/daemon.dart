@@ -416,6 +416,7 @@ class NikoInfo {
     required this.storeSchema,
     required this.api,
     this.connection,
+    this.private = false,
   });
 
   final String nikoVersion;
@@ -430,6 +431,9 @@ class NikoInfo {
   /// What the core runs for the caller (Info.connection, 1.69.2), whatever runs or does not; null for a daemon that
   /// does not tell (older than 1.69.2: the field's absence says it, not a number of [api]).
   final Connected? connection;
+
+  /// The daemon runs without a service, with the user's rights: no VPN mode (Info.private).
+  final bool private;
 }
 
 /// What the core runs for the caller (NikoService's Connection). The selected profile is the one Connect takes by
@@ -1379,11 +1383,11 @@ class GrpcDaemon implements Daemon {
       _niko = niko.NikoServiceClient(_channel);
 
   /// A daemon's socket on Linux (lib/daemon/release.dart).
-  factory GrpcDaemon.socket(String path) => GrpcDaemon(
-    ClientChannel(
-      InternetAddress(path, type: InternetAddressType.unix),
-      options: const ChannelOptions(credentials: ChannelCredentials.insecure(), connectTimeout: Duration(seconds: 3)),
-    ),
+  factory GrpcDaemon.socket(String path) => GrpcDaemon(socketChannel(path));
+
+  static ClientChannel socketChannel(String path) => ClientChannel(
+    InternetAddress(path, type: InternetAddressType.unix),
+    options: const ChannelOptions(credentials: ChannelCredentials.insecure(), connectTimeout: Duration(seconds: 3)),
   );
 
   /// The development link: plain TCP to 127.0.0.1, which [DevEndpoint] alone can name.
@@ -1744,6 +1748,7 @@ class GrpcDaemon implements Daemon {
       coreVersion: info.coreVersion,
       storeSchema: info.storeSchema,
       api: info.api,
+      private: info.private,
       connection: info.hasConnection()
           ? Connected(
               running: info.connection.running,

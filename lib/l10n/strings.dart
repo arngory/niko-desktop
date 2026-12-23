@@ -50,6 +50,14 @@ class NikoStrings {
       };
   String get noServiceTitle => _ru ? 'Служба не установлена' : 'The service is not installed';
   String get serviceSilentTitle => _ru ? 'Служба не отвечает' : 'The service does not answer';
+  String get withoutService => _ru ? 'Без службы' : 'Without the service';
+  String get withoutServiceOffer => _ru
+      ? 'Можно работать без службы: только режим «Прокси» и пока открыто окно. Профили у него свои.'
+      : 'Niko can work without the service: in proxy mode alone, while the window is open. Its profiles are its own.';
+  String get withoutServiceNow => _ru
+      ? 'Без службы: только прокси, пока открыто окно'
+      : 'Without the service: the proxy alone, while the window is open';
+  String get withoutServiceFailed => _ru ? 'Niko без службы не запустился' : 'Niko did not start without the service';
   String get noConfigTitle => _ru ? 'Нет конфига' : 'No config';
   String get oldServiceTitle => _ru ? 'Служба Niko старее окна' : 'The Niko service is older than the window';
   String oldServiceText(int need, int have) =>
@@ -475,6 +483,9 @@ class NikoStrings {
       _ru ? 'Окно Niko; служба запускается сама' : 'The Niko window; the service starts on its own';
   String get setAutostartFailed => _ru ? 'Автозапуск не изменён' : 'Autostart was not changed';
   String get setCloseToTray => _ru ? 'Закрывать в трей' : 'Close to the tray';
+  String get setWithoutServiceSub => _ru
+      ? 'Только режим «Прокси», пока открыто окно; профили и настройки отдельные от службы'
+      : 'Proxy mode alone, while the window is open; its profiles and settings are apart from the service\'s';
   String get setCloseToTraySub => _ru
       ? 'Крестик прячет окно, значок в трее возвращает'
       : 'The close button hides the window, the tray icon brings it back';

@@ -493,6 +493,9 @@ class _DelayedSaveSettings extends ChangeNotifier implements WindowSettings {
   bool notifications = true;
 
   @override
+  bool withoutService = false;
+
+  @override
   bool rulesRead(String nodeId, int noteId) => false;
 
   @override

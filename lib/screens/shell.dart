@@ -372,6 +372,9 @@ class _NikoShellState extends State<NikoShell> {
   // the settings' mode, once read
   ConnectMode? _mode() => !_settings.loaded
       ? null
+      // a daemon without a service opens no TUN, whatever its settings say (a backup's)
+      : widget.controller.private
+      ? ConnectMode.proxy
       : _settings.text('serviceMode') == 'vpn'
           ? ConnectMode.vpn
           : ConnectMode.proxy;
@@ -380,6 +383,13 @@ class _NikoShellState extends State<NikoShell> {
   void _setMode(ConnectMode mode) {
     _settings.setText('serviceMode', mode.name);
     unawaited(widget.controller.switchMode(mode));
+  }
+
+  // D-STATE-SVC: remembered for the next launch
+  void _setWithoutService(bool on) {
+    widget.settings.withoutService = on;
+    unawaited(widget.settings.save());
+    widget.controller.setWithoutService(on);
   }
 
   @override
@@ -425,6 +435,9 @@ class _NikoShellState extends State<NikoShell> {
                   now: widget.now,
                   mode: _mode(),
                   onMode: _setMode,
+                  onWithoutService: state.withoutService == null || state.withoutService!.on
+                      ? null
+                      : () => _setWithoutService(true),
                   note: _rulesNote(strings),
                 ),
               ),
@@ -502,8 +515,11 @@ class _NikoShellState extends State<NikoShell> {
               AppSection.log => LogScreen(feed: _log, stun: _stun, ping: _ping, trace: _trace),
               AppSection.settings when _faq => FaqScreen(onBack: () => setState(() => _faq = false)),
               AppSection.settings => ListenableBuilder(
-                listenable: Listenable.merge([_settings, widget.desktop?.trayAvailable]),
+                listenable: Listenable.merge([_settings, state, widget.desktop?.trayAvailable]),
                 builder: (context, _) => SettingsScreen(
+                  proxyOnly: state.private,
+                  withoutService: state.withoutService?.on,
+                  onWithoutService: _setWithoutService,
                   values: _settings,
                   window: widget.settings,
                   strings: strings,
