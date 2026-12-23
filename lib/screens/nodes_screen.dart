@@ -76,6 +76,7 @@ class NodesScreen extends StatelessWidget {
           key: ValueKey(p.id),
           profile: p,
           test: feed.testOf(p),
+          note: p.type == 'naive' && (feed.nodeOfGroup(p.groupId)?.provenOnly ?? false) ? strings.nodeProvenOnly : '',
           selected: p.id == feed.selected,
           divider: i > 0,
           onPressed: () => feed.select(p.id),
@@ -597,6 +598,7 @@ class _ProfileRow extends StatelessWidget {
     super.key,
     required this.profile,
     this.test,
+    this.note = '',
     required this.selected,
     required this.divider,
     required this.onPressed,
@@ -610,6 +612,9 @@ class _ProfileRow extends StatelessWidget {
 
   /// Its test, the running one's or its last; null: none (D-MAIN-12)
   final ProfileTest? test;
+
+  /// Why it does not work here, under it; empty: nothing to say.
+  final String note;
   final bool selected;
   final bool divider;
   final VoidCallback onPressed;
@@ -630,7 +635,7 @@ class _ProfileRow extends StatelessWidget {
     final body = Semantics(
       inMutuallyExclusiveGroup: true,
       checked: selected,
-      label: '${profile.name}, ${typeLabel(profile.type)}, ${profile.address}',
+      label: [profile.name, typeLabel(profile.type), profile.address, if (note.isNotEmpty) note].join(', '),
       excludeSemantics: true,
       child: NikoPressable(
         radius: 0,
@@ -665,6 +670,10 @@ class _ProfileRow extends StatelessWidget {
                             ),
                           ],
                         ),
+                        if (note.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(note, style: NikoType.bodySm.style(colors.ink2)),
+                        ],
                       ],
                     ),
                   ),

@@ -1935,9 +1935,11 @@ void main() {
     daemon.profileRows = [
       const ProfileRow(id: 7, groupId: 5, order: 1, type: 'vmess', name: 'REALITY', address: '203.0.113.7:443'),
       const ProfileRow(id: 8, groupId: 6, order: 1, type: 'vmess', name: 'REALITY', address: '203.0.113.8:443'),
+      const ProfileRow(id: 9, groupId: 5, order: 2, type: 'naive', name: 'Naive', address: '203.0.113.7:443'),
+      const ProfileRow(id: 10, groupId: 6, order: 2, type: 'naive', name: 'Naive', address: '203.0.113.8:443'),
     ];
     daemon.nodeRows = [
-      const NodeRow(id: 'n1', host: '203.0.113.7', name: 'Домашний узел', groupId: 5, profiles: 1, subscription: true, updated: 1790000000, admin: true),
+      const NodeRow(id: 'n1', host: '203.0.113.7', name: 'Домашний узел', groupId: 5, profiles: 1, subscription: true, updated: 1790000000, admin: true, provenOnly: true),
       const NodeRow(id: 'n2', host: '203.0.113.8', name: 'Чужой узел', groupId: 6, profiles: 1, subscription: true, updated: 1790000000),
     ];
     daemon.selectedId = 7;
@@ -1998,7 +2000,12 @@ void main() {
     await settle();
     await press('Чужой узел');
     expect(find.text('Управление узлом'), findsNothing);
+    expect(find.textContaining('неподтверждённые устройства'), findsNothing);
     await press('Домашний узел');
+    // naive of a node that takes proven phones only, and naive alone, says so
+    expect(find.text('Узел не пускает неподтверждённые устройства'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('^Naive.*неподтверждённые устройства')), findsOneWidget);
+    await picture('node_admin_light');
     await press('Управление узлом');
     expect(find.text('\u2068Hysteria2 hy2-1 has no Brutal ceiling\u2069'), findsOneWidget);
     expect(find.text('v0.37.5 → v0.37.6'), findsOneWidget);

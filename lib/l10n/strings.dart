@@ -178,6 +178,8 @@ class NikoStrings {
   String mainExitFailed(String service, String why) => _ru ? '$service не ответил: $why' : '$service did not answer: $why';
   String get mainSelected => _ru ? 'Выбран' : 'Selected';
   String get mainSelectedNotConnected => _ru ? 'не подключён' : 'not connected';
+  /// Under a naive profile of a node that takes proven phones only (app-attest-v1).
+  String get nodeProvenOnly => _ru ? 'Узел не пускает неподтверждённые устройства' : 'The node takes proven devices only';
   String get nodeManage => _ru ? 'Управление узлом' : 'Manage the node';
   String get nodeDelete => _ru ? 'Удалить узел' : 'Remove the node';
   String nodeDeleteConfirm(String name) => _ru

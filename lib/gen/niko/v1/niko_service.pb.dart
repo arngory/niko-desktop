@@ -4846,6 +4846,7 @@ class Node extends $pb.GeneratedMessage {
     $fixnum.Int64? clockSkew,
     $core.bool? updating,
     $core.bool? unreadable,
+    $core.bool? provenOnly,
   }) {
     final result = Node._();
     if (id != null) result.id = id;
@@ -4869,6 +4870,7 @@ class Node extends $pb.GeneratedMessage {
     if (clockSkew != null) result.clockSkew = clockSkew;
     if (updating != null) result.updating = updating;
     if (unreadable != null) result.unreadable = unreadable;
+    if (provenOnly != null) result.provenOnly = provenOnly;
     return result;
   }
 
@@ -4907,6 +4909,7 @@ class Node extends $pb.GeneratedMessage {
     ..aInt64(19, _omitFieldNames ? '' : 'clockSkew')
     ..aOB(20, _omitFieldNames ? '' : 'updating')
     ..aOB(21, _omitFieldNames ? '' : 'unreadable')
+    ..aOB(22, _omitFieldNames ? '' : 'provenOnly')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -5135,6 +5138,17 @@ class Node extends $pb.GeneratedMessage {
   $core.bool hasUnreadable() => $_has(20);
   @$pb.TagNumber(21)
   void clearUnreadable() => $_clearField(21);
+
+  /// app-attest-v1: its naive takes this user's proven phones only. A computer proves nothing: its naive profiles are
+  /// refused here, and an automatic choice leaves them out
+  @$pb.TagNumber(22)
+  $core.bool get provenOnly => $_getBF(21);
+  @$pb.TagNumber(22)
+  set provenOnly($core.bool value) => $_setBool(21, value);
+  @$pb.TagNumber(22)
+  $core.bool hasProvenOnly() => $_has(21);
+  @$pb.TagNumber(22)
+  void clearProvenOnly() => $_clearField(22);
 }
 
 class NodeTraffic extends $pb.GeneratedMessage {

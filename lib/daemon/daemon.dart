@@ -695,6 +695,7 @@ class NodeRow {
     this.updating = false,
     this.unreadable = false,
     this.admin = false,
+    this.provenOnly = false,
   });
 
   final String id;
@@ -702,6 +703,9 @@ class NodeRow {
 
   /// This computer is an admin of the node: [Daemon.nodeAdmin] reaches its remote API.
   final bool admin;
+
+  /// Its naive takes proven phones only (app-attest-v1): refused to a computer, which proves nothing.
+  final bool provenOnly;
 
   /// Its admin's name for it, else «raycontrol · host»; what its owner tells its users.
   final String name;
@@ -2115,6 +2119,7 @@ class GrpcDaemon implements Daemon {
           updating: n.updating,
           unreadable: n.unreadable,
           admin: n.admin,
+          provenOnly: n.provenOnly,
         ),
       ),
     );

@@ -600,6 +600,10 @@ class AdminStrings {
   /// How long an invite holds, in words: an hour, a day, a week.
   List<String> get ttls => _ru ? const ['1 час', '1 сутки', '7 дней'] : const ['1 hour', '1 day', '7 days'];
 
+  String get inviteFormChanged => _ru
+      ? 'Форма изменилась, пока приглашение создавалось: оно отозвано. Создайте новое.'
+      : 'The form changed while the invite was being made: it is withdrawn. Create a new one.';
+
   /// Opens the panel from the node's card.
   String get manage => _ru ? 'Управление узлом' : 'Manage the node';
   String get deleteUserTitle => _ru ? 'Удалить пользователя' : 'Delete the user';

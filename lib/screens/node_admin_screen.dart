@@ -329,7 +329,6 @@ class _PageView {
     final user = model.user(name);
     if (user == null) return _waiting();
     final note = nodeNote(user.s('note'));
-    final has = user.strs('services');
     final services = model.services ?? const [];
     final list = model.devicesOf == name ? model.devices : null;
     final rows = list == null ? const <DeviceRow>[] : deviceRows(list, model.proofs, t);
@@ -376,7 +375,7 @@ class _PageView {
             for (final (i, service) in services.indexed)
               NikoSwitchRow(
                 title: _serviceTitle(service),
-                on: has.contains(service.s('name')),
+                on: model.hasService(user, service.s('name')),
                 divider: i > 0,
                 onChanged: (on) => unawaited(model.setUserService(name, service.s('name'), on: on)),
               ),
@@ -440,10 +439,7 @@ class _PageView {
 
   List<Widget> _invite(InvitePage page) {
     final result = page.result;
-    void change(void Function() set) => model.edit(() {
-          set();
-          page.result = null;
-        });
+    void change(void Function() set) => model.editInvite(page, set);
     return [
       // over the form, so that it is seen without scrolling
       if (result != null) ...[

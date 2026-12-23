@@ -52,6 +52,9 @@ class InvitePage extends AdminPage {
 
   /// The invite made of the form as it is: a change of the form takes it off the page.
   InviteResult? result;
+
+  /// Counts the form's changes: an invite asked for before one is not shown after it.
+  int revision = 0;
 }
 
 /// A made invite: its [code] for the QR, what to tell with it, the [pin] told apart. It registers a device: it is shown
@@ -649,20 +652,34 @@ class AdminModel extends ChangeNotifier {
     if (await _api(() => _node('SetUserEnabled', {'name': name, 'enabled': on})) != null) await _loadUsers();
   }
 
-  Future<void> setUserService(String name, String service, {required bool on}) async {
-    final user = this.user(name);
-    if (user == null) return;
-    final has = user.strs('services');
-    // the node's services in their order, the user's among them
-    final chosen = [
-      for (final s in services ?? const <Json>[])
-        if (s.s('name') == service ? on : has.contains(s.s('name'))) s.s('name'),
-    ];
-    // the switch moves at once and the next one counts it: each call carries the whole list
-    user['services'] = chosen;
+  // the switches turned and not taken by the node yet, by the user and the service; sent one after another
+  final _grants = <(String, String), bool>{};
+  Future<void> _granting = Future.value();
+
+  /// The user's services as their switches show them: the node's, with what is on its way to it.
+  bool hasService(Json user, String service) =>
+      _grants[(user.s('name'), service)] ?? user.strs('services').contains(service);
+
+  /// One service given to the user or taken away. The node takes the whole list, so each change waits for the one before
+  /// and is made of the list read just then: nothing given or taken meanwhile, here or by another admin, is undone.
+  Future<void> setUserService(String name, String service, {required bool on}) {
+    _grants[(name, service)] = on;
     _changed();
-    await _api(() => _node('SetUserServices', {'name': name, 'services': chosen}));
-    await _loadUsers();
+    return _granting = _granting.then((_) async {
+      if (_gone) return;
+      await _api(() async {
+        final read = (await _node('ListUsers')).arr('users');
+        final has = read.where((u) => u.s('name') == name).firstOrNull?.strs('services');
+        if (has == null || has.contains(service) == on) return const <String, Object?>{};
+        return _node('SetUserServices', {
+          'name': name,
+          'services': on ? [...has, service] : [for (final s in has) if (s != service) s],
+        });
+      });
+      // turned again meanwhile: that change is still to come
+      if (_grants[(name, service)] == on) _grants.remove((name, service));
+      await _loadUsers();
+    });
   }
 
   /// A change of a user that an older node may not have; sent again it leaves the same, so a lost answer only has the
@@ -825,14 +842,19 @@ class AdminModel extends ChangeNotifier {
     await _loadDevices(user);
   }
 
+  void editInvite(InvitePage form, void Function() change) => edit(() {
+        change();
+        form
+          ..revision += 1
+          ..result = null;
+      });
+
   Future<void> pickTtl() async {
     final form = page;
     if (form is! InvitePage) return;
     final picked = await _pick(_t.inviteTtl, _t.ttls, form.ttl);
     if (picked != null) {
-      edit(() => form
-        ..ttl = picked
-        ..result = null);
+      editInvite(form, () => form.ttl = picked);
     }
   }
 
@@ -840,21 +862,31 @@ class AdminModel extends ChangeNotifier {
   Future<void> createInvite() async {
     final form = page;
     if (form is! InvitePage) return;
+    final user = form.user, role = form.role, asked = form.revision;
     final device = form.device.trim().isEmpty ? 'phone' : form.device.trim();
     final answer = await _api(() => _node('CreateInvite', {
-          'user': form.user,
+          'user': user,
           'name': device,
-          'role': form.role,
+          'role': role,
           'ttlSeconds': '${inviteTtls[form.ttl]}',
           // only when asked: a node before the PIN refuses a field it does not know
           if (form.pin) 'pin': true,
         }));
     if (answer == null) return;
+    final invite = answer.obj('invite');
+    if (form.revision != asked) {
+      // the form says something else by now: this invite is not shown under it, and not left valid
+      final id = invite?.s('id') ?? '';
+      if (id.isEmpty || await _api(() => _node('RevokeDevice', {'id': id})) != null) say(_t.inviteFormChanged);
+      if (devicesOf == user) await _loadDevices(user);
+      return;
+    }
     final pin = answer.s('pin');
     form.result = (
       code: answer.s('inviteCodeShort').isEmpty ? answer.s('inviteCode') : answer.s('inviteCodeShort'),
       message: [
-        _t.inviteCreated(nodeWords(form.user), device, adminDate(answer.obj('invite')?.l('expiresAt') ?? 0)),
+        _t.inviteCreated(nodeWords(user), device, adminDate(invite?.l('expiresAt') ?? 0)),
+        if (role == 'admin') _t.roleAdmin,
         if (pin.isNotEmpty) _t.invitePinIs(pin),
       ].join('\n\n'),
       pin: pin,

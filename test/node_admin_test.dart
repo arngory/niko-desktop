@@ -352,6 +352,55 @@ void main() {
     m.dispose();
   });
 
+  test('an invite asked for before the form changed is withdrawn, not shown', () async {
+    final held = Completer<Json>();
+    final node = Node()
+      ..on('CreateInvite', (_) => held.future)
+      ..on('RevokeDevice', (_) => {'invite': true});
+    final m = node.model..open(InvitePage('bob')..role = 'admin');
+    await settle();
+    final page = m.page as InvitePage;
+    final made = m.createInvite();
+    await settle();
+    m.editInvite(page, () => page.role = 'user');
+    held.complete({'inviteCodeShort': 'short', 'invite': {'id': 'i7'}});
+    await made;
+    expect(page.result, isNull);
+    expect(node.bodies['RevokeDevice'], {'id': 'i7'});
+    expect(m.notice, t.inviteFormChanged);
+    m.dispose();
+  });
+
+  test('services given one after another: each of the list as it is then, none undone', () async {
+    var has = ['reality'];
+    final slow = Completer<void>();
+    var first = true;
+    final node = Node()
+      ..on('ListUsers', (_) => {'users': [{'name': 'bob', 'services': has}]})
+      ..on('ListServices', (_) => {'services': [for (final s in ['reality', 'hy2', 'xr']) {'name': s, 'kind': s}]})
+      ..on('SetUserServices', (body) async {
+        if (first) await slow.future;
+        // another admin's comes between the two
+        has = [...body['services']! as List<String>, if (first) 'xr'];
+        first = false;
+        return {};
+      });
+    final m = node.model..open(UsersPage());
+    await settle();
+    final one = m.setUserService('bob', 'hy2', on: true);
+    final two = m.setUserService('bob', 'reality', on: false);
+    await settle();
+    expect(node.calls.where((c) => c == 'SetUserServices'), hasLength(1), reason: 'the second waits');
+    final bob = m.user('bob')!;
+    expect([for (final s in ['reality', 'hy2', 'xr']) m.hasService(bob, s)], [false, true, false]);
+    slow.complete();
+    await one;
+    await two;
+    expect(has, ['hy2', 'xr']);
+    expect([for (final s in ['reality', 'hy2', 'xr']) m.hasService(m.user('bob')!, s)], [false, true, true]);
+    m.dispose();
+  });
+
   test('a change whose answer is lost is not sent again: the list is read', () async {
     final node = Node()
       ..on('ListUsers', (_) => {'users': [{'name': 'bob', 'enabled': true}]})
