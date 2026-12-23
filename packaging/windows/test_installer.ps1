@@ -129,6 +129,12 @@ if ($process.ExitCode -ne 2) { throw "over a piece of an installation: exit $($p
 if (Test-Path "$install\piece.dll") { throw 'the piece of an installation stayed' }
 Test-Installed 'after an installer cut short'
 
+# cut short later, its files all written: what is in the place runs, and is what stays, not the one set aside before it
+New-Item -ItemType Directory "$install.old" | Out-Null
+Set-Content "$install.old\niko.exe" 'x'
+Test-Refused 'over a whole version with an older one set aside' $Broken
+Test-Installed 'after an installer cut short at its service'
+
 # as SYSTEM, in the session of services
 Set-Content "$install\left-behind.dll" 'x'
 $task = 'niko-test-update'
