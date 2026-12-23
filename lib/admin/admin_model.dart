@@ -155,6 +155,7 @@ class AdminModel extends ChangeNotifier {
     required this.refreshNode,
     required this.strings,
     this.now = DateTime.now,
+    this.failedLate,
   }) {
     unawaited(refresh());
   }
@@ -169,6 +170,9 @@ class AdminModel extends ChangeNotifier {
   final Future<void> Function() refreshNode;
   final AdminStrings Function() strings;
   final DateTime Function() now;
+
+  /// Told why a change still on its way when the panel was closed was not made: the panel has nowhere to say it.
+  final void Function(String text)? failedLate;
 
   AdminStrings get _t => strings();
   int get _seconds => now().millisecondsSinceEpoch ~/ 1000;
@@ -276,7 +280,10 @@ class AdminModel extends ChangeNotifier {
       failed = e;
     }
     _calls--;
-    if (_gone) return null;
+    if (_gone) {
+      if (failed != null && !read) failedLate?.call(_failure(failed));
+      return null;
+    }
     _changed();
     if (failed == null) return answer;
     if (handled != null && await handled(failed)) return null;

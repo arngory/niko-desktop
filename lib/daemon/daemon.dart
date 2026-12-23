@@ -762,6 +762,13 @@ class AdminError implements Exception {
   String toString() => message.isEmpty ? code : message;
 }
 
+/// The daemon went, or its time ran out, under a call that changes the node: the daemon may have sent it, as with an
+/// answer the node's own link lost. A read is only a failure.
+bool adminCallLost(String method, GrpcError error) =>
+    !method.startsWith('Get') &&
+    !method.startsWith('List') &&
+    const {StatusCode.unavailable, StatusCode.deadlineExceeded, StatusCode.cancelled}.contains(error.code);
+
 /// What a node's subscription enforces on this computer (rules-v1, NikoService.GetNodeRules): its rules in the order
 /// they act, the lists they stand on, and what the last update brought. [rules] is empty for a node that sets none.
 class NodeRulesInfo {
@@ -2196,10 +2203,16 @@ class GrpcDaemon implements Daemon {
   @override
   Future<Map<String, Object?>> nodeAdmin(String id, String method, [Map<String, Object?> body = const {}]) async {
     // the daemon's own limit is 90 s; a little over it, so that its answer is the one heard
-    final reply = await _niko.nodeAdminCall(
-      niko.NodeAdminRequest(nodeId: id, method: method, body: body.isEmpty ? '' : jsonEncode(body)),
-      options: CallOptions(timeout: const Duration(seconds: 100)),
-    );
+    final niko.NodeAdminReply reply;
+    try {
+      reply = await _niko.nodeAdminCall(
+        niko.NodeAdminRequest(nodeId: id, method: method, body: body.isEmpty ? '' : jsonEncode(body)),
+        options: CallOptions(timeout: const Duration(seconds: 100)),
+      );
+    } on GrpcError catch (e) {
+      if (adminCallLost(method, e)) throw AdminError(message: e.message ?? '', lost: true);
+      rethrow;
+    }
     if (reply.lost || reply.code.isNotEmpty) {
       throw AdminError(code: reply.code, message: reply.message, lost: reply.lost);
     }

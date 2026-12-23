@@ -2,10 +2,11 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:grpc/grpc.dart' show GrpcError, StatusCode;
 import 'package:niko_desktop/admin/admin_logic.dart';
 import 'package:niko_desktop/admin/admin_model.dart';
 import 'package:niko_desktop/admin/node_text.dart';
-import 'package:niko_desktop/daemon/daemon.dart' show AdminError, NodeRow;
+import 'package:niko_desktop/daemon/daemon.dart' show AdminError, NodeRow, adminCallLost;
 import 'package:niko_desktop/l10n/admin_strings.dart';
 
 // The admin panel apart from its screen: what it says of the node's answers (the app's AdminLogicTest and
@@ -27,6 +28,7 @@ class Node {
   final bodies = <String, Json>{};
   final _answers = <String, FutureOr<Json> Function(Json body)>{};
   int refreshed = 0;
+  final late = <String>[];
   DateTime now = DateTime.utc(2026, 12, 23, 12);
 
   void on(String method, FutureOr<Json> Function(Json body) answer) => _answers[method] = answer;
@@ -43,6 +45,7 @@ class Node {
     refreshNode: () async => refreshed++,
     strings: () => t,
     now: () => now,
+    failedLate: late.add,
   );
 }
 
@@ -420,6 +423,35 @@ void main() {
     slow.complete();
     await Future.wait([one, two]);
     expect(has, isEmpty);
+  });
+
+  test('a service not taken away after the panel is closed is said in the window', () async {
+    final slow = Completer<void>();
+    final node = Node()
+      ..on('ListUsers', (_) => {'users': [{'name': 'bob', 'services': ['hy2']}]})
+      ..on('ListServices', (_) => {})
+      ..on('SetUserServices', (_) async {
+        await slow.future;
+        throw const AdminError(code: 'permission_denied');
+      });
+    final m = node.model;
+    await settle();
+    final off = m.setUserService('bob', 'hy2', on: false);
+    await settle();
+    m.dispose();
+    expect(node.late, isEmpty);
+    slow.complete();
+    await off;
+    expect(node.late, [t.denied]);
+  });
+
+  test('the daemon gone under a call: a change may have been made, a read has only failed', () {
+    for (final code in [StatusCode.unavailable, StatusCode.deadlineExceeded, StatusCode.cancelled]) {
+      expect(adminCallLost('RenewUser', GrpcError.custom(code)), isTrue);
+      expect(adminCallLost('ListUsers', GrpcError.custom(code)), isFalse);
+      expect(adminCallLost('GetSelf', GrpcError.custom(code)), isFalse);
+    }
+    expect(adminCallLost('RenewUser', const GrpcError.permissionDenied()), isFalse);
   });
 
   test('a change whose answer is lost is not sent again: the list is read', () async {

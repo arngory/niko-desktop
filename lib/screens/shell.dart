@@ -28,6 +28,7 @@ import '../state/window_settings.dart';
 import '../theme/niko_theme.dart';
 import '../settings/settings_screen.dart';
 import '../ui/header.dart';
+import '../ui/snackbar.dart';
 import 'add_screen.dart';
 import 'check_screen.dart';
 import 'connections_screen.dart';
@@ -237,6 +238,7 @@ class _NikoShellState extends State<NikoShell> {
   @override
   void dispose() {
     _lifecycle.dispose();
+    _lateTimer?.cancel();
     _detach(widget.controller);
     super.dispose();
   }
@@ -352,8 +354,20 @@ class _NikoShellState extends State<NikoShell> {
         refreshNode: () => profiles.refreshNode(node.id),
         strings: () => AdminStrings.of(mounted ? Localizations.localeOf(context) : const Locale('en')),
         now: widget.now,
+        failedLate: (text) => _sayLate(node, text),
       );
     });
+  }
+
+  // over whatever section is open, for long enough to be seen
+  String? _late;
+  Timer? _lateTimer;
+
+  void _sayLate(NodeRow node, String text) {
+    if (!mounted) return;
+    _lateTimer?.cancel();
+    _lateTimer = Timer(const Duration(seconds: 20), () => setState(() => _late = null));
+    setState(() => _late = '${node.name.isEmpty ? node.host : node.name}: $text');
   }
 
   // what the panel watches ends with it
@@ -399,7 +413,22 @@ class _NikoShellState extends State<NikoShell> {
     final state = widget.controller;
     return ColoredBox(
       color: colors.surface0,
-      child: Column(
+      child: Stack(children: [
+        Positioned.fill(child: _page(strings, state)),
+        if (_late case final late?)
+          Positioned(
+            left: NikoSpace.s4,
+            right: NikoSpace.s4,
+            bottom: NikoSpace.s4,
+            child: Center(
+              child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 720), child: NikoSnackbar(text: late, lines: 6)),
+            ),
+          ),
+      ]),
+    );
+  }
+
+  Widget _page(NikoStrings strings, ConnectionController state) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           NikoHeader<AppSection>(
@@ -552,7 +581,5 @@ class _NikoShellState extends State<NikoShell> {
             },
           ),
         ],
-      ),
-    );
-  }
+      );
 }
