@@ -1,0 +1,19 @@
+#!/bin/sh
+# The service on: enabled as the administrator left it (a unit switched off stays off), started, and after an update
+# restarted: the daemon brings the connection back itself. A failure to start does not fail the installation:
+# `systemctl status niko-daemon` says why.
+set -e
+unit=niko-daemon.service
+if [ "$1" = configure ] || [ "$1" = abort-upgrade ] || [ "$1" = abort-deconfigure ] || [ "$1" = abort-remove ]; then
+  deb-systemd-helper unmask "$unit" > /dev/null || true
+  if deb-systemd-helper --quiet was-enabled "$unit"; then
+    deb-systemd-helper enable "$unit" > /dev/null || true
+  else
+    deb-systemd-helper update-state "$unit" > /dev/null || true
+  fi
+  if [ -d /run/systemd/system ]; then
+    systemctl --system daemon-reload > /dev/null || true
+    if [ -n "$2" ]; then action=restart; else action=start; fi
+    deb-systemd-invoke "$action" "$unit" > /dev/null || true
+  fi
+fi

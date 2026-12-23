@@ -1,0 +1,6 @@
+#!/bin/sh
+# Removed: the service stops first. An update leaves it running until the new files are in place (postinst).
+set -e
+if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
+  deb-systemd-invoke stop niko-daemon.service > /dev/null || true
+fi
