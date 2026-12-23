@@ -401,6 +401,27 @@ void main() {
     m.dispose();
   });
 
+  test('a service taken away is taken away even when the panel is closed at once', () async {
+    final slow = Completer<void>();
+    var has = ['reality', 'hy2'];
+    final node = Node()
+      ..on('ListUsers', (_) => {'users': [{'name': 'bob', 'services': has}]})
+      ..on('ListServices', (_) => {})
+      ..on('SetUserServices', (body) async {
+        await slow.future;
+        has = [...body['services']! as List<String>];
+        return {};
+      });
+    final m = node.model;
+    await settle();
+    final one = m.setUserService('bob', 'hy2', on: false), two = m.setUserService('bob', 'reality', on: false);
+    await settle();
+    m.dispose();
+    slow.complete();
+    await Future.wait([one, two]);
+    expect(has, isEmpty);
+  });
+
   test('a change whose answer is lost is not sent again: the list is read', () async {
     final node = Node()
       ..on('ListUsers', (_) => {'users': [{'name': 'bob', 'enabled': true}]})

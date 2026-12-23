@@ -665,8 +665,8 @@ class AdminModel extends ChangeNotifier {
   Future<void> setUserService(String name, String service, {required bool on}) {
     _grants[(name, service)] = on;
     _changed();
+    // sent even once the panel is closed: a switch turned off must not leave the access on
     return _granting = _granting.then((_) async {
-      if (_gone) return;
       await _api(() async {
         final read = (await _node('ListUsers')).arr('users');
         final has = read.where((u) => u.s('name') == name).firstOrNull?.strs('services');
@@ -678,7 +678,7 @@ class AdminModel extends ChangeNotifier {
       });
       // turned again meanwhile: that change is still to come
       if (_grants[(name, service)] == on) _grants.remove((name, service));
-      await _loadUsers();
+      if (!_gone) await _loadUsers();
     });
   }
 
