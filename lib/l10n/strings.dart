@@ -816,6 +816,16 @@ class NikoStrings {
       : 'The settings\' strategy on this rule\'s direct connections';
   String get ruleApps => _ru ? 'приложения телефона' : 'the phone\'s apps';
   String get ruleOwnJson => _ru ? 'свой JSON' : 'own JSON';
+  String get ruleJson => _ru ? 'Свой JSON' : 'Own JSON';
+  String get ruleJsonHint => _ru
+      ? 'Поля правила sing-box: ложатся поверх полей выше. Пусто — ничего не добавлять'
+      : 'Fields of a sing-box rule, laid over those above. Empty: nothing is added';
+  String get routeThrough => _ru ? 'Профиль' : 'Profile';
+  String routeThroughName(String name) => _ru ? 'Через $name' : 'Through $name';
+  String get rulePickExit => _ru ? 'Через какой профиль' : 'Through which profile';
+  String get rulePickNone => _ru ? 'Профилей не найдено' : 'No profiles found';
+  String get rulePickUnread => _ru ? 'Профили не прочитаны' : 'The profiles were not read';
+  String get blockAds => _ru ? 'Блокировать рекламу' : 'Block ads';
   String get ruleSave => _ru ? 'Сохранить' : 'Save';
   String get ruleCancel => _ru ? 'Отмена' : 'Cancel';
   String get ruleNotSaved => _ru ? 'Правило не сохранено' : 'The rule was not saved';

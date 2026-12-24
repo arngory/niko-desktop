@@ -1064,6 +1064,7 @@ class RuleRow {
     int? outbound,
     List<String>? programs,
     bool? dpiBypass,
+    String? config,
   }) =>
       RuleRow(
         id: id,
@@ -1080,7 +1081,7 @@ class RuleRow {
         outbound: outbound ?? this.outbound,
         programs: programs ?? this.programs,
         dpiBypass: dpiBypass ?? this.dpiBypass,
-        config: config,
+        config: config ?? this.config,
         packages: packages,
       );
 }

@@ -620,6 +620,7 @@ class MemoryDaemon implements Daemon {
         outbound: rule.outbound,
         programs: rule.programs,
         dpiBypass: rule.dpiBypass,
+        config: rule.config,
       );
       ruleRows.add(saved);
     } else {
@@ -2839,6 +2840,50 @@ void main() {
       await press(tester, find.bySemanticsLabel('Удалить правило: Офис напрямую'));
       expect(names(), ['Блок рекламы']);
       expect(find.text('Офис напрямую'), findsNothing);
+    });
+
+    testWidgets('a rule through a profile, found by its name, and with its own JSON', (tester) async {
+      await rules(tester);
+      daemon.groupRows = [
+        const GroupRow(id: 1, name: '', ungrouped: true, profiles: 1),
+        const GroupRow(id: 2, name: 'Работа', profiles: 2),
+        const GroupRow(id: 3, name: 'Пустая'),
+      ];
+      ProfileRow row(int id, int group, String name) =>
+          ProfileRow(id: id, groupId: group, order: id, type: 'naive', name: name, address: '192.0.2.$id:443');
+      daemon.profileRows = [row(5, 1, 'Дом'), row(6, 2, 'Офис'), row(7, 2, 'Склад')];
+      await press(tester, find.text('Блок рекламы'));
+      await press(tester, find.text('Профиль'));
+      expect(find.text('Через какой профиль'), findsOneWidget);
+      expect(find.text('Работа'), findsOneWidget);
+      expect(find.text('Пустая'), findsNothing);
+      // closed without a pick: the rule goes where it went
+      await press(tester, find.text('Отмена').last);
+      expect(find.text('Через какой профиль'), findsNothing);
+      await press(tester, find.text('Профиль'));
+      await tester.enterText(find.byType(EditableText).last, 'скл');
+      await settle(tester);
+      expect(find.text('Офис'), findsNothing);
+      await tester.tap(find.text('Склад'));
+      await settle(tester);
+      expect(find.text('Через \u2068Склад\u2069'), findsOneWidget);
+      await tester.enterText(find.byType(EditableText).at(8), '{"invert": true}');
+      await press(tester, find.text('Сохранить'));
+      expect([daemon.ruleRows.first.outbound, daemon.ruleRows.first.config], [7, '{"invert": true}']);
+      expect(find.textContaining('Через \u2068Склад\u2069'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('ads blocked by one button: ahead of the other rules, its list downloaded, and the button gone', (
+      tester,
+    ) async {
+      await rules(tester);
+      await press(tester, find.text('Блокировать рекламу'));
+      expect(names(), ['Блокировать рекламу', 'Блок рекламы', 'Офис напрямую']);
+      expect(daemon.ruleRows.first.outbound, RuleOutbound.block);
+      expect(daemon.ruleRows.first.domains, startsWith('srs:https://'));
+      expect(find.widgetWithText(NikoTonalButton, 'Блокировать рекламу'), findsNothing);
+      await settle(tester, const Duration(seconds: 6));
     });
 
     testWidgets('a new rule: refused with the daemon\'s words, then saved at the end; one edited where it is', (

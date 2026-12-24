@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 
 import '../daemon/daemon.dart';
@@ -6,11 +8,13 @@ import '../state/rules_feed.dart';
 import '../theme/niko_theme.dart';
 import '../ui/banner.dart';
 import '../ui/controls.dart';
+import '../ui/dialog.dart';
 import '../ui/fields.dart';
 import '../ui/format.dart';
 import '../ui/icons.dart';
 import '../ui/list.dart';
 import '../ui/pressable.dart';
+import 'nodes_screen.dart' show groupName;
 
 /// Правила (D-RULES-01, -03, -05; the phone's ui/RouteFragment.kt): the route rules in the order the config takes
 /// them, each turned on and off, moved, edited (its common fields: domains, addresses, ports, network, protocol,
@@ -38,6 +42,9 @@ class _RulesScreenState extends State<RulesScreen> {
   // the rule in the editor: one with id 0 is new; null: the list
   RuleRow? _editing;
 
+  /// Takes the profile picked for the rule in the editor; null: no picker.
+  ValueChanged<ProfileRow>? _picked;
+
   @override
   Widget build(BuildContext context) {
     final colors = NikoTheme.of(context);
@@ -60,6 +67,8 @@ class _RulesScreenState extends State<RulesScreen> {
             return error;
           },
           onCancel: () => setState(() => _editing = null),
+          exits: feed.exitNames,
+          onPick: (picked) => setState(() => _picked = picked),
         ),
       ];
     } else {
@@ -78,6 +87,11 @@ class _RulesScreenState extends State<RulesScreen> {
                         directName: strings.presetRussiaDirect,
                       ),
             ),
+            if (feed.loaded && !feed.blocksAds)
+              NikoTonalButton(
+                label: strings.blockAds,
+                onPressed: feed.updating ? null : () => feed.blockAds(name: strings.blockAds),
+              ),
           ],
         ),
         const SizedBox(height: NikoSpace.s2),
@@ -118,6 +132,7 @@ class _RulesScreenState extends State<RulesScreen> {
                   _RuleTile(
                     key: ValueKey(rule.id),
                     rule: rule,
+                    exits: feed.exitNames,
                     strings: strings,
                     divider: i > 0,
                     first: i == 0,
@@ -135,7 +150,8 @@ class _RulesScreenState extends State<RulesScreen> {
       ];
     }
 
-    return SingleChildScrollView(
+    final picked = widget.linked && editing != null ? _picked : null;
+    final content = SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(NikoSpace.s8, NikoSpace.s4, NikoSpace.s8, NikoSpace.s8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -148,6 +164,113 @@ class _RulesScreenState extends State<RulesScreen> {
         ],
       ),
     );
+    return Stack(
+      children: [
+        ExcludeSemantics(
+          excluding: picked != null,
+          child: ExcludeFocus(excluding: picked != null, child: content),
+        ),
+        if (picked != null)
+          Positioned.fill(
+            child: _ExitDialog(
+              feed: feed,
+              strings: strings,
+              onClose: () => setState(() => _picked = null),
+              onPick: (profile) {
+                picked(profile);
+                setState(() => _picked = null);
+              },
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// The profile a rule goes through, picked from all of them, by their groups.
+class _ExitDialog extends StatefulWidget {
+  const _ExitDialog({required this.feed, required this.strings, required this.onClose, required this.onPick});
+
+  final RulesFeed feed;
+  final NikoStrings strings;
+  final VoidCallback onClose;
+  final ValueChanged<ProfileRow> onPick;
+
+  @override
+  State<_ExitDialog> createState() => _ExitDialogState();
+}
+
+class _ExitDialogState extends State<_ExitDialog> {
+  List<(GroupRow, List<ProfileRow>)>? _groups;
+  String _error = '';
+  String _query = '';
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_read());
+  }
+
+  Future<void> _read() async {
+    try {
+      final groups = await widget.feed.exits();
+      if (mounted) setState(() => _groups = groups);
+    } catch (e) {
+      if (mounted) setState(() => _error = daemonError(e));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = NikoTheme.of(context);
+    final strings = widget.strings;
+    final query = _query.trim().toLowerCase();
+    // a heading or a profile a row, built as they are scrolled to: there may be thousands
+    final rows = <Object>[
+      for (final (group, profiles) in _groups ?? const <(GroupRow, List<ProfileRow>)>[])
+        if (profiles
+                .where((p) => query.isEmpty || p.name.toLowerCase().contains(query) || p.address.toLowerCase().contains(query))
+                .toList()
+            case final shown when shown.isNotEmpty) ...[groupName(group, strings), ...shown],
+    ];
+    return NikoDialog(
+      title: strings.rulePickExit,
+      cancelLabel: strings.ruleCancel,
+      onClose: widget.onClose,
+      errorTitle: strings.rulePickUnread,
+      error: _error,
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          NikoSearchField(label: strings.profilesSearch, onChanged: (text) => setState(() => _query = text)),
+          const SizedBox(height: NikoSpace.s3),
+          if (_groups != null && rows.isEmpty) Text(strings.rulePickNone, style: NikoType.body.style(colors.ink2)),
+          if (rows.isNotEmpty)
+            SizedBox(
+              height: 320,
+              child: ListView.builder(
+                itemCount: rows.length,
+                itemBuilder: (context, i) => switch (rows[i]) {
+                  final ProfileRow p => NikoLinkRow(
+                      title: p.name.isEmpty ? p.address : p.name,
+                      sub: p.name.isEmpty ? null : p.address,
+                      divider: rows[i - 1] is ProfileRow,
+                      onPressed: () => widget.onPick(p),
+                    ),
+                  final heading => Padding(
+                      padding: const EdgeInsets.fromLTRB(NikoSpace.s4, NikoSpace.s3, NikoSpace.s4, NikoSpace.s1),
+                      child: Semantics(
+                        header: true,
+                        child: Text('$heading', style: NikoType.bodySm.style(colors.ink2)),
+                      ),
+                    ),
+                },
+              ),
+            ),
+        ],
+      ),
+    );
   }
 }
 
@@ -156,11 +279,14 @@ String ruleName(RuleRow rule, NikoStrings strings) =>
     rule.name.trim().isEmpty ? strings.ruleDisplayName(rule.id) : rule.name;
 
 /// Where a rule goes, in words.
-String ruleOutbound(int outbound, NikoStrings strings) => switch (outbound) {
+String ruleOutbound(int outbound, NikoStrings strings, [Map<int, String> names = const {}]) => switch (outbound) {
       RuleOutbound.proxy => strings.routeProxy,
       RuleOutbound.direct => strings.routeDirect,
       RuleOutbound.block => strings.routeBlock,
-      _ => strings.routeProfile(outbound),
+      _ => switch (names[outbound]) {
+          final name? when name.isNotEmpty => strings.routeThroughName('\u2068$name\u2069'),
+          _ => strings.routeProfile(outbound),
+        },
     };
 
 /// What a rule matches, as the app's summary (RuleEntity.mkSummary): its lists' first items, three at most.
@@ -187,6 +313,7 @@ class _RuleTile extends StatelessWidget {
   const _RuleTile({
     super.key,
     required this.rule,
+    required this.exits,
     required this.strings,
     required this.divider,
     required this.first,
@@ -198,6 +325,9 @@ class _RuleTile extends StatelessWidget {
   });
 
   final RuleRow rule;
+
+  /// The names of the profiles rules go through ([RulesFeed.exitNames]).
+  final Map<int, String> exits;
   final NikoStrings strings;
   final bool divider;
   final bool first;
@@ -212,7 +342,7 @@ class _RuleTile extends StatelessWidget {
     final colors = NikoTheme.of(context);
     final name = ruleName(rule, strings);
     final sub = [
-      ruleOutbound(rule.outbound, strings),
+      ruleOutbound(rule.outbound, strings, exits),
       if (rule.dpiBypass && rule.outbound == RuleOutbound.direct) strings.ruleDpi,
       ruleSummary(rule, strings),
     ].where((part) => part.isNotEmpty).join(' · ');
@@ -298,7 +428,15 @@ class _RuleTile extends StatelessWidget {
 
 /// The editor of a rule: its common fields; Save sends it to the daemon, which says why where it refuses it.
 class _RuleEditor extends StatefulWidget {
-  const _RuleEditor({super.key, required this.rule, required this.strings, required this.onSave, required this.onCancel});
+  const _RuleEditor({
+    super.key,
+    required this.rule,
+    required this.strings,
+    required this.onSave,
+    required this.onCancel,
+    required this.exits,
+    required this.onPick,
+  });
 
   final RuleRow rule;
   final NikoStrings strings;
@@ -306,6 +444,12 @@ class _RuleEditor extends StatefulWidget {
   /// The daemon's words for why it was not saved; null where it was.
   final Future<String?> Function(RuleRow rule) onSave;
   final VoidCallback onCancel;
+
+  /// The names of the profiles rules go through ([RulesFeed.exitNames]).
+  final Map<int, String> exits;
+
+  /// Asks for a profile to go through: it is given to the callback, unless the user picks none.
+  final ValueChanged<ValueChanged<ProfileRow>> onPick;
 
   @override
   State<_RuleEditor> createState() => _RuleEditorState();
@@ -316,8 +460,19 @@ class _RuleEditorState extends State<_RuleEditor> {
   // the programs as typed: split into the list on saving only, so that a new line or a space in a path stays while
   // typing (the field takes its value back on every change)
   late String _programs = widget.rule.programs.join('\n');
+  // the names of those picked here
+  final _picked = <int, String>{};
   String? _error;
   bool _saving = false;
+
+  // the choice "through a profile": no profile's id is it alone, the picker gives one
+  static const _through = 1;
+
+  void _pick() => widget.onPick((profile) {
+        if (!mounted) return;
+        _picked[profile.id] = profile.name.isEmpty ? profile.address : profile.name;
+        _set(_draft.copyWith(outbound: profile.id));
+      });
 
   void _set(RuleRow next) => setState(() => _draft = next);
 
@@ -342,8 +497,7 @@ class _RuleEditorState extends State<_RuleEditor> {
       (RuleOutbound.proxy, strings.routeProxy),
       (RuleOutbound.direct, strings.routeDirect),
       (RuleOutbound.block, strings.routeBlock),
-      // a profile the rule had: kept as it is, the editor offers no others yet
-      if (widget.rule.outbound > 0) (widget.rule.outbound, strings.routeProfile(widget.rule.outbound)),
+      (_through, strings.routeThrough),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -447,11 +601,17 @@ class _RuleEditorState extends State<_RuleEditor> {
                 NikoChoiceRow<int>(
                   title: strings.ruleOutbound,
                   choices: outbounds,
-                  value: rule.outbound,
+                  value: rule.outbound > 0 ? _through : rule.outbound,
                   cell: cell(outbounds.length),
                   divider: true,
-                  onChanged: (v) => _set(_draft.copyWith(outbound: v)),
+                  onChanged: (v) => v == _through ? _pick() : _set(_draft.copyWith(outbound: v)),
                 ),
+                if (rule.outbound > 0)
+                  NikoLinkRow(
+                    title: ruleOutbound(rule.outbound, strings, {...widget.exits, ..._picked}),
+                    divider: true,
+                    onPressed: _pick,
+                  ),
                 if (rule.outbound == RuleOutbound.direct)
                   NikoSwitchRow(
                     title: strings.ruleDpi,
@@ -464,6 +624,16 @@ class _RuleEditorState extends State<_RuleEditor> {
             );
           },
         ),
+        const SizedBox(height: NikoSpace.s4),
+        NikoField(
+          label: strings.ruleJson,
+          value: rule.config,
+          input: FieldInput.lines,
+          mono: true,
+          onChanged: (v) => _set(_draft.copyWith(config: v)),
+        ),
+        const SizedBox(height: NikoSpace.s1),
+        Text(strings.ruleJsonHint, style: NikoType.bodySm.style(colors.ink2)),
         if (_error case final error?) ...[
           const SizedBox(height: NikoSpace.s4),
           NikoBanner(icon: NikoIcons.alert, title: strings.ruleNotSaved, text: error, danger: true),
