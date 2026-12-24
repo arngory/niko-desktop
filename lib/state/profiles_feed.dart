@@ -72,6 +72,12 @@ class ProfilesFeed extends ChangeNotifier {
   /// The profile whose share dialog is open; null: none.
   ProfileRow? sharing;
 
+  /// The group whose settings are open (GroupDialog), id 0 for a new one; null: none.
+  GroupRow? groupForm;
+
+  /// All the subscriptions are being updated ([refreshAll]).
+  bool refreshingAll = false;
+
   /// How long the notice of a copied link shows.
   static const noticeFor = Duration(seconds: 4);
   Timer? _copiedTimer;
@@ -117,6 +123,7 @@ class ProfilesFeed extends ChangeNotifier {
     _shown = false;
     // the dialogs are of the screen that is left
     sharing = null;
+    groupForm = null;
     openedRule = null;
     listsOpen = false;
     _link.removeListener(_sync);
@@ -409,6 +416,80 @@ class ProfilesFeed extends ChangeNotifier {
       error = '$e';
       if (!_disposed) notifyListeners();
     }
+  }
+
+  /// The groups [refreshAll] updates: the subscriptions' and the nodes'.
+  Iterable<GroupRow> get _updated => groups.where((g) => g.subscription || g.nodeId.isNotEmpty);
+  bool get hasUpdates => _updated.isNotEmpty;
+
+  /// Updates every subscription and node, one after another; [done] words how many were, and those that were not are
+  /// named.
+  Future<void> refreshAll(String Function(int count) done) async {
+    final daemon = _link.daemon;
+    if (daemon == null || refreshingAll) return;
+    refreshingAll = true;
+    notifyListeners();
+    final failed = <String>[];
+    var count = 0;
+    for (final group in _updated.toList()) {
+      if (_disposed) return;
+      try {
+        final result = group.nodeId.isNotEmpty
+            ? await daemon.refreshNode(group.nodeId)
+            : await daemon.refreshSubscription(group.id);
+        result.ok ? count++ : failed.add('${group.name} (${result.error})');
+      } catch (e) {
+        failed.add('${group.name} ($e)');
+      }
+    }
+    refreshingAll = false;
+    _notice(failed.isEmpty ? TaskResult(line: done(count)) : TaskResult(code: 2, error: failed.join('; ')));
+  }
+
+  /// The group's name and settings are the user's: not the default group's, nor a node's.
+  bool takesSettings(GroupRow group) => !group.ungrouped && group.nodeId.isEmpty;
+
+  /// Opens a group's settings, or a new group's.
+  void openGroup([GroupRow group = const GroupRow(id: 0, name: '')]) {
+    groupForm = group;
+    notifyListeners();
+  }
+
+  void closeGroup() {
+    groupForm = null;
+    if (!_disposed) notifyListeners();
+  }
+
+  /// Saves the group of the open settings and shows it; a subscription with another address is updated from it. Why it
+  /// was not saved, empty where it was.
+  Future<String> saveGroup(GroupRow group) async {
+    final daemon = _link.daemon;
+    if (daemon == null) return 'no link to the service';
+    final before = groups.where((g) => g.id == group.id).firstOrNull;
+    final GroupRow saved;
+    try {
+      saved = await daemon.saveGroup(group);
+      groups = await daemon.groups();
+    } catch (e) {
+      return e is GrpcError ? e.message ?? '$e' : '$e';
+    }
+    closeGroup();
+    await choose(saved.id);
+    if (group.subscription && group.info?.link != before?.info?.link) unawaited(refresh(saved.id));
+    return '';
+  }
+
+  /// Deletes the group of the open settings with its profiles. Why it was not, empty where it was.
+  Future<String> deleteGroup(int id) async {
+    final daemon = _link.daemon;
+    if (daemon == null) return 'no link to the service';
+    try {
+      await daemon.deleteGroup(id);
+    } catch (e) {
+      return e is GrpcError ? e.message ?? '$e' : '$e';
+    }
+    closeGroup();
+    return '';
   }
 
   /// The daemon's API that tests profiles (NikoService.TestProfiles).

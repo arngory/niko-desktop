@@ -1253,6 +1253,9 @@ abstract interface class Daemon {
   /// minutes, FAILED_PRECONDITION for a group of the other type.
   Future<GroupRow> saveGroup(GroupRow group);
 
+  /// Deletes a group and its profiles (NikoService.DeleteGroup); not the ungrouped one (FAILED_PRECONDITION).
+  Future<void> deleteGroup(int id);
+
   /// The selected profile's id; 0: none (NikoService.GetSelected).
   Future<int> selected();
 
@@ -1938,6 +1941,9 @@ class GrpcDaemon implements Daemon {
       ),
     );
   }
+
+  @override
+  Future<void> deleteGroup(int id) => _niko.deleteGroup(niko.GroupId(id: Int64(id)), options: _short);
 
   @override
   Future<int> selected() async => (await _niko.getSelected(niko.Empty(), options: _short)).id.toInt();

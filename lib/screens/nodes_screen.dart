@@ -16,6 +16,7 @@ import '../ui/header.dart';
 import '../ui/icons.dart';
 import '../ui/pressable.dart';
 import '../ui/snackbar.dart';
+import 'group_dialog.dart';
 import 'node_rules.dart';
 import 'share_dialog.dart';
 
@@ -130,7 +131,19 @@ class NodesScreen extends StatelessWidget {
               children: [
                 Expanded(child: title),
                 const SizedBox(width: NikoSpace.s3),
+                if (group != null && feed.takesSettings(group)) ...[
+                  NikoGhostButton(label: strings.groupSettings, onPressed: () => feed.openGroup(group)),
+                  const SizedBox(width: NikoSpace.s2),
+                ],
                 NikoTonalButton(label: strings.profileNew, onPressed: onNew),
+              ],
+            )
+          else if (group != null && linked && feed.takesSettings(group))
+            Row(
+              children: [
+                Expanded(child: title),
+                const SizedBox(width: NikoSpace.s3),
+                NikoTonalButton(label: strings.groupSettings, onPressed: () => feed.openGroup(group)),
               ],
             )
           else
@@ -265,6 +278,11 @@ class NodesScreen extends StatelessWidget {
           layout,
           NodeRuleDialog(rule: rules.rules[index], strings: strings, onClose: () => feed.openRule(null)),
         ],
+      );
+    }
+    if (feed.groupForm case final form? when linked) {
+      return Stack(
+        children: [layout, GroupDialog(key: ValueKey('group-${form.id}'), feed: feed, group: form, strings: strings)],
       );
     }
     final sharing = feed.sharing;
@@ -528,6 +546,20 @@ class _Groups extends StatelessWidget {
               )
             else
               for (final g in feed.groups) _row(g),
+            if (onAdd != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(NikoSpace.s2, NikoSpace.s1, NikoSpace.s2, 0),
+                child: Wrap(
+                  children: [
+                    NikoGhostButton(label: strings.groupNew, onPressed: feed.openGroup),
+                    if (feed.hasUpdates)
+                      NikoGhostButton(
+                        label: feed.refreshingAll ? strings.subscriptionUpdating : strings.groupsUpdateAll,
+                        onPressed: feed.refreshingAll ? null : () => feed.refreshAll(strings.groupsUpdated),
+                      ),
+                  ],
+                ),
+              ),
             const SizedBox(height: NikoSpace.s2),
           ],
         ),
