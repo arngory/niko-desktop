@@ -71,9 +71,14 @@ class NodesScreen extends StatelessWidget {
         return Text(strings.groupEmpty, style: NikoType.body.style(colors.ink2));
       }
       final share = !feed.shownIsNode;
+      final listed = feed.listed;
+      if (listed.isEmpty) return Text(strings.profilesNotFound, style: NikoType.body.style(colors.ink2));
+      final movable = feed.movable;
+      // before which one is told only in the group's own order, with all of them seen
+      final ordered = movable && feed.sort == ProfileSort.own && feed.query.isEmpty;
       Widget row(int i) {
-        final p = feed.profiles[i];
-        return _ProfileRow(
+        final p = listed[i];
+        final row = _ProfileRow(
           key: ValueKey(p.id),
           profile: p,
           test: feed.testOf(p),
@@ -85,6 +90,13 @@ class NodesScreen extends StatelessWidget {
           onShare: share ? () => feed.share(p, copyText) : null,
           onShareDialog: share ? () => feed.openShare(p) : null,
           onEdit: share && onEdit != null ? () => onEdit!(p) : null,
+        );
+        if (!movable) return row;
+        return _MovedRow(
+          key: ValueKey(p.id),
+          profile: p,
+          onDrop: ordered ? (moved) => feed.move(moved, groupId: p.groupId, before: p.id) : null,
+          child: row,
         );
       }
 
@@ -100,13 +112,13 @@ class NodesScreen extends StatelessWidget {
                 ? ListView.builder(
                     padding: EdgeInsets.zero,
                     shrinkWrap: true,
-                    itemCount: feed.profiles.length,
+                    itemCount: listed.length,
                     itemBuilder: (context, i) => row(i),
                   )
                 : Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [for (var i = 0; i < feed.profiles.length; i++) row(i)],
+                    children: [for (var i = 0; i < listed.length; i++) row(i)],
                   ),
           ),
         ),
@@ -183,6 +195,14 @@ class NodesScreen extends StatelessWidget {
           if (group != null && linked && feed.testable && feed.profiles.isNotEmpty) ...[
             const SizedBox(height: NikoSpace.s3),
             _TestBar(feed: feed, strings: strings),
+          ],
+          if (linked && !feed.shownIsNode && (feed.unanswering.isNotEmpty || feed.repeated.isNotEmpty)) ...[
+            const SizedBox(height: NikoSpace.s2),
+            _CleanBar(key: ValueKey('clean-${feed.groupId}'), feed: feed, strings: strings),
+          ],
+          if (linked && feed.profiles.length >= _searchFrom) ...[
+            const SizedBox(height: NikoSpace.s3),
+            _FindBar(key: ValueKey('find-${feed.groupId}'), feed: feed, strings: strings),
           ],
           const SizedBox(height: NikoSpace.s4),
           if (feed.error.isNotEmpty) ...[
@@ -511,6 +531,8 @@ class _Groups extends StatelessWidget {
                     : strings.groupBasicSub(g.profiles),
         chosen: g.id == feed.groupId,
         onPressed: () => feed.choose(g.id),
+        takes: (p) => feed.takesMoved(p, g),
+        onDrop: (p) => feed.move(p, groupId: g.id),
       );
 
   @override
@@ -569,15 +591,33 @@ class _Groups extends StatelessWidget {
 }
 
 class _GroupRow extends StatelessWidget {
-  const _GroupRow({super.key, required this.name, required this.sub, required this.chosen, required this.onPressed});
+  const _GroupRow({
+    super.key,
+    required this.name,
+    required this.sub,
+    required this.chosen,
+    required this.onPressed,
+    required this.takes,
+    required this.onDrop,
+  });
 
   final String name;
   final String sub;
   final bool chosen;
   final VoidCallback onPressed;
 
+  /// Whether a profile dragged here is taken, and what is done with it.
+  final bool Function(ProfileRow profile) takes;
+  final void Function(ProfileRow profile) onDrop;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => DragTarget<ProfileRow>(
+        onWillAcceptWithDetails: (drag) => takes(drag.data),
+        onAcceptWithDetails: (drag) => onDrop(drag.data),
+        builder: (context, over, _) => _row(context, over.isNotEmpty),
+      );
+
+  Widget _row(BuildContext context, bool over) {
     final colors = NikoTheme.of(context);
     return Semantics(
       selected: chosen,
@@ -588,7 +628,7 @@ class _GroupRow extends StatelessWidget {
         radius: 0,
         onPressed: onPressed,
         builder: (context, state) => ColoredBox(
-          color: chosen || state.pressed ? colors.surface2 : const Color(0x00000000),
+          color: chosen || over || state.pressed ? colors.surface2 : const Color(0x00000000),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: NikoSpace.s5, vertical: NikoSpace.s3),
             child: Column(
@@ -758,6 +798,153 @@ class _ProfileRow extends StatelessWidget {
           const SizedBox(width: NikoSpace.s2),
         ],
       ),
+    );
+  }
+}
+
+/// From how many profiles on a group's list is searched and sorted.
+const _searchFrom = 6;
+
+/// A row that can be dragged: onto a group in the panel, or before another row ([onDrop]).
+class _MovedRow extends StatelessWidget {
+  const _MovedRow({super.key, required this.profile, required this.onDrop, required this.child});
+
+  final ProfileRow profile;
+  final void Function(ProfileRow moved)? onDrop;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = NikoTheme.of(context);
+    final row = Draggable<ProfileRow>(
+      data: profile,
+      dragAnchorStrategy: pointerDragAnchorStrategy,
+      feedback: DecoratedBox(
+        decoration: BoxDecoration(color: colors.ink, borderRadius: BorderRadius.circular(NikoRadius.md)),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: NikoSpace.s4, vertical: NikoSpace.s2),
+          child: Text(profile.name, style: NikoType.body.style(colors.surface1)),
+        ),
+      ),
+      child: child,
+    );
+    final drop = onDrop;
+    if (drop == null) return row;
+    return DragTarget<ProfileRow>(
+      onWillAcceptWithDetails: (drag) => drag.data.id != profile.id,
+      onAcceptWithDetails: (drag) => drop(drag.data),
+      builder: (context, over, _) => CustomPaint(
+        foregroundPainter: over.isEmpty ? null : _DropLine(colors.ink),
+        child: row,
+      ),
+    );
+  }
+}
+
+/// Where a dragged row goes: a line over the one it comes before.
+class _DropLine extends CustomPainter {
+  const _DropLine(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) => canvas.drawRect(Rect.fromLTWH(0, 0, size.width, 2), Paint()..color = color);
+
+  @override
+  bool shouldRepaint(_DropLine old) => old.color != color;
+}
+
+/// The search in a group's list, and its order.
+class _FindBar extends StatelessWidget {
+  const _FindBar({super.key, required this.feed, required this.strings});
+
+  final ProfilesFeed feed;
+  final NikoStrings strings;
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+        spacing: NikoSpace.s3,
+        runSpacing: NikoSpace.s2,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          SizedBox(width: 240, child: NikoSearchField(label: strings.profilesSearch, onChanged: feed.search)),
+          NikoSegmented<ProfileSort>(
+            label: strings.profilesSort,
+            choices: [
+              (ProfileSort.own, strings.sortOwn),
+              (ProfileSort.name, strings.sortName),
+              (ProfileSort.ping, strings.sortPing),
+            ],
+            value: feed.sort,
+            onChanged: feed.sortBy,
+            cell: 100,
+          ),
+        ],
+      );
+}
+
+/// Deletes the profiles that do not answer, or the repeated ones, after a word.
+class _CleanBar extends StatefulWidget {
+  const _CleanBar({super.key, required this.feed, required this.strings});
+
+  final ProfilesFeed feed;
+  final NikoStrings strings;
+
+  @override
+  State<_CleanBar> createState() => _CleanBarState();
+}
+
+class _CleanBarState extends State<_CleanBar> {
+  /// What is asked about: the rows as they were when it was, so that nothing else is deleted.
+  List<ProfileRow>? _asked;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = widget.strings;
+    final feed = widget.feed;
+    if (_asked case final rows?) {
+      final names = rows.take(5).map((p) => '\u2068${p.name}\u2069').join(', ');
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          NikoBanner(
+            icon: NikoIcons.trash,
+            title: strings.cleanConfirm(rows.length),
+            text: rows.length > 5 ? '$names…' : names,
+            danger: true,
+          ),
+          const SizedBox(height: NikoSpace.s2),
+          Row(
+            children: [
+              NikoPrimaryButton(
+                label: strings.cleanDelete,
+                onPressed: () {
+                  setState(() => _asked = null);
+                  feed.deleteAll(rows);
+                },
+              ),
+              const SizedBox(width: NikoSpace.s3),
+              NikoGhostButton(label: strings.cancel, onPressed: () => setState(() => _asked = null)),
+            ],
+          ),
+        ],
+      );
+    }
+    final silent = feed.unanswering;
+    final repeated = feed.repeated;
+    // a running test may still change what does not answer
+    final idle = feed.testingGroup == 0;
+    return Wrap(
+      spacing: NikoSpace.s2,
+      children: [
+        if (silent.isNotEmpty)
+          NikoGhostButton(
+            label: strings.cleanSilent(silent.length),
+            onPressed: idle ? () => setState(() => _asked = silent) : null,
+          ),
+        if (repeated.isNotEmpty)
+          NikoGhostButton(label: strings.cleanRepeated(repeated.length), onPressed: () => setState(() => _asked = repeated)),
+      ],
     );
   }
 }

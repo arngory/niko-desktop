@@ -6,6 +6,9 @@ import 'package:grpc/grpc.dart' show GrpcError, StatusCode;
 import '../daemon/daemon.dart';
 import 'connection_controller.dart';
 
+/// The order of the list: the group's own, by the name, by the last test.
+enum ProfileSort { own, name, ping }
+
 /// The groups and profiles for the section Узлы (D-MAIN-07, B-Profiles): read from the daemon's store while the
 /// section is shown, and again as NikoService.Watch says what changed. The group shown is the user's to choose; the
 /// selected profile is the daemon's (NikoService.Select), whatever group it is in.
@@ -77,6 +80,11 @@ class ProfilesFeed extends ChangeNotifier {
 
   /// All the subscriptions are being updated ([refreshAll]).
   bool refreshingAll = false;
+
+  /// How the list of the group shown is looked at: what its profiles are searched by, and their order. Nothing of it is
+  /// saved in the store.
+  String query = '';
+  ProfileSort sort = ProfileSort.own;
 
   /// How long the notice of a copied link shows.
   static const noticeFor = Duration(seconds: 4);
@@ -301,6 +309,7 @@ class ProfilesFeed extends ChangeNotifier {
   Future<void> choose(int id) async {
     if (id == groupId) return;
     groupId = id;
+    query = '';
     profiles = const [];
     openedRule = null;
     listsOpen = false;
@@ -628,6 +637,79 @@ class ProfilesFeed extends ChangeNotifier {
       final ungrouped = groups.where((g) => g.ungrouped).firstOrNull;
       if (ungrouped != null) await choose(ungrouped.id);
     }
+  }
+
+  void search(String text) {
+    query = text.trim().toLowerCase();
+    notifyListeners();
+  }
+
+  void sortBy(ProfileSort by) {
+    sort = by;
+    notifyListeners();
+  }
+
+  /// The profiles of the group shown, as [query] and [sort] have them: by the ping, those that do not answer are after
+  /// the answering ones, those without a test last.
+  List<ProfileRow> get listed {
+    final found = query.isEmpty
+        ? [...profiles]
+        : profiles.where((p) => '${p.name}\n${p.address}\n${p.type}'.toLowerCase().contains(query)).toList();
+    int ping(ProfileRow p) => switch (testOf(p)) {
+          null => 1 << 31,
+          final test => test.available ? test.pingMs : 1 << 30,
+        };
+    final by = switch (sort) {
+      ProfileSort.own => null,
+      ProfileSort.name => (ProfileRow a, ProfileRow b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+      ProfileSort.ping => (ProfileRow a, ProfileRow b) => ping(a).compareTo(ping(b)),
+    };
+    if (by != null) {
+      // List.sort may exchange equal ones
+      final at = {for (final (i, p) in found.indexed) p.id: i};
+      found.sort((a, b) => switch (by(a, b)) { 0 => at[a.id]! - at[b.id]!, final order => order });
+    }
+    return found;
+  }
+
+  /// The profiles whose last test failed.
+  List<ProfileRow> get unanswering => profiles
+      .where((p) => switch (testOf(p)?.status) { TestStatus.unreachable || TestStatus.failed => true, _ => false })
+      .toList();
+
+  /// The profiles with a server and type another one of the group has too, as the phone counts them: the first stays, or
+  /// the selected one.
+  List<ProfileRow> get repeated {
+    final kept = <String>{};
+    String key(ProfileRow p) => '${p.type} ${p.address}';
+    kept.addAll(profiles.where((p) => p.id == selected && p.address.isNotEmpty).map(key));
+    return profiles.where((p) => p.address.isNotEmpty && p.id != selected && !kept.add(key(p))).toList();
+  }
+
+  /// Deletes several profiles, without a way back: the window asks first.
+  Future<void> deleteAll(List<ProfileRow> rows) => _change((daemon) => daemon.deleteProfiles([for (final p in rows) p.id]));
+
+  /// The profiles of the group shown can be put in another order or group: the user's own, not what an update sets.
+  bool get movable => groups.any((g) => g.id == groupId && _own(g));
+  bool _own(GroupRow group) => !group.subscription && group.nodeId.isEmpty;
+
+  /// Whether a profile can be put into a group.
+  bool takesMoved(ProfileRow row, GroupRow group) => _own(group) && group.id != row.groupId;
+
+  /// Puts a profile before another ([before]) or at the end of a group.
+  Future<void> move(ProfileRow row, {required int groupId, int before = 0}) =>
+      _change((daemon) => daemon.moveProfiles([row.id], groupId: groupId, before: before));
+
+  Future<void> _change(Future<void> Function(Daemon daemon) change) async {
+    final daemon = _link.daemon;
+    if (daemon == null) return;
+    try {
+      await change(daemon);
+      error = '';
+    } catch (e) {
+      error = '$e';
+    }
+    if (!_disposed) notifyListeners();
   }
 
   /// Deletes a profile, keeping its bean and place to put it back for [undoFor].
