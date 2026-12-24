@@ -15,6 +15,7 @@ import '../ui/icons.dart';
 import '../ui/list.dart';
 import '../ui/pressable.dart';
 import 'nodes_screen.dart' show groupName;
+import 'programs_picker.dart';
 
 /// Правила (D-RULES-01, -03, -05; the phone's ui/RouteFragment.kt): the route rules in the order the config takes
 /// them, each turned on and off, moved, edited (its common fields: domains, addresses, ports, network, protocol,
@@ -583,6 +584,8 @@ class _RuleEditorState extends State<_RuleEditor> {
         ),
         const SizedBox(height: NikoSpace.s1),
         Text(strings.ruleProgramsHint, style: NikoType.bodySm.style(colors.ink2)),
+        const SizedBox(height: NikoSpace.s2),
+        ProgramsPicker(text: _programs, strings: strings, onChanged: (v) => setState(() => _programs = v)),
         const SizedBox(height: NikoSpace.s4),
         LayoutBuilder(
           // the choices' cells narrow with the window, the row's title keeping some room

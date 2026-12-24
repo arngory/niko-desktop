@@ -666,6 +666,9 @@ class NikoStrings {
   String get setProgramsHint => _ru
       ? 'По одной в строке: имя (firefox.exe) или полный путь. Остальные программы идут напрямую или через Niko'
       : 'One a line: a name (firefox.exe) or a full path. The other programs go direct or through Niko';
+  String get programsRunning => _ru ? 'Выбрать из запущенных' : 'Pick from the running ones';
+  String get programsSearch => _ru ? 'Найти программу' : 'Find a program';
+  String get programsNoneFound => _ru ? 'Программ не найдено' : 'No programs found';
   String get setLog => _ru ? 'Журнал' : 'Log';
   String get setLogLevel => _ru ? 'Уровень журнала' : 'Log level';
   String get setAbout => _ru ? 'О программе и обновления' : 'About and updates';
