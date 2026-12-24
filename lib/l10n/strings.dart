@@ -728,11 +728,11 @@ class NikoStrings {
   String get updateChecking => _ru ? 'Проверяем…' : 'Checking…';
   String get updateNone => _ru ? 'У вас последняя версия' : 'You have the latest version';
   String get updateNoLink => _ru ? 'Нет связи со службой Niko' : 'No link to the Niko service';
-  String get updateAuto => _ru ? 'Проверять самостоятельно' : 'Check automatically';
+  String get updateAuto => _ru ? 'Проверять обновления автоматически' : 'Check for updates automatically';
   String get updateAutoSub => _ru ? 'Раз в день и только при включённом соединении' : 'Once a day, only while connected';
   String updateNews(String version) => _ru ? 'Вышла версия $version' : 'Version $version is out';
   String get updateNewsText =>
-      _ru ? 'Скачать её можно в настройках, в разделе «О программе»' : 'Download it in the settings, under About';
+      _ru ? 'Скачать её можно в настройках' : 'Download it in the settings';
   String get updateMore => _ru ? 'Открыть' : 'Open';
   String updateFetch(String version) => _ru ? 'Скачать версию $version' : 'Download version $version';
   String updateFetching(String version) => _ru ? 'Скачиваем версию $version' : 'Downloading version $version';
