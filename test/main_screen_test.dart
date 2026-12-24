@@ -942,6 +942,59 @@ void main() {
     expect(daemon.stopped, 1);
   });
 
+  testWidgets('a profile selected while connected: the connection goes over to it, in its mode', (tester) async {
+    await show(tester, brightness: Brightness.light, withConfig: false, api: 17);
+    Future<void> settle() async {
+      for (var i = 0; i < 6; i++) {
+        await tester.pump();
+      }
+    }
+
+    void runs(int id, {String mode = 'vpn'}) =>
+        daemon.connection = Connected(running: id != 0, profileId: id, name: id == 0 ? '' : 'p$id', mode: id == 0 ? '' : mode);
+
+    // off: the selection alone
+    runs(0);
+    await core(tester, ServicePhase.idle);
+    await settle();
+    await controller.switchProfile(2);
+    expect(daemon.connected, isEmpty);
+
+    // connected through another: Connect with the selection, in the mode it runs in, not the settings'
+    runs(1);
+    await core(tester, ServicePhase.started);
+    await settle();
+    daemon.onConnect = () async => runs(2);
+    await controller.switchProfile(2);
+    expect(daemon.connected, [0]);
+    expect(daemon.connectModes, [ConnectMode.vpn]);
+    // through it already
+    await controller.switchProfile(2);
+    expect(daemon.connected, hasLength(1));
+
+    // two selected while a Connect is on its way: the last one after it, once
+    final hold = daemon.holdConnect = Completer<void>();
+    daemon.onConnect = () async => runs(daemon.connected.length == 2 ? 3 : 5);
+    final first = controller.switchProfile(3);
+    await settle();
+    await controller.switchProfile(4);
+    await controller.switchProfile(5);
+    expect(daemon.connected, hasLength(2));
+    hold.complete();
+    await first;
+    await settle();
+    expect(daemon.connected, hasLength(3));
+    expect(controller.connection?.profileId, 5);
+
+    // the core runs another user's profile: it is not taken over
+    daemon.connection = const Connected(running: true);
+    await core(tester, ServicePhase.starting);
+    await core(tester, ServicePhase.started);
+    await settle();
+    await controller.switchProfile(2);
+    expect(daemon.connected, hasLength(3));
+  });
+
   group('the connection check and the exit address (API 16)', () {
     Future<void> settle(WidgetTester tester) async {
       for (var i = 0; i < 6; i++) {

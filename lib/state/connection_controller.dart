@@ -399,6 +399,24 @@ class ConnectionController extends ChangeNotifier {
     await _act(() => _connectProfile(mode));
   }
 
+  /// [profileId] was selected: the user's running connection goes over to it, in the mode it runs in. Nothing where none
+  /// runs (the next press takes the selection), where it runs through that profile already, or where the core runs what
+  /// the daemon does not name: another user's profile. One selected while a Connect is on its way is connected after it,
+  /// the last one of several.
+  Future<void> switchProfile(int profileId) async {
+    if (!connectsProfile) return;
+    if (busy) {
+      if (_connecting && !cancelling) _next = profileId;
+      return;
+    }
+    final now = connection;
+    if (now == null || !now.named || now.profileId == profileId) return;
+    await _act(() => _connectProfile(now.connectMode));
+  }
+
+  // the profile selected while a Connect was on its way
+  int? _next;
+
   Future<void> _act(Future<void> Function() action) async {
     final daemon = _daemon;
     if (daemon == null || link != LinkPhase.ready || busy) return;
@@ -426,8 +444,11 @@ class ConnectionController extends ChangeNotifier {
     await _readConnection();
     if (_disposed) return;
     busy = false;
+    final next = _cancelled ? null : _next;
+    _next = null;
     _cancelled = false;
     notifyListeners();
+    if (next != null) unawaited(switchProfile(next));
   }
 
   @override
