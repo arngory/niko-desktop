@@ -16,14 +16,14 @@ void main() {
   });
 
   test('a program that runs is listed by its file, this one is not', () async {
-    // the test's own child: a copy of a system program that waits, under a name of its own
+    // the test's own child: a copy of a system program that waits (the shell, for its input), under a name of its own
     final folder = await Directory.systemTemp.createTemp('niko-programs-');
     final file = Platform.isWindows ? 'niko-waits.exe' : 'niko-waits';
-    final source = Platform.isWindows ? '${Platform.environment['SystemRoot']}\\System32\\PING.EXE' : '/bin/sleep';
+    final source = Platform.isWindows ? '${Platform.environment['SystemRoot']}\\System32\\PING.EXE' : '/bin/sh';
     final copy = File('${folder.path}${Platform.pathSeparator}$file');
     await copy.writeAsBytes(await File(source).readAsBytes());
     if (!Platform.isWindows) await Process.run('chmod', ['700', copy.path]);
-    final child = await Process.start(copy.path, Platform.isWindows ? ['-n', '60', '127.0.0.1'] : ['60']);
+    final child = await Process.start(copy.path, Platform.isWindows ? ['-n', '60', '127.0.0.1'] : const []);
     try {
       final programs = await runningPrograms();
       expect(programs.map(programName), contains(file));
