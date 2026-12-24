@@ -40,7 +40,13 @@ const carriedSettings = <String, SettingKind>{
   'dpiDirect': SettingKind.number,
   'dpiDirectPreset': SettingKind.text,
   'dpiDirectCustom': SettingKind.text,
+  'connectionTestURL': SettingKind.text,
+  'honestConnect': SettingKind.flag,
+  'raycontrolDnsttResolver': SettingKind.text,
+  'raycontrolMasterDnsResolvers': SettingKind.text,
 };
+
+const _sinceApi18 = {'connectionTestURL', 'honestConnect', 'raycontrolDnsttResolver', 'raycontrolMasterDnsResolvers'};
 
 /// The settings never carried, neither written nor applied (named here for the tests and the reader; whatever is
 /// not in [carriedSettings] is not carried, these or a field added later): the certificates' checks off; the local
@@ -270,7 +276,8 @@ Future<(Map<String, Object?>, BackupWritten)> buildBackup(Daemon daemon, {DateTi
   final current = await daemon.settings();
   final settings = <String, Object>{
     for (final MapEntry(:key, :value) in carriedSettings.entries)
-      if (_fits(value, current[key])) key: current[key]!,
+      // an empty test address is a daemon's that has no such setting: it would be refused
+      if (_fits(value, current[key]) && !(_sinceApi18.contains(key) && current['connectionTestURL'] == '')) key: current[key]!,
   };
 
   final payload = <String, Object?>{

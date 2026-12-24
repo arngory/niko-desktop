@@ -555,6 +555,43 @@ class NikoStrings {
   String get setIpv6Only => _ru ? 'Только' : 'Only';
   String get setInsecure => _ru ? 'Не проверять сертификаты' : 'Do not check certificates';
   String get setDangerous => _ru ? 'Опасно' : 'Dangerous';
+  String get setTestUrl => _ru ? 'Адрес проверки' : 'Test address';
+  String get setTestUrlHint => _ru
+      ? 'Его запрашивают проверка подключения и URL-тест. По умолчанию http://cp.cloudflare.com/'
+      : 'What the connection\'s test and the URL test ask for. By default http://cp.cloudflare.com/';
+  // as the phone's raycontrol_dnstt_resolver_help, raycontrol_masterdns_resolvers_help
+  String get setDnsttResolver => _ru ? 'Резолвер dnstt' : 'dnstt resolver';
+  String get setDnsttResolverHint => _ru
+      ? 'Для узлов, которые оставляют выбор клиенту: auto или https://…/dns-query, tls://, tcp://, udp://. '
+          'Действует со следующего подключения'
+      : 'For nodes that leave the choice to the client: auto or https://…/dns-query, tls://, tcp://, udp://. '
+          'Taken by the next connection';
+  String get setMasterDnsResolvers => _ru ? 'Резолверы MasterDnsVPN' : 'MasterDnsVPN resolvers';
+  String get setMasterDnsResolversHint => _ru
+      ? 'Для узлов, которые оставляют выбор клиенту: auto — резолверы этого компьютера; или по одному IP в строке. '
+          'Их же берёт slipstream, первые четыре. Действует со следующего подключения'
+      : 'For nodes that leave the choice to the client: auto, this computer\'s resolvers, or an IP a line. Slipstream '
+          'takes the first four of them. Taken by the next connection';
+  // as the phone's set_honest_*
+  String get setHonest => _ru ? 'Честное подключение' : 'Honest connect';
+  String get setHonestSub => _ru
+      ? 'Программа узнаёт об отказе сайта сразу, а не по обрыву'
+      : 'A program hears of a site\'s refusal at once, not by a broken connection';
+  String honestSub(String? off) => switch (off) {
+        null => _ru ? 'Действует ли, станет видно при следующем подключении' : 'The next connection tells whether it holds',
+        '' => _ru ? 'Действует' : 'It holds',
+        _ => (_ru ? 'Не действует: ' : 'It does not hold: ') +
+            switch (off) {
+              'NODE' => _ru ? 'у узла нет niko-ack' : 'the node has no niko-ack',
+              'STACK' => _ru ? 'нужен стек gVisor' : 'it needs the gVisor stack',
+              'PROXY_MODE' => _ru ? 'режим прокси и правила по имени' : 'proxy mode with rules by name',
+              'FAKE_DNS_OFF' => _ru ? 'FakeIP выключен' : 'FakeIP is off',
+              'CUSTOM_JSON' => _ru ? 'свой JSON меняет DNS или сниффинг' : 'your JSON changes the DNS or the sniffing',
+              'PROTOCOL_RULE' => _ru ? 'правило по протоколу' : 'a rule by protocol',
+              'SYSTEM_DNS' => _ru ? 'правила узла по имени' : 'the node\'s rules by name',
+              _ => off,
+            },
+      };
   String get setDns => _ru ? 'DNS и маршрут' : 'DNS and routing';
   String get setRemoteDns => _ru ? 'Удалённый DNS' : 'Remote DNS';
   String get setDirectDns => _ru ? 'Прямой DNS' : 'Direct DNS';

@@ -551,6 +551,7 @@ class _NikoShellState extends State<NikoShell> {
                   withoutService: (state.withoutService?.only ?? true) ? null : state.withoutService!.on,
                   onWithoutService: state.canLeaveDaemon ? _setWithoutService : null,
                   values: _settings,
+                  honestOff: state.connection?.honestOff,
                   window: widget.settings,
                   strings: strings,
                   onFaq: () => setState(() => _faq = true),

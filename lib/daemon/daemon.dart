@@ -445,7 +445,7 @@ class NikoInfo {
 /// What the core runs for the caller (NikoService's Connection). The selected profile is the one Connect takes by
 /// default, not the one connected: a Connect that fails leaves the core as this says, and the selection where it was.
 class Connected {
-  const Connected({required this.running, this.profileId = 0, this.name = '', this.mode = ''});
+  const Connected({required this.running, this.profileId = 0, this.name = '', this.mode = '', this.honestOff});
 
   /// The core runs, whoever's it is.
   final bool running;
@@ -459,6 +459,10 @@ class Connected {
 
   /// `proxy` or `vpn`: the mode it was connected in, which the settings' may not be any more.
   final String mode;
+
+  /// With honest connect on in the config that runs: empty where it holds, else why not (Connection.honest_off, API 18);
+  /// null where it was off or the daemon does not tell.
+  final String? honestOff;
 
   /// The profile is the one connected: the core runs it and the daemon names it.
   bool get named => running && profileId != 0;
@@ -1778,6 +1782,7 @@ class GrpcDaemon implements Daemon {
               profileId: info.connection.profileId.toInt(),
               name: info.connection.name,
               mode: info.connection.mode,
+              honestOff: info.connection.hasHonestOff() ? info.connection.honestOff : null,
             )
           : null,
     );
