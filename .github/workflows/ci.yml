@@ -586,12 +586,15 @@ jobs:
                 "OutFile /tmp/broken/daemon/nikod.exe" Section "SetErrorLevel 3" SectionEnd > /tmp/broken/fails.nsi
               makensis -V2 /tmp/broken/fails.nsi
               /tmp/broken/packaging/windows/build_installer.sh /t/parts/niko-window-Windows /tmp/broken/daemon /t/broken
+              # a newer version that works, for the service to install (InstallUpdate)
+              sed -i "s/^version: .*/version: 9.9.8/" /tmp/broken/pubspec.yaml
+              /tmp/broken/packaging/windows/build_installer.sh /t/parts/niko-window-Windows /t/parts/daemon/windows-amd64 /t/broken
               chown -R "$OWNER" /t/packages /t/broken'
           # for the job installer: what the programs of this run are signed with
           cp "$RUNNER_TEMP/sign/cert.pem" "$RUNNER_TEMP/broken/ci-codesign.pem"
           rm -rf "$RUNNER_TEMP/sign"
 
-      - name: The installer that has to fail
+      - name: The installers of newer versions
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: broken-installer
@@ -637,7 +640,7 @@ jobs:
           name: packages
           path: ${{ runner.temp }}/packages
 
-      - name: The installer that has to fail
+      - name: The installers of newer versions
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: broken-installer
@@ -647,8 +650,8 @@ jobs:
         shell: pwsh
         run: |
           $setup = Get-ChildItem "$env:RUNNER_TEMP\packages\Niko-*-setup.exe"
-          $broken = Get-ChildItem "$env:RUNNER_TEMP\broken\Niko-*-setup.exe"
-          packaging\windows\test_installer.ps1 -Setup $setup.FullName -Broken $broken.FullName
+          packaging\windows\test_installer.ps1 -Setup $setup.FullName `
+            -Broken "$env:RUNNER_TEMP\broken\Niko-9.9.9-x64-setup.exe" -Newer "$env:RUNNER_TEMP\broken\Niko-9.9.8-x64-setup.exe"
 
       # release.yml's own check of the signed files, here with this run's certificate
       - name: The files as a release has them, installed and portable

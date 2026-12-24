@@ -1398,11 +1398,45 @@ abstract interface class Daemon {
   /// alone: with none it is refused with FAILED_PRECONDITION, thrown, before anything is asked (D-RULES-03).
   Future<TaskResult> updateRuleSets({List<String> items = const [], bool force = false});
 
+  /// The window's own newer release for a copy of [kind] at the version [installed], null for none
+  /// (NikoService.CheckUpdate, API 20).
+  Future<UpdateFound?> checkUpdate(UpdateKind kind, String installed);
+
+  /// Its file: how much has come, then, checked against the release's signature, its bytes in order
+  /// (NikoService.FetchUpdate). Whole once as many came as [UpdateFound.size].
+  Stream<UpdatePart> fetchUpdate(UpdateKind kind, String installed, String version);
+
+  /// Has the service run the window's installer at [path], on Windows (DesktopService.InstallUpdate).
+  Future<InstallOutcome> installUpdate(String path);
+
   /// Tells the daemon which locale to use for its own messages (DesktopService.SetLocale).
   Future<void> setLocale(String locale);
 
   Future<void> close();
 }
+
+/// How this copy of the window was installed: which of a release's files updates it.
+enum UpdateKind { setup, portable, deb }
+
+/// A release newer than the window (NikoService.Update): its version, the file for this copy and its size.
+class UpdateFound {
+  const UpdateFound({required this.version, required this.file, required this.size});
+
+  final String version;
+  final String file;
+  final int size;
+}
+
+/// Of an update's download: how much of it has come, or [data], the checked file's next bytes.
+class UpdatePart {
+  const UpdatePart(this.done, [this.data = const []]);
+
+  final int done;
+  final List<int> data;
+}
+
+/// What the service did with an installer: started it, or refused one of another publisher, or one that is not newer.
+enum InstallOutcome { started, anotherSigner, notNewer }
 
 /// A failure of a call as a sentence for the screen: the daemon's own message where it gave one.
 String daemonError(Object error) {
@@ -2366,6 +2400,40 @@ class GrpcDaemon implements Daemon {
   @override
   Future<TaskResult> updateRuleSets({List<String> items = const [], bool force = false}) =>
       _taskResult(_niko.updateRuleSets(niko.RuleSetRequest(items: items, force: force), options: _ruleSetTasks));
+
+  static niko.UpdateRequest _update(UpdateKind kind, String installed, [String version = '']) => niko.UpdateRequest(
+        kind: switch (kind) {
+          UpdateKind.setup => niko.UpdateRequest_Kind.WINDOWS_SETUP,
+          UpdateKind.portable => niko.UpdateRequest_Kind.WINDOWS_PORTABLE,
+          UpdateKind.deb => niko.UpdateRequest_Kind.DEB,
+        },
+        installed: installed,
+        version: version,
+      );
+
+  @override
+  Future<UpdateFound?> checkUpdate(UpdateKind kind, String installed) async {
+    final reply = await _niko.checkUpdate(_update(kind, installed), options: _long);
+    return reply.version.isEmpty
+        ? null
+        : UpdateFound(version: reply.version, file: reply.file, size: reply.size.toInt());
+  }
+
+  @override
+  Stream<UpdatePart> fetchUpdate(UpdateKind kind, String installed, String version) => _niko
+      .fetchUpdate(_update(kind, installed, version))
+      .map((chunk) => UpdatePart(chunk.done.toInt(), chunk.data));
+
+  @override
+  Future<InstallOutcome> installUpdate(String path) async {
+    final reply = await _desktop.installUpdate(InstallUpdateRequest(installerPath: path), options: _long);
+    return switch (reply.result) {
+      InstallUpdateResult.INSTALL_UPDATE_RESULT_STARTED => InstallOutcome.started,
+      InstallUpdateResult.INSTALL_UPDATE_RESULT_SIGNER_MISMATCH => InstallOutcome.anotherSigner,
+      InstallUpdateResult.INSTALL_UPDATE_RESULT_NOT_NEWER => InstallOutcome.notNewer,
+      final other => throw GrpcError.unknown('the service answered $other'),
+    };
+  }
 
   @override
   Future<void> setLocale(String locale) async {

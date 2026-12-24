@@ -131,6 +131,26 @@ class MemoryDaemon implements Daemon {
     return run.steps.stream;
   }
 
+  /// The window's updates: the version there is, the file's parts as the test gives them, what an installer comes to.
+  Object? newer;
+  int updateChecks = 0;
+  Stream<UpdatePart> Function()? updateParts;
+  Object installOutcome = InstallOutcome.started;
+  final installedUpdates = <String>[];
+  @override
+  Future<UpdateFound?> checkUpdate(UpdateKind kind, String installed) async {
+    updateChecks++;
+    return switch (newer) { null => null, final UpdateFound found => found, final error => throw error };
+  }
+
+  @override
+  Stream<UpdatePart> fetchUpdate(UpdateKind kind, String installed, String version) => updateParts!();
+  @override
+  Future<InstallOutcome> installUpdate(String path) async {
+    installedUpdates.add(path);
+    return switch (installOutcome) { final InstallOutcome outcome => outcome, final error => throw error };
+  }
+
   /// The connection test and the exit lookup: what each call answers (a value, or an error it fails with), and what
   /// was asked.
   Object connectionTest = 42;

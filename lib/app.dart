@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import 'daemon/daemon.dart' show UpdateKind;
 import 'platform/autostart.dart';
 import 'platform/desktop_integration.dart';
 import 'platform/link_handler.dart';
@@ -30,6 +31,7 @@ class NikoApp extends StatefulWidget {
     this.autostart,
     this.links,
     this.initialLink,
+    this.updateKind,
   });
 
   final ConnectionController controller;
@@ -45,6 +47,9 @@ class NikoApp extends StatefulWidget {
 
   /// The link the window was started with, checked (lib/platform/links.dart); null: none.
   final String? initialLink;
+
+  /// Which of a release's files updates this copy (lib/platform/updates.dart); null: no updates are offered.
+  final UpdateKind? updateKind;
 
   /// What the window remembers between launches; null: nothing kept (tests).
   final WindowSettings? settings;
@@ -134,6 +139,7 @@ class _NikoAppState extends State<NikoApp> {
                     autostart: widget.autostart,
                     links: widget.links,
                     initialLink: widget.initialLink,
+                    updateKind: widget.updateKind,
                   ),
                 ),
               );

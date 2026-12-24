@@ -5,6 +5,7 @@ import 'dart:ui' show AppExitResponse;
 import 'package:flutter/widgets.dart';
 
 import '../admin/admin_model.dart';
+import '../app_info.dart';
 import '../daemon/daemon.dart';
 import '../l10n/admin_strings.dart';
 import '../l10n/strings.dart';
@@ -24,10 +25,13 @@ import '../state/ping_tool.dart';
 import '../state/stun_tool.dart';
 import '../state/trace_tool.dart';
 import '../state/tray_controller.dart';
+import '../state/updates.dart';
 import '../state/window_settings.dart';
 import '../theme/niko_theme.dart';
 import '../settings/settings_screen.dart';
+import '../ui/banner.dart';
 import '../ui/header.dart';
+import '../ui/icons.dart';
 import '../ui/snackbar.dart';
 import 'add_screen.dart';
 import 'check_screen.dart';
@@ -61,6 +65,7 @@ class NikoShell extends StatefulWidget {
     this.autostart,
     this.links,
     this.initialLink,
+    this.updateKind,
   });
 
   final ConnectionController controller;
@@ -70,6 +75,9 @@ class NikoShell extends StatefulWidget {
 
   /// The link the window was started with (lib/platform/links.dart, checked): Добавление opens with it.
   final String? initialLink;
+
+  /// Which of a release's files updates this copy; null: no updates are offered.
+  final UpdateKind? updateKind;
 
   /// The tray, the close button and the notifications of the window's runner; null: none.
   final DesktopIntegration? desktop;
@@ -101,6 +109,9 @@ class _NikoShellState extends State<NikoShell> {
   late RulesFeed _rules;
   late SettingsFeed _settings;
   late RouteCheckController _routeCheck;
+  UpdateController? _updates;
+  // the settings open at О программе
+  bool _about = false;
   TrayController? _tray;
   // the window's words for the tray, as of the last build's locale
   NikoStrings? _strings;
@@ -176,6 +187,16 @@ class _NikoShellState extends State<NikoShell> {
       () => controller.link == LinkPhase.ready ? controller.daemon : null,
       saveTo: widget.saveTo ?? places.saveDirectory,
     );
+    if (widget.updateKind case final kind?) {
+      _updates = UpdateController(
+        controller,
+        widget.settings,
+        kind: kind,
+        installed: windowVersion,
+        saveTo: widget.saveTo ?? places.saveDirectory,
+        now: widget.now,
+      );
+    }
     widget.controller.addListener(_changed);
     final desktop = widget.desktop;
     if (desktop != null) {
@@ -214,6 +235,8 @@ class _NikoShellState extends State<NikoShell> {
     widget.desktop?.onLink = null;
     _tray?.dispose();
     _tray = null;
+    _updates?.dispose();
+    _updates = null;
     _log.dispose();
     _connections.dispose();
     _stun.dispose();
@@ -287,6 +310,7 @@ class _NikoShellState extends State<NikoShell> {
       _adding = false;
       _link = null;
       _faq = false;
+      _about = false;
       _editing = null;
       _closeAdmin();
     });
@@ -334,6 +358,23 @@ class _NikoShellState extends State<NikoShell> {
       );
     }
     return null;
+  }
+
+  // a newer version of the window, until its row in the settings was opened
+  Widget? _updateNote(NikoStrings strings) {
+    final updates = _updates, news = updates?.news;
+    if (updates == null || news == null) return null;
+    return NikoBanner(
+      icon: NikoIcons.export,
+      title: strings.updateNews(news.version),
+      text: strings.updateNewsText,
+      action: strings.updateMore,
+      onAction: () {
+        updates.read();
+        _show(AppSection.settings);
+        setState(() => _about = true);
+      },
+    );
   }
 
   void _openNode(NodeRow node) {
@@ -452,7 +493,7 @@ class _NikoShellState extends State<NikoShell> {
           Expanded(
             child: switch (_section) {
               AppSection.home => ListenableBuilder(
-                listenable: Listenable.merge([_settings, _profiles, state, widget.settings]),
+                listenable: Listenable.merge([_settings, _profiles, state, widget.settings, _updates]),
                 builder: (context, _) => MainScreen(
                   controller: state,
                   // the node traffic goes through is the connected profile's where the daemon names it, else the selected
@@ -467,7 +508,7 @@ class _NikoShellState extends State<NikoShell> {
                   onWithoutService: state.withoutService == null || state.withoutService!.on
                       ? null
                       : () => _setWithoutService(true),
-                  note: _rulesNote(strings),
+                  note: _rulesNote(strings) ?? _updateNote(strings),
                 ),
               ),
               AppSection.check => ListenableBuilder(
@@ -553,6 +594,8 @@ class _NikoShellState extends State<NikoShell> {
                   values: _settings,
                   honestOff: state.connection?.honestOff,
                   switchesWays: _profiles.choosesBest,
+                  updates: _updates,
+                  openAbout: _about,
                   window: widget.settings,
                   strings: strings,
                   onFaq: () => setState(() => _faq = true),

@@ -11,6 +11,7 @@ import 'platform/desktop_integration.dart';
 import 'platform/link_handler.dart';
 import 'platform/links.dart';
 import 'platform/places.dart';
+import 'platform/updates.dart';
 import 'state/connection_controller.dart';
 import 'state/window_settings.dart';
 
@@ -24,6 +25,9 @@ const _dev = bool.fromEnvironment('NIKO_DEV');
 ///
 /// `niko --check-daemon`: whether the window reaches the daemon, said on stdout or stderr and by the exit code, with no
 /// window shown. With `--without-service`, a daemon of the window's own (lib/daemon/release.dart), started for it.
+///
+/// `niko --install-update <setup.exe>`: the service installs that newer version, as the settings' button has it do, with
+/// no window shown.
 ///
 /// `niko <link>`: a link of Niko's (`sn://…`, an invite), as the system starts the window where the user made it the
 /// links' handler; Добавление opens with it, and nothing is added until the user presses Add.
@@ -65,6 +69,11 @@ Future<void> main(List<String> arguments) async {
     await Future.wait([stdout.flush(), stderr.flush()]).timeout(const Duration(seconds: 2), onTimeout: () => []);
     exit(code);
   }
+  if (arguments case ['--install-update', final path]) {
+    final code = await installUpdate(daemon, path, stdout, stderr);
+    await Future.wait([stdout.flush(), stderr.flush()]).timeout(const Duration(seconds: 2), onTimeout: () => []);
+    exit(code);
+  }
   final file = config;
   final controller = ConnectionController(
     daemon: daemon,
@@ -83,5 +92,6 @@ Future<void> main(List<String> arguments) async {
     autostart: Autostart.forPlatform(),
     links: LinkHandler.forPlatform(),
     initialLink: linkFromArguments(arguments),
+    updateKind: updateKind(Platform.resolvedExecutable),
   ));
 }

@@ -52,6 +52,9 @@ class WindowSettings extends ChangeNotifier {
     this._closeToTray = false,
     this._notifications = true,
     this._withoutService = false,
+    this._checkUpdates = true,
+    this.updateChecked,
+    this.updateSeen = '',
     Map<String, int> rulesSeen = const {},
     Map<String, Object?> extra = const {},
   })  : _rulesSeen = Map<String, int>.of(rulesSeen),
@@ -72,6 +75,12 @@ class WindowSettings extends ChangeNotifier {
   bool _closeToTray;
   bool _notifications;
   bool _withoutService;
+  bool _checkUpdates;
+
+  /// When the window last learnt whether there is a newer version, and the version the user was told of (lib/state/
+  /// updates.dart); written with the next [save].
+  DateTime? updateChecked;
+  String updateSeen;
   final Map<String, int> _rulesSeen;
 
   /// The view Расширенный.
@@ -122,6 +131,14 @@ class WindowSettings extends ChangeNotifier {
   set withoutService(bool value) {
     if (_withoutService == value) return;
     _withoutService = value;
+    notifyListeners();
+  }
+
+  /// The window asks for its updates by itself, once a day; on by default.
+  bool get checkUpdates => _checkUpdates;
+  set checkUpdates(bool value) {
+    if (_checkUpdates == value) return;
+    _checkUpdates = value;
     notifyListeners();
   }
 
@@ -217,6 +234,13 @@ class WindowSettings extends ChangeNotifier {
           closeToTray: extra['closeToTray'] == true,
           notifications: extra['notifications'] != false,
           withoutService: extra['withoutService'] == true,
+          checkUpdates: extra['checkUpdates'] != false,
+          updateChecked: switch (extra['updateChecked']) {
+            // as Dart's dates go; another number is no date
+            final int ms when ms > 0 && ms < 8640000000000000 => DateTime.fromMillisecondsSinceEpoch(ms),
+            _ => null,
+          },
+          updateSeen: switch (extra['updateSeen']) { final String seen => seen, _ => '' },
           rulesSeen: _parseRulesSeen(extra['nodeRulesRead']),
           extra: extra,
         );
@@ -251,6 +275,9 @@ class WindowSettings extends ChangeNotifier {
         'closeToTray': _closeToTray,
         'notifications': _notifications,
         'withoutService': _withoutService,
+        'checkUpdates': _checkUpdates,
+        if (updateChecked case final at?) 'updateChecked': at.millisecondsSinceEpoch,
+        if (updateSeen.isNotEmpty) 'updateSeen': updateSeen,
         if (_rulesSeen.isNotEmpty) 'nodeRulesRead': _rulesSeen,
         if (_recentChecks.isNotEmpty)
           'recentChecks': [for (final item in _recentChecks) item.toJson()]

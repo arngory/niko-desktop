@@ -1,11 +1,13 @@
 # Niko's installer on a machine of CI's (an administrator without UAC's question): silent; the service runs and the
 # window reaches it; over itself with a window open; not over a file in use, not on a full disk, not where its service
-# does not start, and the version before runs on each time; as SYSTEM with --updated, the way InstallUpdate starts one; removed with the profiles kept; removed with them.
+# does not start, and the version before runs on each time; as SYSTEM with --updated, the way InstallUpdate starts one; by the service, asked by the window; removed with the profiles kept; removed with them.
 #
-#   packaging\windows\test_installer.ps1 -Setup Niko-x.y.z-x64-setup.exe -Broken Niko-9.9.9-x64-setup.exe
+#   packaging\windows\test_installer.ps1 -Setup Niko-x.y.z-x64-setup.exe -Broken Niko-9.9.9-x64-setup.exe `
+#     -Newer Niko-9.9.8-x64-setup.exe
 #
-# Broken: a newer version whose niko-daemon.exe installs no service (ci.yml makes it).
-param([Parameter(Mandatory)][string]$Setup, [Parameter(Mandatory)][string]$Broken)
+# Broken: a newer version whose niko-daemon.exe installs no service; Newer: one that works (ci.yml makes both).
+param([Parameter(Mandatory)][string]$Setup, [Parameter(Mandatory)][string]$Broken,
+  [Parameter(Mandatory)][string]$Newer)
 $ErrorActionPreference = 'Stop'
 if ($env:CI -ne 'true') { throw 'for CI alone: it installs the service on this machine' }
 $install = Join-Path $env:ProgramFiles 'Niko'
@@ -158,6 +160,33 @@ try {
 }
 if (Test-Path "$install\left-behind.dll") { throw 'the update by SYSTEM did nothing' }
 Test-Installed 'updated by SYSTEM'
+
+# by the service, as the window's settings ask it to: the same version refused, a newer one installed over the window
+function Ask-Update($installer) {
+  $out = Join-Path $temp 'update.out'
+  $err = Join-Path $temp 'update.err'
+  $process = Start-Process -FilePath "$install\niko.exe" -ArgumentList '--install-update', "`"$installer`"" -PassThru `
+    -RedirectStandardOutput $out -RedirectStandardError $err
+  if (-not $process.WaitForExit(120000)) { throw 'the window did not hear from the service of its update' }
+  $said = (Get-Content $out, $err) -join ' '
+  Write-Host "--- niko --install-update: $said"
+  $said
+}
+if ((Ask-Update $Setup) -notmatch 'notNewer') { throw 'the service took the version installed for an update' }
+Test-Installed 'after an update that is not newer'
+Set-Content "$install\left-behind.dll" 'x'
+$window = Start-Process -FilePath "$install\niko.exe" -PassThru
+# the installer ends the windows: what this one said may be cut
+Ask-Update $Newer | Out-Null
+foreach ($i in 1..240) {
+  if ((Get-ItemProperty $key).DisplayVersion -eq '9.9.8' -and -not (Test-Path "$install.old") -and
+    (Get-Service niko-daemon -ErrorAction SilentlyContinue).Status -eq 'Running') { break }
+  Start-Sleep -Milliseconds 500
+}
+if ((Get-ItemProperty $key).DisplayVersion -ne '9.9.8') { throw 'the service did not install the update' }
+if (-not $window.WaitForExit(5000)) { throw 'the old window outlived the update by the service' }
+if (Test-Path "$install\left-behind.dll") { throw 'a file of the version before stayed' }
+Test-Installed 'updated by the service'
 
 # a new user has no such key: the window's `reg add` makes it
 if (-not (Test-Path $run)) { New-Item -Path $run | Out-Null }
