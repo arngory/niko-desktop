@@ -334,6 +334,10 @@ class NikoStrings {
 
   String get logCore => _ru ? 'Журнал ядра' : 'The core\'s log';
   String get logClear => _ru ? 'Очистить журнал' : 'Clear the log';
+  String get logShown => _ru ? 'Что показывать' : 'What is shown';
+  String get logAll => _ru ? 'Все' : 'All';
+  String get logErrors => _ru ? 'Ошибки' : 'Errors';
+  String get logNoErrors => _ru ? 'Ошибок нет' : 'No errors';
   String get logEmpty => _ru ? 'Журнал пуст' : 'The log is empty';
   String get logClearFailed => _ru ? 'Журнал не очищен' : 'The log was not cleared';
   String get logCopy => _ru ? 'Скопировать журнал' : 'Copy the log';
@@ -662,6 +666,9 @@ class NikoStrings {
   String get setProgramsHint => _ru
       ? 'По одной в строке: имя (firefox.exe) или полный путь. Остальные программы идут напрямую или через Niko'
       : 'One a line: a name (firefox.exe) or a full path. The other programs go direct or through Niko';
+  String get programsRunning => _ru ? 'Выбрать из запущенных' : 'Pick from the running ones';
+  String get programsSearch => _ru ? 'Найти программу' : 'Find a program';
+  String get programsNoneFound => _ru ? 'Программ не найдено' : 'No programs found';
   String get setLog => _ru ? 'Журнал' : 'Log';
   String get setLogLevel => _ru ? 'Уровень журнала' : 'Log level';
   String get setAbout => _ru ? 'О программе и обновления' : 'About and updates';
@@ -816,6 +823,16 @@ class NikoStrings {
       : 'The settings\' strategy on this rule\'s direct connections';
   String get ruleApps => _ru ? 'приложения телефона' : 'the phone\'s apps';
   String get ruleOwnJson => _ru ? 'свой JSON' : 'own JSON';
+  String get ruleJson => _ru ? 'Свой JSON' : 'Own JSON';
+  String get ruleJsonHint => _ru
+      ? 'Поля правила sing-box: ложатся поверх полей выше. Пусто — ничего не добавлять'
+      : 'Fields of a sing-box rule, laid over those above. Empty: nothing is added';
+  String get routeThrough => _ru ? 'Профиль' : 'Profile';
+  String routeThroughName(String name) => _ru ? 'Через $name' : 'Through $name';
+  String get rulePickExit => _ru ? 'Через какой профиль' : 'Through which profile';
+  String get rulePickNone => _ru ? 'Профилей не найдено' : 'No profiles found';
+  String get rulePickUnread => _ru ? 'Профили не прочитаны' : 'The profiles were not read';
+  String get blockAds => _ru ? 'Блокировать рекламу' : 'Block ads';
   String get ruleSave => _ru ? 'Сохранить' : 'Save';
   String get ruleCancel => _ru ? 'Отмена' : 'Cancel';
   String get ruleNotSaved => _ru ? 'Правило не сохранено' : 'The rule was not saved';

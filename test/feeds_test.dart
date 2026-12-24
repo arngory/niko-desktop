@@ -347,7 +347,9 @@ void main() {
       await feed.saveLog();
       expect(feed.notice, LogNotice.saved, reason: feed.noticeDetail);
       expect(feed.noticeDetail, endsWith('niko-log-20261117-010203.txt'));
-      expect(utf8.decode(File(feed.noticeDetail).readAsBytesSync()), 'INFO[0000] one\nWARN[0001] two\n');
+      final saved = utf8.decode(File(feed.noticeDetail).readAsBytesSync());
+      expect(saved, startsWith('sing-box 1.14.0-fake\n${Platform.operatingSystem} '));
+      expect(saved, endsWith('\n\nINFO[0000] one\nWARN[0001] two\n'));
 
       final homeless = LogFeed(controller, saveTo: () => null);
       addTearDown(homeless.dispose);
