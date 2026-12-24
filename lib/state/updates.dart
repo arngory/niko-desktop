@@ -121,7 +121,7 @@ class UpdateController extends ChangeNotifier {
       phase == UpdatePhase.idle ||
       phase == UpdatePhase.none ||
       phase == UpdatePhase.saved ||
-      phase == UpdatePhase.found && problem == null;
+      phase == UpdatePhase.found;
 
   /// A newer version the user was not told of on the main screen yet.
   UpdateFound? get news => switch (found) {
@@ -239,6 +239,8 @@ class UpdateController extends ChangeNotifier {
     if (failure == null) {
       _set(UpdatePhase.saved);
     } else {
+      // the daemon's own disk
+      if (failure case GrpcError(code: StatusCode.internal)) failure = const FileSystemException();
       _set(UpdatePhase.found, failure is _Cancelled ? null : failure);
     }
   }
@@ -335,7 +337,8 @@ class UpdateController extends ChangeNotifier {
   static UpdateProblem _problem(Object error) => switch (error) {
     GrpcError(code: StatusCode.dataLoss) => UpdateProblem.signature,
     GrpcError(code: StatusCode.failedPrecondition) => UpdateProblem.anotherUser,
-    GrpcError(code: StatusCode.unavailable || StatusCode.deadlineExceeded) => UpdateProblem.unreached,
+    GrpcError(code: StatusCode.unavailable || StatusCode.deadlineExceeded || StatusCode.permissionDenied) =>
+      UpdateProblem.unreached,
     GrpcError(code: StatusCode.aborted) => UpdateProblem.busy,
     GrpcError(code: StatusCode.resourceExhausted) => UpdateProblem.limited,
     _NoFolder() => UpdateProblem.noFolder,

@@ -126,6 +126,18 @@ void main() {
       await updates.fetch();
       expect((updates.phase, updates.problem), (UpdatePhase.found, UpdateProblem.signature));
 
+      daemon.updateParts = () => Stream.error(const GrpcError.internal('no space left on device'));
+      await updates.fetch();
+      expect((updates.phase, updates.problem), (UpdatePhase.found, UpdateProblem.notWritten));
+      // a failure does not end the window's own questions
+      daemon.status.add(const ServiceState(ServicePhase.started));
+      await pumpEventQueue();
+      final asked = daemon.updateChecks;
+      now = now.add(const Duration(days: 1));
+      link.notifyListeners();
+      await pumpEventQueue();
+      expect(daemon.updateChecks, asked + 1);
+
       final parts = StreamController<UpdatePart>();
       daemon.updateParts = () => parts.stream;
       final fetching = updates.fetch();
