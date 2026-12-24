@@ -716,17 +716,22 @@ class ProfilesFeed extends ChangeNotifier {
     }
   }
 
-  /// Selects a profile: the daemon says SELECTED, and the list follows it.
+  /// Selects a profile: the daemon says SELECTED, and the list follows it. A running connection goes over to it, as on
+  /// the phone ([ConnectionController.switchProfile]); the selected one pressed again does so too, where another runs.
   Future<void> select(int profileId) async {
     final daemon = _link.daemon;
-    if (daemon == null || profileId == selected) return;
-    try {
-      await daemon.select(profileId);
-      error = '';
-    } catch (e) {
-      error = '$e';
-      if (!_disposed) notifyListeners();
+    if (daemon == null) return;
+    if (profileId != selected) {
+      try {
+        await daemon.select(profileId);
+        error = '';
+      } catch (e) {
+        error = '$e';
+        if (!_disposed) notifyListeners();
+        return;
+      }
     }
+    await _link.switchProfile(profileId);
   }
 
   @override
