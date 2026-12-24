@@ -1496,6 +1496,34 @@ void main() {
       expect(find.text('new 90'), findsOneWidget);
     });
 
+    testWidgets('errors alone: the others hidden, new ones as they come', (tester) async {
+      await openLog(tester);
+      daemon.logBatches.add(const LogBatch([
+        LogLine(LogSeverity.info, 'started'),
+        LogLine(LogSeverity.error, 'refused'),
+        LogLine(LogSeverity.warn, 'slow'),
+      ], reset: true));
+      await tester.pump();
+      await tester.pump();
+      await tester.tap(find.text('Ошибки'));
+      await tester.pump();
+      expect(find.text('refused'), findsOneWidget);
+      expect(find.text('started'), findsNothing);
+      expect(find.text('slow'), findsNothing);
+      daemon.logBatches.add(const LogBatch([LogLine(LogSeverity.info, 'later'), LogLine(LogSeverity.fatal, 'over')]));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('over'), findsOneWidget);
+      expect(find.text('later'), findsNothing);
+      daemon.logBatches.add(const LogBatch([LogLine(LogSeverity.info, 'anew')], reset: true));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Ошибок нет'), findsOneWidget);
+      await tester.tap(find.text('Все'));
+      await tester.pump();
+      expect(find.text('anew'), findsOneWidget);
+    });
+
     testWidgets('the NAT tool beside the log: the server typed, the steps, the result in words', (tester) async {
       await openLog(tester);
       expect(find.text('Инструменты'), findsOneWidget);

@@ -334,6 +334,10 @@ class NikoStrings {
 
   String get logCore => _ru ? 'Журнал ядра' : 'The core\'s log';
   String get logClear => _ru ? 'Очистить журнал' : 'Clear the log';
+  String get logShown => _ru ? 'Что показывать' : 'What is shown';
+  String get logAll => _ru ? 'Все' : 'All';
+  String get logErrors => _ru ? 'Ошибки' : 'Errors';
+  String get logNoErrors => _ru ? 'Ошибок нет' : 'No errors';
   String get logEmpty => _ru ? 'Журнал пуст' : 'The log is empty';
   String get logClearFailed => _ru ? 'Журнал не очищен' : 'The log was not cleared';
   String get logCopy => _ru ? 'Скопировать журнал' : 'Copy the log';

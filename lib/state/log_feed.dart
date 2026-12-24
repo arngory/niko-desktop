@@ -38,6 +38,19 @@ class LogFeed extends ChangeNotifier {
   List<LogLine> get lines => _lines;
   var _lines = <LogLine>[];
 
+  /// The lines the screen shows: all of them, or the errors alone.
+  List<LogLine> get shown => errorsOnly ? [for (final line in _lines) if (line.failed) line] : _lines;
+
+  bool get errorsOnly => _errorsOnly;
+  bool _errorsOnly = false;
+  set errorsOnly(bool on) {
+    if (_errorsOnly == on) return;
+    _errorsOnly = on;
+    // another list: its end is shown, as when the log starts over
+    resets++;
+    notifyListeners();
+  }
+
   /// Counts the times the log started over (a clearing, a new subscription): the screen goes back to the end then.
   int resets = 0;
 
@@ -91,7 +104,21 @@ class LogFeed extends ChangeNotifier {
   }
 
   /// The log as text, a line each, for the clipboard.
-  String get text => _lines.map((line) => line.text).join('\n');
+  String get text => shown.map((line) => line.text).join('\n');
+
+  /// What whoever reads a saved log has to know first; no name or address of a profile.
+  String get _about {
+    final connection = _link.connection;
+    return [
+      [
+        if (_link.nikoVersion.isNotEmpty) 'Niko ${_link.nikoVersion}',
+        if (_link.coreVersion.isNotEmpty) 'sing-box ${_link.coreVersion}',
+      ].join(', '),
+      '${Platform.operatingSystem} ${Platform.operatingSystemVersion}',
+      if (connection != null) connection.running ? 'connected, ${connection.mode}' : 'not connected',
+      if (_errorsOnly) 'errors only',
+    ].join('\n');
+  }
 
   void _say(LogNotice what, String detail) {
     notice = what;
@@ -104,10 +131,10 @@ class LogFeed extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Saves the log as it is shown into the user's Downloads.
+  /// Saves the log as it is shown into the user's Downloads, under the versions and the system.
   Future<void> saveLog() => _save(() async {
         final stamp = _now().toIso8601String().replaceAll(RegExp(r'[^0-9T]'), '').replaceFirst('T', '-');
-        return (name: 'niko-log-${stamp.substring(0, stamp.length.clamp(0, 15))}.txt', data: utf8.encode('$text\n'));
+        return (name: 'niko-log-${stamp.substring(0, stamp.length.clamp(0, 15))}.txt', data: utf8.encode('$_about\n\n$text\n'));
       }, LogNotice.saveFailed);
 
   /// Saves the report's archive into the user's Downloads and marks it read.

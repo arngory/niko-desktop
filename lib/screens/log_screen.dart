@@ -123,7 +123,7 @@ class _LogScreenState extends State<LogScreen> {
     final colors = NikoTheme.of(context);
     final strings = NikoStrings.of(Localizations.localeOf(context));
     final feed = widget.feed;
-    final lines = feed.lines;
+    final lines = feed.shown;
     final report = feed.unread.isEmpty ? null : feed.unread.first;
     final notice = switch (feed.notice) {
       LogNotice.none => null,
@@ -142,11 +142,22 @@ class _LogScreenState extends State<LogScreen> {
               child: Text(strings.sectionLog, style: NikoType.title.style(colors.ink)),
             ),
           ),
+          // no room for it beside the buttons in the narrowest window
+          if (MediaQuery.sizeOf(context).width >= 480) ...[
+            NikoSegmented<bool>(
+              label: strings.logShown,
+              choices: [(false, strings.logAll), (true, strings.logErrors)],
+              value: feed.errorsOnly,
+              onChanged: (errors) => feed.errorsOnly = errors,
+              cell: 80,
+            ),
+            const SizedBox(width: NikoSpace.s2),
+          ],
           NikoIconButton(
             icon: NikoIcons.trash,
             label: strings.logClear,
             muted: true,
-            onPressed: lines.isEmpty ? null : feed.clear,
+            onPressed: feed.lines.isEmpty ? null : feed.clear,
           ),
           const SizedBox(width: NikoSpace.s2),
           NikoIconButton(
@@ -191,7 +202,7 @@ class _LogScreenState extends State<LogScreen> {
         child: lines.isEmpty
             ? Padding(
                 padding: const EdgeInsets.all(NikoSpace.s4),
-                child: Text(strings.logEmpty, style: NikoType.code.style(colors.ink2)),
+                child: Text(feed.errorsOnly ? strings.logNoErrors : strings.logEmpty, style: NikoType.code.style(colors.ink2)),
               )
             // the lines can be selected with the pointer and copied with Ctrl+C, as text anywhere
             : DefaultSelectionStyle(

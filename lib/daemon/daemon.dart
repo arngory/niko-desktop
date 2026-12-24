@@ -44,6 +44,12 @@ class LogLine {
 
   final LogSeverity level;
   final String text;
+
+  /// It says that something failed.
+  bool get failed => switch (level) {
+    LogSeverity.panic || LogSeverity.fatal || LogSeverity.error => true,
+    _ => false,
+  };
 }
 
 /// What the log stream brings at a time. [reset]: what was shown before is gone (the first batch, which carries
