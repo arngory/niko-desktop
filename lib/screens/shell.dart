@@ -547,7 +547,8 @@ class _NikoShellState extends State<NikoShell> {
                 listenable: Listenable.merge([_settings, state, widget.desktop?.trayAvailable]),
                 builder: (context, _) => SettingsScreen(
                   proxyOnly: state.private,
-                  withoutService: state.withoutService?.on,
+                  // the portable archive has no service to switch to, and shares its settings with an installed window
+                  withoutService: (state.withoutService?.only ?? true) ? null : state.withoutService!.on,
                   onWithoutService: state.canLeaveDaemon ? _setWithoutService : null,
                   values: _settings,
                   window: widget.settings,

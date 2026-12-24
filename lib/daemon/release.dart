@@ -43,9 +43,9 @@ class ReleaseLink {
 /// file `portable` lies beside it. There is no service for it, so it starts a daemon of its own every time.
 bool portable(String application) => File('${File(application).parent.path}${Platform.pathSeparator}portable').existsSync();
 
-/// The daemon of a release, by this system's way to it, or, [withoutService], the window's own from the start; null
-/// where there is none.
-ReleaseLink? releaseLink({bool withoutService = false}) {
+/// The daemon of a release, by this system's way to it, or, [withoutService], the window's own from the start, or,
+/// [portable], the window's own alone; null where there is none.
+ReleaseLink? releaseLink({bool withoutService = false, bool portable = false}) {
   final api.ClientChannel service;
   if (Platform.isLinux) {
     service = GrpcDaemon.socketChannel(linuxSocket);
@@ -58,7 +58,7 @@ ReleaseLink? releaseLink({bool withoutService = false}) {
   }
   final own = PrivateDaemon.beside(Platform.resolvedExecutable, Platform.environment, windows: Platform.isWindows);
   if (own == null || !File(own.executable).existsSync()) return ReleaseLink(GrpcDaemon(service), null);
-  final way = WithoutService(service, _workerChannel(own), stopOwn: own.stop, on: withoutService);
+  final way = WithoutService(service, _workerChannel(own), stopOwn: own.stop, on: withoutService, only: portable);
   return ReleaseLink(GrpcDaemon(way.channel), way);
 }
 
@@ -69,18 +69,22 @@ api.ClientChannel _workerChannel(WindowsWorker worker) => ClientTransportConnect
 
 /// Which daemon the calls go to: the service's, or the window's own while [on].
 class WithoutService {
-  WithoutService(this._service, this._own, {required this._stopOwn, this._on = false});
+  WithoutService(this._service, this._own, {required this._stopOwn, bool on = false, this.only = false})
+    : _on = on || only;
 
   final api.ClientChannel _service;
   final api.ClientChannel _own;
   final void Function() _stopOwn;
+
+  /// There is no service to go to (the portable archive): always [on], and the window offers no switch.
+  final bool only;
 
   bool _on;
   bool get on => _on;
 
   /// The next calls go to the other daemon; the window's own ends when it is left, its core with it.
   set on(bool value) {
-    if (_on == value) return;
+    if (only || _on == value) return;
     _on = value;
     if (!value) _stopOwn();
   }

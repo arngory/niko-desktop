@@ -54,7 +54,8 @@ Future<void> main(List<String> arguments) async {
   WithoutService? withoutService;
   if (daemon == null) {
     final link = releaseLink(
-      withoutService: portable(Platform.resolvedExecutable) || settings.withoutService || arguments.contains('--without-service'),
+      withoutService: settings.withoutService || arguments.contains('--without-service'),
+      portable: portable(Platform.resolvedExecutable),
     );
     daemon = link?.daemon;
     withoutService = link?.withoutService;

@@ -853,6 +853,42 @@ void main() {
     await tester.pump();
   });
 
+  testWidgets('the portable archive: its own daemon alone, no way to the service and no switch', (tester) async {
+    tester.view.physicalSize = const Size(1100, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final settings = WindowSettings.memory();
+    final channel = ClientChannel('127.0.0.1', port: 9);
+    final way = WithoutService(channel, channel, stopOwn: () {}, only: true);
+    final controller = ConnectionController(daemon: MemoryDaemon(), loadConfig: null, withoutService: way);
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(NikoApp(controller: controller, settings: settings, locale: const Locale('ru')));
+    controller.link = LinkPhase.lost;
+    // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
+    controller.notifyListeners();
+    await tester.pumpAndSettle();
+    expect(find.text('Без службы'), findsNothing);
+    way.on = false;
+    expect((controller.setWithoutService(false), way.on, settings.withoutService), (false, true, false));
+    await tester.tap(find.text('Настройки').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Без службы'), findsNothing);
+    // the same place with a service to go to: the switch is there
+    final installed = ConnectionController(
+      daemon: MemoryDaemon(),
+      loadConfig: null,
+      withoutService: WithoutService(channel, channel, stopOwn: () {}, on: true),
+    );
+    addTearDown(installed.dispose);
+    await tester.pumpWidget(
+      NikoApp(key: UniqueKey(), controller: installed, settings: settings, locale: const Locale('ru')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Настройки').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Без службы'), findsOneWidget);
+  });
+
   testWidgets('no config: said, and the button does nothing', (tester) async {
     await show(tester, withConfig: false);
     await core(tester, ServicePhase.idle);
