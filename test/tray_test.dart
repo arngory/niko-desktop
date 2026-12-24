@@ -1,3 +1,4 @@
+import 'dart:convert' show utf8;
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -203,6 +204,23 @@ void main() {
       await reset();
       expect(runner.tray["profiles"], isEmpty);
       expect(shown(), isEmpty);
+    });
+
+    test('a name of any length or make fits what the runners take', () async {
+      expect(trayName('Home'), 'Home');
+      expect(trayName('я' * 60), 'я' * 60);
+      expect(trayName('я' * 61), '${'я' * 60}…');
+      for (final name in ['e${'\u0301' * 5000}', 'ab${'\u0301' * 5000}', '👩‍👩‍👧' * 500, '\ud800' * 500]) {
+        expect(utf8.encode(trayName(name)).length, lessThan(410));
+      }
+      expect(trayName('ab${'\u0301' * 5000}'), 'a…');
+
+      // the profile that is on has such a name: its state is shown all the same
+      daemon.connection = Connected(running: true, profileId: 3, name: 'e${'\u0301' * 5000}', mode: 'proxy');
+      await core(ServicePhase.started);
+      expect(runner.tray['state'], 'on');
+      expect(utf8.encode(runner.tray['tooltip']! as String).length, lessThan(1024));
+      expect(utf8.encode(runner.tray['header']! as String).length, lessThan(1024));
     });
 
     test('the same view is not sent twice', () async {

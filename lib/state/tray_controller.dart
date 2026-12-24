@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert' show utf8;
 
 import 'package:flutter/widgets.dart' show StringCharacters;
 
@@ -9,10 +10,18 @@ import 'connection_controller.dart';
 import 'tray_profiles.dart';
 import 'window_settings.dart';
 
-/// A profile's name for a line of a menu: a subscription may put anything in it.
+/// A profile's name for a line of a menu: a subscription may put anything in it, one character of hundreds of marks
+/// too. The runners refuse a view with a text over 1024 bytes whole, and the tray would go on showing the state before.
 String trayName(String name) {
   final line = name.replaceAll(RegExp(r'[\x00-\x1f\x7f\u2028\u2029]+'), ' ').trim();
-  return line.characters.length <= 60 ? line : '${line.characters.take(59)}…';
+  final out = StringBuffer();
+  var count = 0, bytes = 0;
+  for (final character in line.characters) {
+    bytes += utf8.encode(character).length;
+    if (++count > 60 || bytes > 400) return '$out…';
+    out.write(character);
+  }
+  return '$out';
 }
 
 /// The tray beside the window (D-TRAY): its icon and menu follow the [controller] as the main screen does, its Connect
@@ -120,7 +129,7 @@ class TrayController {
   // the profile the core runs where the daemon names it: its name only
   String _profileName() {
     final connection = controller.connection;
-    return connection != null && connection.named ? connection.name : '';
+    return connection != null && connection.named ? trayName(connection.name) : '';
   }
 
   // the mode the core runs in where the daemon says it, else the one the button would connect in
