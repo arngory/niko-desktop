@@ -21,6 +21,7 @@ import '../ui/fields.dart';
 import '../ui/icons.dart';
 import '../ui/list.dart';
 import '../ui/pressable.dart';
+import '../screens/programs_picker.dart';
 import 'lan_password.dart';
 import 'setting_values.dart';
 
@@ -1080,6 +1081,10 @@ class _ValueDialogState extends State<_ValueDialog> {
               onChanged: (v) => _texts[key] = v,
             ),
             const SizedBox(height: NikoSpace.s4),
+            if (key == 'programs') ...[
+              ProgramsPicker(text: _texts[key]!, strings: s, onChanged: (v) => setState(() => _texts[key] = v)),
+              const SizedBox(height: NikoSpace.s4),
+            ],
           ],
           if (dialog.strategies)
             for (final (key, label) in [

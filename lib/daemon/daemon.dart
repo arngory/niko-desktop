@@ -44,6 +44,12 @@ class LogLine {
 
   final LogSeverity level;
   final String text;
+
+  /// It says that something failed.
+  bool get failed => switch (level) {
+    LogSeverity.panic || LogSeverity.fatal || LogSeverity.error => true,
+    _ => false,
+  };
 }
 
 /// What the log stream brings at a time. [reset]: what was shown before is gone (the first batch, which carries
@@ -1068,6 +1074,7 @@ class RuleRow {
     int? outbound,
     List<String>? programs,
     bool? dpiBypass,
+    String? config,
   }) =>
       RuleRow(
         id: id,
@@ -1084,7 +1091,7 @@ class RuleRow {
         outbound: outbound ?? this.outbound,
         programs: programs ?? this.programs,
         dpiBypass: dpiBypass ?? this.dpiBypass,
-        config: config,
+        config: config ?? this.config,
         packages: packages,
       );
 }

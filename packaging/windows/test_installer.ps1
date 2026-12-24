@@ -120,7 +120,10 @@ Test-Installed 'after a service that does not start'
 # an installer cut short in the middle: a piece in the place of the version set aside, which is what stays
 Stop-Service niko-daemon
 Get-Process niko-daemon -ErrorAction SilentlyContinue | Wait-Process -Timeout 20
-Rename-Item $install "$install.old"
+# Windows lets go of the files of a program that has just ended a moment later
+foreach ($i in 1..40) {
+  try { Rename-Item $install "$install.old"; break } catch { if ($i -eq 40) { throw }; Start-Sleep -Milliseconds 500 }
+}
 New-Item -ItemType Directory $install | Out-Null
 Set-Content "$install\piece.dll" 'x'
 Set-Content "$install.unfinished" ''

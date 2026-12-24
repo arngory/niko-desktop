@@ -22,6 +22,9 @@ class RulesFeed extends ChangeNotifier {
   List<RuleRow> rules = const [];
   RuleSetStatus ruleSets = const RuleSetStatus();
 
+  /// The names of the profiles the rules go through, by their ids; a profile deleted since has none.
+  Map<int, String> exitNames = const {};
+
   /// The store has been read once since the section was shown: an empty list is empty, not unread.
   bool loaded = false;
 
@@ -100,7 +103,17 @@ class RulesFeed extends ChangeNotifier {
     if (!all && change.kind != StoreKind.rules && change.kind != StoreKind.ruleSets) return;
     try {
       // a rule names its rule-sets: a change of the rules changes them too
-      if (all || change.kind == StoreKind.rules) rules = await daemon.rules();
+      if (all || change.kind == StoreKind.rules) {
+        final next = await daemon.rules();
+        final ids = {for (final r in next) if (r.outbound > 0) r.outbound};
+        exitNames = ids.isEmpty
+            ? const {}
+            : {
+                for (final p in await daemon.profiles())
+                  if (ids.contains(p.id)) p.id: p.name,
+              };
+        rules = next;
+      }
       ruleSets = await daemon.ruleSets();
       loaded = true;
       error = '';
@@ -165,6 +178,44 @@ class RulesFeed extends ChangeNotifier {
     } catch (e) {
       return daemonError(e);
     }
+  }
+
+  /// The profiles a rule may go through, by their groups; the daemon's refusal is thrown.
+  Future<List<(GroupRow, List<ProfileRow>)>> exits() async {
+    final daemon = _link.daemon;
+    if (daemon == null) return const [];
+    final profiles = await daemon.profiles();
+    return [
+      for (final group in await daemon.groups())
+        if (profiles.where((p) => p.groupId == group.id).toList() case final own when own.isNotEmpty) (group, own),
+    ];
+  }
+
+  /// The list of ads' domains, of the same source as the Russian preset's.
+  static const adsList = 'srs:https://raw.githubusercontent.com/runetfreedom/russia-v2ray-rules-dat/release/sing-box/'
+      'rule-set-geosite/geosite-category-ads-all.srs';
+
+  /// A rule of the list of ads is there already, whoever made it.
+  bool get blocksAds => rules.any((r) => r.domains.contains('category-ads-all'));
+
+  /// Blocks ads: a rule ahead of the others, for one below a rule that takes the same names would never be asked; then
+  /// its list downloaded.
+  Future<void> blockAds({required String name}) async {
+    final daemon = _link.daemon;
+    if (daemon == null || updating || blocksAds) return;
+    updating = true;
+    if (!_disposed) notifyListeners();
+    final first = rules.firstOrNull?.id ?? 0;
+    final saved = await _ask((d) async {
+      final rule = await d.saveRule(RuleRow(name: name, domains: adsList, outbound: RuleOutbound.block));
+      if (first != 0) await d.moveRules([rule.id], before: first);
+    });
+    if (!saved) {
+      updating = false;
+      if (!_disposed) notifyListeners();
+      return;
+    }
+    await _update(daemon, const [adsList]);
   }
 
   /// Turns a rule on or off.
