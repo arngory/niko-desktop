@@ -199,7 +199,8 @@ class Info extends $pb.GeneratedMessage {
   /// nodes (their import by invite with its PIN, ListNodes, DeleteNode, Refresh of a node, their profiles in Connect);
   /// 12: the profiles' tests (TestProfiles, Profile.test); 13: Ping, the setting icmp_through_node; 14: Trace, Ping's
   /// ttl; 15: the local forwards (the setting forwards); 16: TestConnection and ExitAddress; 17: the rules a node's
-  /// subscription enforces (GetNodeRules, CheckNodeRules), the node's remote API for its admin (NodeAdminCall)
+  /// subscription enforces (GetNodeRules, CheckNodeRules), the node's remote API for its admin (NodeAdminCall); 18: the
+  /// settings connection_test_url, honest_connect and the tunnels' resolvers, Connection.honest_off
   @$pb.TagNumber(4)
   $core.int get api => $_getIZ(3);
   @$pb.TagNumber(4)
@@ -242,12 +243,14 @@ class Connection extends $pb.GeneratedMessage {
     $fixnum.Int64? profileId,
     $core.String? name,
     $core.String? mode,
+    $core.String? honestOff,
   }) {
     final result = Connection._();
     if (running != null) result.running = running;
     if (profileId != null) result.profileId = profileId;
     if (name != null) result.name = name;
     if (mode != null) result.mode = mode;
+    if (honestOff != null) result.honestOff = honestOff;
     return result;
   }
 
@@ -268,6 +271,7 @@ class Connection extends $pb.GeneratedMessage {
     ..aInt64(2, _omitFieldNames ? '' : 'profileId')
     ..aOS(3, _omitFieldNames ? '' : 'name')
     ..aOS(4, _omitFieldNames ? '' : 'mode')
+    ..aOS(5, _omitFieldNames ? '' : 'honestOff')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -331,6 +335,19 @@ class Connection extends $pb.GeneratedMessage {
   $core.bool hasMode() => $_has(3);
   @$pb.TagNumber(4)
   void clearMode() => $_clearField(4);
+
+  /// with honest_connect on in the config that runs: "" where it holds, else why not: NODE (the node has no niko-ack),
+  /// STACK (the TUN's stack is not gVisor), PROXY_MODE (names in the rules, in proxy mode), FAKE_DNS_OFF, PRIVATE_DNS,
+  /// CUSTOM_JSON (the user's JSON changes the DNS or the sniffing), PROTOCOL_RULE, SYSTEM_DNS (the node's rules by
+  /// name beside the system's own DNS). Absent where it was off
+  @$pb.TagNumber(5)
+  $core.String get honestOff => $_getSZ(4);
+  @$pb.TagNumber(5)
+  set honestOff($core.String value) => $_setString(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasHonestOff() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearHonestOff() => $_clearField(5);
 }
 
 class PingRequest extends $pb.GeneratedMessage {
@@ -3766,6 +3783,10 @@ class Settings extends $pb.GeneratedMessage {
     $core.String? dpiDirectCustom,
     $core.bool? icmpThroughNode,
     $core.String? forwards,
+    $core.String? connectionTestUrl,
+    $core.bool? honestConnect,
+    $core.String? raycontrolDnsttResolver,
+    $core.String? raycontrolMasterDnsResolvers,
   }) {
     final result = Settings._();
     if (serviceMode != null) result.serviceMode = serviceMode;
@@ -3808,6 +3829,12 @@ class Settings extends $pb.GeneratedMessage {
     if (dpiDirectCustom != null) result.dpiDirectCustom = dpiDirectCustom;
     if (icmpThroughNode != null) result.icmpThroughNode = icmpThroughNode;
     if (forwards != null) result.forwards = forwards;
+    if (connectionTestUrl != null) result.connectionTestUrl = connectionTestUrl;
+    if (honestConnect != null) result.honestConnect = honestConnect;
+    if (raycontrolDnsttResolver != null)
+      result.raycontrolDnsttResolver = raycontrolDnsttResolver;
+    if (raycontrolMasterDnsResolvers != null)
+      result.raycontrolMasterDnsResolvers = raycontrolMasterDnsResolvers;
     return result;
   }
 
@@ -3856,6 +3883,11 @@ class Settings extends $pb.GeneratedMessage {
     ..aOS(30, _omitFieldNames ? '' : 'dpiDirectCustom')
     ..aOB(31, _omitFieldNames ? '' : 'icmpThroughNode')
     ..aOS(32, _omitFieldNames ? '' : 'forwards')
+    ..aOS(33, _omitFieldNames ? '' : 'connectionTestURL',
+        protoName: 'connection_test_url')
+    ..aOB(34, _omitFieldNames ? '' : 'honestConnect')
+    ..aOS(35, _omitFieldNames ? '' : 'raycontrolDnsttResolver')
+    ..aOS(36, _omitFieldNames ? '' : 'raycontrolMasterDnsResolvers')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -4217,6 +4249,51 @@ class Settings extends $pb.GeneratedMessage {
   $core.bool hasForwards() => $_has(31);
   @$pb.TagNumber(32)
   void clearForwards() => $_clearField(32);
+
+  /// the address the connection's test asks (TestConnection, the profiles' URL test, the watchdog), http:// or https://
+  @$pb.TagNumber(33)
+  $core.String get connectionTestUrl => $_getSZ(32);
+  @$pb.TagNumber(33)
+  set connectionTestUrl($core.String value) => $_setString(32, value);
+  @$pb.TagNumber(33)
+  $core.bool hasConnectionTestUrl() => $_has(32);
+  @$pb.TagNumber(33)
+  void clearConnectionTestUrl() => $_clearField(33);
+
+  /// honest connect: a program's connection is told open only once the node has reached its destination, where the
+  /// node says it has (niko-ack) and nothing in the config needs the connection's first bytes. Connection.honest_off
+  /// tells whether it holds
+  @$pb.TagNumber(34)
+  $core.bool get honestConnect => $_getBF(33);
+  @$pb.TagNumber(34)
+  set honestConnect($core.bool value) => $_setBool(33, value);
+  @$pb.TagNumber(34)
+  $core.bool hasHonestConnect() => $_has(33);
+  @$pb.TagNumber(34)
+  void clearHonestConnect() => $_clearField(34);
+
+  /// the resolvers of the DNS tunnels whose link leaves them to the client, taken by the next Connect: dnstt's, "auto"
+  /// (the default one) or https://…, tls://host, tcp://host, udp://host; and MasterDnsVPN's and slipstream's, "auto"
+  /// (the computer's own and the signed lists') or addresses, a line each (slipstream takes the first four that are
+  /// exact)
+  @$pb.TagNumber(35)
+  $core.String get raycontrolDnsttResolver => $_getSZ(34);
+  @$pb.TagNumber(35)
+  set raycontrolDnsttResolver($core.String value) => $_setString(34, value);
+  @$pb.TagNumber(35)
+  $core.bool hasRaycontrolDnsttResolver() => $_has(34);
+  @$pb.TagNumber(35)
+  void clearRaycontrolDnsttResolver() => $_clearField(35);
+
+  @$pb.TagNumber(36)
+  $core.String get raycontrolMasterDnsResolvers => $_getSZ(35);
+  @$pb.TagNumber(36)
+  set raycontrolMasterDnsResolvers($core.String value) =>
+      $_setString(35, value);
+  @$pb.TagNumber(36)
+  $core.bool hasRaycontrolMasterDnsResolvers() => $_has(35);
+  @$pb.TagNumber(36)
+  void clearRaycontrolMasterDnsResolvers() => $_clearField(36);
 }
 
 class SettingsUpdate extends $pb.GeneratedMessage {
