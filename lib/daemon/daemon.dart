@@ -539,7 +539,7 @@ class RouteVerdict {
 }
 
 /// What a change of the daemon's store is of (NikoService.Watch).
-enum StoreKind { other, profiles, groups, selected, settings, task, rules, ruleSets, nodes, tests, nodeRules, connection }
+enum StoreKind { other, profiles, groups, selected, settings, task, rules, ruleSets, nodes, tests, nodeRules, connection, traffic }
 
 /// A change of the daemon's store (NikoService.Watch): what it is of and the ids it touched, added, changed or
 /// removed (none: all of that kind). [reset]: the first change, and one after changes were lost: all that is shown is
@@ -947,6 +947,8 @@ class ProfileRow {
     required this.name,
     required this.address,
     this.test,
+    this.up = 0,
+    this.down = 0,
   });
 
   final int id;
@@ -960,6 +962,10 @@ class ProfileRow {
 
   /// Its last test (NikoService.TestProfiles, D-MAIN-12); null: never tested.
   final ProfileTest? test;
+
+  /// The bytes that went through it, until they are forgotten (API 22).
+  final int up;
+  final int down;
 }
 
 /// How a profile's test went (NikoService's ProfileTest.Status, the app's ProxyEntity.status).
@@ -1343,6 +1349,9 @@ abstract interface class Daemon {
 
   /// Deletes a group and its profiles (NikoService.DeleteGroup); not the ungrouped one (FAILED_PRECONDITION).
   Future<void> deleteGroup(int id);
+
+  /// Forgets the traffic of a group's profiles (NikoService.ClearTraffic, API 22).
+  Future<void> clearTraffic(int groupId);
 
   /// The selected profile's id; 0: none (NikoService.GetSelected).
   Future<int> selected();
@@ -1977,6 +1986,7 @@ class GrpcDaemon implements Daemon {
             niko.Change_Kind.TESTS => StoreKind.tests,
             niko.Change_Kind.NODE_RULES => StoreKind.nodeRules,
             niko.Change_Kind.CONNECTION => StoreKind.connection,
+            niko.Change_Kind.TRAFFIC => StoreKind.traffic,
             _ => StoreKind.other,
           },
           ids: List.unmodifiable(change.ids.map((id) => id.toInt())),
@@ -1996,6 +2006,8 @@ class GrpcDaemon implements Daemon {
           name: p.name,
           address: p.address,
           test: p.hasTest() ? _test(p.test) : null,
+          up: p.up.toInt(),
+          down: p.down.toInt(),
         ),
       ),
     );
@@ -2133,6 +2145,10 @@ class GrpcDaemon implements Daemon {
   Future<void> deleteGroup(int id) => _niko.deleteGroup(niko.GroupId(id: Int64(id)), options: _short);
 
   @override
+  Future<void> clearTraffic(int groupId) =>
+      _niko.clearTraffic(niko.GroupId(id: Int64(groupId)), options: _short);
+
+  @override
   Future<int> selected() async => (await _niko.getSelected(niko.Empty(), options: _short)).id.toInt();
 
   @override
@@ -2146,6 +2162,8 @@ class GrpcDaemon implements Daemon {
         name: p.name,
         address: p.address,
         test: p.hasTest() ? _test(p.test) : null,
+        up: p.up.toInt(),
+        down: p.down.toInt(),
       );
 
   @override

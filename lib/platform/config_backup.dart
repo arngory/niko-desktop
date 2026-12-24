@@ -45,6 +45,7 @@ const carriedSettings = <String, SettingKind>{
   'raycontrolDnsttResolver': SettingKind.text,
   'raycontrolMasterDnsResolvers': SettingKind.text,
   'raycontrolAutoSwitch': SettingKind.flag,
+  'profileTrafficStatistics': SettingKind.flag,
 };
 
 const _sinceApi18 = {'connectionTestURL', 'honestConnect', 'raycontrolDnsttResolver', 'raycontrolMasterDnsResolvers'};
@@ -283,13 +284,15 @@ Future<(Map<String, Object?>, BackupWritten)> buildBackup(Daemon daemon, {DateTi
   }
 
   final current = await daemon.settings();
+  final countsTraffic = (await daemon.nikoInfo()).api >= 22;
   final settings = <String, Object>{
     for (final MapEntry(:key, :value) in carriedSettings.entries)
       // an empty test address is a daemon's that has no such setting: it would be refused
       // and one that does not tell how a group's profile is chosen does not move by itself: its «off» is no choice
       if (_fits(value, current[key]) &&
           !(_sinceApi18.contains(key) && current['connectionTestURL'] == '') &&
-          !(key == 'raycontrolAutoSwitch' && !since19))
+          !(key == 'raycontrolAutoSwitch' && !since19) &&
+          !(key == 'profileTrafficStatistics' && !countsTraffic))
         key: current[key]!,
   };
 

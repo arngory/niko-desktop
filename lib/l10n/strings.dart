@@ -643,6 +643,12 @@ class NikoStrings {
   String get setIpv6Only => _ru ? 'Только' : 'Only';
   String get setInsecure => _ru ? 'Не проверять сертификаты' : 'Do not check certificates';
   String get setDangerous => _ru ? 'Опасно' : 'Dangerous';
+  String get setProfileTraffic => _ru ? 'Трафик по профилям' : 'Traffic of each profile';
+  String get setProfileTrafficSub => _ru
+      ? 'Считать, сколько прошло через каждый профиль. Счётчики хранятся только на этом компьютере'
+      : 'Count what goes through each profile. The counts stay on this computer';
+  String groupTraffic(String traffic) => _ru ? 'Трафик группы: $traffic' : 'The group\'s traffic: $traffic';
+  String get groupTrafficClear => _ru ? 'Сбросить' : 'Reset';
   String get setAutoSwitch => _ru ? 'Автосмена способов' : 'Switch ways automatically';
   String get setAutoSwitchSub => _ru
       ? 'Если способ узла перестал работать, подключится другой его способ, который работает'

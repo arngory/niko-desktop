@@ -503,6 +503,14 @@ class NikoServiceClient extends $grpc.Client {
         options: options);
   }
 
+  /// Forgets the traffic of a group's profiles (Profile.up and down); Watch says TRAFFIC. NOT_FOUND (22).
+  $grpc.ResponseFuture<$0.Empty> clearTraffic(
+    $0.GroupId request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$clearTraffic, request, options: options);
+  }
+
   // method descriptors
 
   static final _$getInfo = $grpc.ClientMethod<$0.GetInfoRequest, $0.Info>(
@@ -677,6 +685,10 @@ class NikoServiceClient extends $grpc.Client {
       '/niko.v1.NikoService/CheckNode',
       ($0.NodeId value) => value.writeToBuffer(),
       $0.NodeCheck.fromBuffer);
+  static final _$clearTraffic = $grpc.ClientMethod<$0.GroupId, $0.Empty>(
+      '/niko.v1.NikoService/ClearTraffic',
+      ($0.GroupId value) => value.writeToBuffer(),
+      $0.Empty.fromBuffer);
 }
 
 @$pb.GrpcServiceName('niko.v1.NikoService')
@@ -966,6 +978,13 @@ abstract class NikoServiceBase extends $grpc.Service {
         true,
         ($core.List<$core.int> value) => $0.NodeId.fromBuffer(value),
         ($0.NodeCheck value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.GroupId, $0.Empty>(
+        'ClearTraffic',
+        clearTraffic_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) => $0.GroupId.fromBuffer(value),
+        ($0.Empty value) => value.writeToBuffer()));
   }
 
   $async.Future<$0.Info> getInfo_Pre($grpc.ServiceCall $call,
@@ -1283,4 +1302,12 @@ abstract class NikoServiceBase extends $grpc.Service {
 
   $async.Stream<$0.NodeCheck> checkNode(
       $grpc.ServiceCall call, $0.NodeId request);
+
+  $async.Future<$0.Empty> clearTraffic_Pre(
+      $grpc.ServiceCall $call, $async.Future<$0.GroupId> $request) async {
+    return clearTraffic($call, await $request);
+  }
+
+  $async.Future<$0.Empty> clearTraffic(
+      $grpc.ServiceCall call, $0.GroupId request);
 }

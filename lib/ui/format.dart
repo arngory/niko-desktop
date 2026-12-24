@@ -67,3 +67,6 @@ String formatRecent(DateTime at, DateTime now, {required String today, required 
   if (atDay == DateTime(localNow.year, localNow.month, localNow.day - 1)) return '$yesterday, $hm';
   return formatMoment(at);
 }
+
+/// What went both ways.
+String formatTraffic(int up, int down) => '↓ ${formatBytes(down)} ↑ ${formatBytes(up)}';

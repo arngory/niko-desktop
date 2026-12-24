@@ -189,7 +189,8 @@ class ProfilesFeed extends ChangeNotifier {
       if (all ||
           change.kind == StoreKind.profiles ||
           change.kind == StoreKind.groups ||
-          change.kind == StoreKind.tests) {
+          change.kind == StoreKind.tests ||
+          change.kind == StoreKind.traffic) {
         // a group chosen meanwhile (a subscription's import shows its group) reads its own
         final shown = groupId;
         final read = shown == 0 ? const <ProfileRow>[] : await daemon.profiles(groupId: shown);
@@ -474,6 +475,23 @@ class ProfilesFeed extends ChangeNotifier {
     }
     refreshingAll = false;
     _notice(failed.isEmpty ? TaskResult(line: done(count)) : TaskResult(code: 2, error: failed.join('; ')));
+  }
+
+  /// The daemon's API that counts the profiles' traffic (Profile.up, ClearTraffic).
+  static const trafficApi = 22;
+  bool get countsTraffic => _link.nikoApi >= trafficApi;
+
+  /// Forgets the traffic of the group shown.
+  Future<void> clearTraffic() async {
+    final daemon = _link.daemon;
+    if (daemon == null || groupId == 0) return;
+    try {
+      await daemon.clearTraffic(groupId);
+      error = '';
+    } catch (e) {
+      error = daemonError(e);
+    }
+    if (!_disposed) notifyListeners();
   }
 
   /// The daemon's API that chooses the best profile of a group (Group.auto_select).

@@ -153,6 +153,10 @@ void main() {
       daemon.settingValues['raycontrolAutoSwitch'] = false;
       Future<Map<String, Object?>> written() async => (await buildBackup(daemon)).$1;
       expect((await written())['settings'], isNot(contains('raycontrolAutoSwitch')));
+      daemon.settingValues['profileTrafficStatistics'] = false;
+      expect((await written())['settings'], isNot(contains('profileTrafficStatistics')));
+      daemon.api = 22;
+      expect((await written())['settings'], containsPair('profileTrafficStatistics', false));
       expect(jsonEncode(await written()), isNot(contains('autoSelect')));
 
       daemon.groupRows = [

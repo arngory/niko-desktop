@@ -608,7 +608,8 @@ class Info extends $pb.GeneratedMessage {
   /// subscription enforces (GetNodeRules, CheckNodeRules), the node's remote API for its admin (NodeAdminCall); 18: the
   /// settings connection_test_url, honest_connect and the tunnels' resolvers, Connection.honest_off; 19: the choice of
   /// a group's best profile (Group.auto_select, Connection.auto_select), the setting raycontrol_auto_switch; 20:
-  /// the window's updates (CheckUpdate, FetchUpdate)
+  /// the window's updates (CheckUpdate, FetchUpdate); 21: the check of a node's channel (CheckNode); 22: the profiles'
+  /// traffic (Profile.up and down, ClearTraffic), the setting profile_traffic_statistics
   @$pb.TagNumber(4)
   $core.int get api => $_getIZ(3);
   @$pb.TagNumber(4)
@@ -3913,6 +3914,8 @@ class Profile extends $pb.GeneratedMessage {
     $core.String? beanJson,
     $core.String? nodeId,
     ProfileTest? test,
+    $fixnum.Int64? up,
+    $fixnum.Int64? down,
   }) {
     final result = Profile._();
     if (id != null) result.id = id;
@@ -3924,6 +3927,8 @@ class Profile extends $pb.GeneratedMessage {
     if (beanJson != null) result.beanJson = beanJson;
     if (nodeId != null) result.nodeId = nodeId;
     if (test != null) result.test = test;
+    if (up != null) result.up = up;
+    if (down != null) result.down = down;
     return result;
   }
 
@@ -3950,6 +3955,8 @@ class Profile extends $pb.GeneratedMessage {
     ..aOS(9, _omitFieldNames ? '' : 'nodeId')
     ..aOM<ProfileTest>(10, _omitFieldNames ? '' : 'test',
         subBuilder: ProfileTest.$_createMessage)
+    ..aInt64(11, _omitFieldNames ? '' : 'up')
+    ..aInt64(12, _omitFieldNames ? '' : 'down')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -4059,6 +4066,26 @@ class Profile extends $pb.GeneratedMessage {
   void clearTest() => $_clearField(10);
   @$pb.TagNumber(10)
   ProfileTest ensureTest() => $_ensure(8);
+
+  /// the bytes that went through the core to its outbound and back since it is here, until ClearTraffic: as the core
+  /// hands them over, without the protocol's own. In a group's choice each profile has its own (22)
+  @$pb.TagNumber(11)
+  $fixnum.Int64 get up => $_getI64(9);
+  @$pb.TagNumber(11)
+  set up($fixnum.Int64 value) => $_setInt64(9, value);
+  @$pb.TagNumber(11)
+  $core.bool hasUp() => $_has(9);
+  @$pb.TagNumber(11)
+  void clearUp() => $_clearField(11);
+
+  @$pb.TagNumber(12)
+  $fixnum.Int64 get down => $_getI64(10);
+  @$pb.TagNumber(12)
+  set down($fixnum.Int64 value) => $_setInt64(10, value);
+  @$pb.TagNumber(12)
+  $core.bool hasDown() => $_has(10);
+  @$pb.TagNumber(12)
+  void clearDown() => $_clearField(12);
 }
 
 class TestRequest extends $pb.GeneratedMessage {
@@ -4524,6 +4551,7 @@ class Settings extends $pb.GeneratedMessage {
     $core.String? raycontrolDnsttResolver,
     $core.String? raycontrolMasterDnsResolvers,
     $core.bool? raycontrolAutoSwitch,
+    $core.bool? profileTrafficStatistics,
   }) {
     final result = Settings._();
     if (serviceMode != null) result.serviceMode = serviceMode;
@@ -4574,6 +4602,8 @@ class Settings extends $pb.GeneratedMessage {
       result.raycontrolMasterDnsResolvers = raycontrolMasterDnsResolvers;
     if (raycontrolAutoSwitch != null)
       result.raycontrolAutoSwitch = raycontrolAutoSwitch;
+    if (profileTrafficStatistics != null)
+      result.profileTrafficStatistics = profileTrafficStatistics;
     return result;
   }
 
@@ -4628,6 +4658,7 @@ class Settings extends $pb.GeneratedMessage {
     ..aOS(35, _omitFieldNames ? '' : 'raycontrolDnsttResolver')
     ..aOS(36, _omitFieldNames ? '' : 'raycontrolMasterDnsResolvers')
     ..aOB(37, _omitFieldNames ? '' : 'raycontrolAutoSwitch')
+    ..aOB(38, _omitFieldNames ? '' : 'profileTrafficStatistics')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -5045,6 +5076,16 @@ class Settings extends $pb.GeneratedMessage {
   $core.bool hasRaycontrolAutoSwitch() => $_has(36);
   @$pb.TagNumber(37)
   void clearRaycontrolAutoSwitch() => $_clearField(37);
+
+  /// the traffic of each profile is counted (Profile.up). On by default
+  @$pb.TagNumber(38)
+  $core.bool get profileTrafficStatistics => $_getBF(37);
+  @$pb.TagNumber(38)
+  set profileTrafficStatistics($core.bool value) => $_setBool(37, value);
+  @$pb.TagNumber(38)
+  $core.bool hasProfileTrafficStatistics() => $_has(37);
+  @$pb.TagNumber(38)
+  void clearProfileTrafficStatistics() => $_clearField(38);
 }
 
 class SettingsUpdate extends $pb.GeneratedMessage {

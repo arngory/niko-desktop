@@ -52,12 +52,16 @@ class SettingsScreen extends StatefulWidget {
     this.trayAvailable,
     this.honestOff,
     this.switchesWays = false,
+    this.countsTraffic = false,
     this.updates,
     this.openAbout = false,
   });
 
   /// The daemon moves from a node's profile that stopped working to another of it (API 19).
   final bool switchesWays;
+
+  /// The daemon counts the profiles' traffic.
+  final bool countsTraffic;
 
   /// The window's own updates (О программе); null: this copy has none.
   final UpdateController? updates;
@@ -563,6 +567,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           _choice('ipv6Mode', _s.setIpv6,
               [('0', _s.setIpv6Off), ('1', _s.setIpv6On), ('2', _s.setIpv6Prefer), ('3', _s.setIpv6Only)], cell: 84),
           if (widget.switchesWays) _switch('raycontrolAutoSwitch', _s.setAutoSwitch, sub: _s.setAutoSwitchSub),
+          if (widget.countsTraffic)
+            _switch('profileTrafficStatistics', _s.setProfileTraffic, sub: _s.setProfileTrafficSub),
           _switch('globalAllowInsecure', _s.setInsecure, sub: _s.setDangerous),
           // a daemon before API 18 has no such setting, nor honest connect and the tunnels' resolvers
           if (_since18)
@@ -1188,6 +1194,7 @@ String _settingLabel(NikoStrings s, String key) => switch (key) {
       'raycontrolMasterDnsResolvers' => s.setMasterDnsResolvers,
       'honestConnect' => s.setHonest,
       'raycontrolAutoSwitch' => s.setAutoSwitch,
+      'profileTrafficStatistics' => s.setProfileTraffic,
       _ => key,
     };
 

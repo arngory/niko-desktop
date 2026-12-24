@@ -386,6 +386,10 @@ class MemoryDaemon implements Daemon {
   }
 
   @override
+  Future<void> clearTraffic(int groupId) async => trafficCleared.add(groupId);
+  final trafficCleared = <int>[];
+
+  @override
   Future<void> checkNodeRules() async => ruleChecks++;
 
   @override
@@ -2116,6 +2120,47 @@ void main() {
     await settle();
     expect(daemon.nodesDeleted, ['n1']);
     expect(find.text('Домашний узел'), findsNothing);
+  });
+
+  testWidgets('Узлы: the traffic of each profile and of the group, followed, and forgotten on a press', (tester) async {
+    await show(tester, brightness: Brightness.light, api: 22);
+    await core(tester, ServicePhase.idle);
+    Future<void> settle() async {
+      for (var i = 0; i < 10; i++) {
+        await tester.pump();
+      }
+    }
+
+    void carried(int up, int down) => daemon.profileRows = [
+          ProfileRow(id: 4, groupId: 1, order: 1, type: 'naive', name: 'Хельсинки', address: '203.0.113.7:443', up: up, down: down),
+          const ProfileRow(id: 5, groupId: 1, order: 2, type: 'socks', name: 'Рига', address: 'a-very-long-name-of-a-server.example.com:1080', up: 1536, down: 5 << 30),
+          const ProfileRow(id: 6, groupId: 1, order: 3, type: 'socks', name: 'Новый', address: '192.0.2.9:1080'),
+        ];
+    daemon.groupRows = [const GroupRow(id: 1, name: '', ungrouped: true, profiles: 3)];
+    carried(0, 0);
+    daemon.storeEvents.add(const StoreChange(revision: 98, reset: true));
+    await tester.tap(find.text('Узлы'));
+    await settle();
+    expect(find.text('↓ 5.0 GB ↑ 1.5 KB'), findsOneWidget);
+    carried(12 << 20, 340 << 20);
+    daemon.storeEvents.add(const StoreChange(revision: 99, kind: StoreKind.traffic, ids: [4]));
+    await settle();
+    expect(find.text('↓ 340 MB ↑ 12 MB'), findsOneWidget);
+    expect(find.textContaining('↑'), findsNWidgets(3), reason: 'nothing of a profile that carried nothing');
+    expect(find.text('Трафик группы: ↓ 5.3 GB ↑ 12 MB'), findsOneWidget);
+    await picture('profiles_traffic_light');
+    await tester.tap(find.text('Сбросить'));
+    await settle();
+    expect(daemon.trafficCleared, [1]);
+
+    daemon.settingValues['profileTrafficStatistics'] = true;
+    await tester.tap(find.text('Настройки'));
+    await settle();
+    await tester.ensureVisible(find.text('Трафик по профилям'));
+    await settle();
+    await tester.tap(find.text('Трафик по профилям'));
+    await settle();
+    expect(daemon.settingsChanged.last, {'profileTrafficStatistics': false});
   });
 
   testWidgets("Узлы: the check of a node's channel, asked for after a word of who sees it", (tester) async {

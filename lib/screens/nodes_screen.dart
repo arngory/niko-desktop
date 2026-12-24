@@ -202,6 +202,10 @@ class NodesScreen extends StatelessWidget {
             const SizedBox(height: NikoSpace.s2),
             _CleanBar(key: ValueKey('clean-${feed.groupId}'), feed: feed, strings: strings),
           ],
+          if (linked && feed.profiles.any((p) => p.up + p.down > 0)) ...[
+            const SizedBox(height: NikoSpace.s2),
+            _TrafficBar(feed: feed, strings: strings),
+          ],
           if (linked && feed.profiles.length >= _searchFrom) ...[
             const SizedBox(height: NikoSpace.s3),
             _FindBar(key: ValueKey('find-${feed.groupId}'), feed: feed, strings: strings),
@@ -728,10 +732,17 @@ class _ProfileRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = NikoTheme.of(context);
     final strings = NikoStrings.of(Localizations.localeOf(context));
+    final traffic = profile.up + profile.down > 0 ? formatTraffic(profile.up, profile.down) : '';
     final body = Semantics(
       inMutuallyExclusiveGroup: true,
       checked: selected,
-      label: [profile.name, typeLabel(profile.type), profile.address, if (note.isNotEmpty) note].join(', '),
+      label: [
+        profile.name,
+        typeLabel(profile.type),
+        profile.address,
+        if (traffic.isNotEmpty) traffic,
+        if (note.isNotEmpty) note,
+      ].join(', '),
       excludeSemantics: true,
       child: NikoPressable(
         radius: 0,
@@ -764,6 +775,10 @@ class _ProfileRow extends StatelessWidget {
                               child: Text(profile.address,
                                   maxLines: 1, overflow: TextOverflow.ellipsis, style: NikoType.code.style(colors.ink2)),
                             ),
+                            if (traffic.isNotEmpty) ...[
+                              const SizedBox(width: NikoSpace.s3),
+                              Text(traffic, maxLines: 1, style: NikoType.bodySm.style(colors.ink2)),
+                            ],
                           ],
                         ),
                         if (note.isNotEmpty) ...[
@@ -905,6 +920,34 @@ class _FindBar extends StatelessWidget {
           ),
         ],
       );
+}
+
+/// What the group's profiles carried in all, and its reset.
+class _TrafficBar extends StatelessWidget {
+  const _TrafficBar({required this.feed, required this.strings});
+
+  final ProfilesFeed feed;
+  final NikoStrings strings;
+
+  @override
+  Widget build(BuildContext context) {
+    final up = feed.profiles.fold(0, (sum, p) => sum + p.up);
+    final down = feed.profiles.fold(0, (sum, p) => sum + p.down);
+    return Row(
+      children: [
+        Flexible(
+          child: Text(
+            strings.groupTraffic(formatTraffic(up, down)),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: NikoType.bodySm.style(NikoTheme.of(context).ink2),
+          ),
+        ),
+        const SizedBox(width: NikoSpace.s2),
+        NikoGhostButton(label: strings.groupTrafficClear, onPressed: () => unawaited(feed.clearTraffic())),
+      ],
+    );
+  }
 }
 
 /// Deletes the profiles that do not answer, or the repeated ones, after a word.

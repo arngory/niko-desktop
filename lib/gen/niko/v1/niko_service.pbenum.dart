@@ -237,6 +237,10 @@ class Change_Kind extends $pb.ProtobufEnum {
   static const Change_Kind CONNECTION =
       Change_Kind._(11, _omitEnumNames ? '' : 'CONNECTION');
 
+  /// the traffic of these profiles grew, told every ten seconds at most, or was forgotten (ClearTraffic)
+  static const Change_Kind TRAFFIC =
+      Change_Kind._(12, _omitEnumNames ? '' : 'TRAFFIC');
+
   static const $core.List<Change_Kind> values = <Change_Kind>[
     KIND_UNSPECIFIED,
     PROFILES,
@@ -250,10 +254,11 @@ class Change_Kind extends $pb.ProtobufEnum {
     TASK,
     NODE_RULES,
     CONNECTION,
+    TRAFFIC,
   ];
 
   static final $core.List<Change_Kind?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 11);
+      $pb.ProtobufEnum.$_initByValueList(values, 12);
   static Change_Kind? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 
