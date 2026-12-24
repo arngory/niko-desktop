@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -37,7 +38,9 @@ Future<String?> readQrPicture(Uint8List bytes) async {
       return null;
     }
     if (picture == null) return null;
-    final text = _decode(picture.$1, picture.$2, picture.$3);
+    // apart from the window's isolate: a large picture without a code takes a while
+    final (pixels, width, height) = picture;
+    final text = await Isolate.run(() => _decode(pixels, width, height));
     if (text != null) return text;
   }
   return null;
