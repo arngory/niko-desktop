@@ -164,7 +164,7 @@ void main() {
             subscription: g.subscription,
             info: g.info,
             nodeId: g.nodeId,
-            autoSelect: g.name == 'Работа' || g.subscription,
+            autoSelect: g.name == 'Работа' || g.subscription || g.ungrouped,
           ),
       ];
       final payload = await written();
@@ -173,7 +173,14 @@ void main() {
       final file = File('${dir.path}/b.json')..writeAsStringSync(jsonEncode(payload));
       final restore = ConfigBackup(() => to, saveTo: () => dir);
       await restore.apply(await restore.open(file.path));
-      expect({for (final g in to.groupRows) g.name: g.autoSelect}, {'': null, 'Работа': true, 'Провайдер': true});
+      expect({for (final g in to.groupRows) g.name: g.autoSelect}, {'': true, 'Работа': true, 'Провайдер': true});
+
+      // an ungrouped group in use is left as it is
+      final used = BackupDaemon()
+        ..profileRows = [const ProfileRow(id: 90, groupId: 1, order: 1, type: 'socks', name: 'Свой', address: '192.0.2.90:1080')];
+      final again = ConfigBackup(() => used, saveTo: () => dir);
+      await again.apply(await again.open(file.path));
+      expect(used.groupRows.singleWhere((g) => g.ungrouped).autoSelect, isNull);
     });
 
     test('none of the never-carried settings is in the file, set as they are', () async {

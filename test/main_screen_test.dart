@@ -16,6 +16,7 @@ import 'package:niko_desktop/screens/group_dialog.dart';
 import 'package:niko_desktop/screens/share_dialog.dart';
 import 'package:niko_desktop/settings/settings_screen.dart';
 import 'package:niko_desktop/state/connection_controller.dart';
+import 'package:niko_desktop/state/profiles_feed.dart';
 import 'package:niko_desktop/state/window_settings.dart';
 import 'package:niko_desktop/ui/connect_button.dart';
 import 'package:niko_desktop/ui/controls.dart';
@@ -563,6 +564,7 @@ class MemoryDaemon implements Daemon {
     final saved = GroupRow(
       id: group.id == 0 ? ++_nextId : group.id,
       name: group.name,
+      ungrouped: group.ungrouped,
       subscription: group.subscription,
       info: group.info,
       autoSelect: group.autoSelect,
@@ -3673,6 +3675,13 @@ void main() {
     await drag('В', tester.getCenter(find.text('Работа')));
     expect(daemon.profileRows.firstWhere((p) => p.id == 3).groupId, 2);
     expect(listed(), ['Г', 'А', 'Б', 'Г снова', 'Другой тип']);
+
+    // a node's own row is not taken either, whatever the group
+    const node = GroupRow(id: 9, name: 'Узел', nodeId: 'n1');
+    final feed = ProfilesFeed(ConnectionController(daemon: null, loadConfig: null))..groups = [...daemon.groupRows, node];
+    const row = ProfileRow(id: 90, groupId: 9, order: 1, type: 'vmess', name: 'REALITY', address: '203.0.113.7:443');
+    expect(feed.takesMoved(row, daemon.groupRows[1]), isFalse);
+    expect(feed.takesMoved(daemon.profileRows.first, daemon.groupRows[1]), isTrue);
 
     // the selected of the two that repeat stays
     await press(find.text('Удалить повторы: 1'));

@@ -476,7 +476,8 @@ String _ruleKey(RuleRow r) => jsonEncode([
 /// What is there already: the profiles of a group of the user's go into the group of the same name where there is
 /// one (the ungrouped ones into the ungrouped group), and a profile of the same type and bean is not added to it
 /// again; a subscription of the same address, and a rule the same in all its fields, are not added again. The
-/// settings are written together, and where the daemon refuses them, one by one.
+/// ungrouped group takes the file's choice of its best profile only while it is empty. The settings are written
+/// together, and where the daemon refuses them, one by one.
 Future<BackupApplied> applyBackup(Daemon daemon, BackupPlan plan) async {
   final applied = BackupApplied();
   final existingGroups = await daemon.groups();
@@ -511,6 +512,15 @@ Future<BackupApplied> applyBackup(Daemon daemon, BackupPlan plan) async {
     }
     if (entry.ungrouped || entry.name.isEmpty) {
       groupIds[index] = ungrouped;
+      if ((entry.autoSelect ?? false) && ungrouped != 0) {
+        try {
+          if ((await daemon.profiles(groupId: ungrouped)).isEmpty) {
+            await daemon.saveGroup(GroupRow(id: ungrouped, name: '', ungrouped: true, autoSelect: true));
+          }
+        } catch (_) {
+          applied._refuse(BackupItem.group);
+        }
+      }
       continue;
     }
     if (groupByName[entry.name] case final id?) {
