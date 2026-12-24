@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:grpc/grpc.dart';
@@ -518,7 +519,10 @@ class MemoryDaemon implements Daemon {
 
   @override
   Future<void> moveProfiles(List<int> ids, {required int groupId, int before = 0}) async {
-    final moved = profileRows.where((p) => ids.contains(p.id)).toList();
+    final moved = [
+      for (final p in profileRows.where((p) => ids.contains(p.id)))
+        ProfileRow(id: p.id, groupId: groupId, order: p.order, type: p.type, name: p.name, address: p.address, test: p.test),
+    ];
     profileRows.removeWhere((p) => ids.contains(p.id));
     final at = before == 0 ? profileRows.length : profileRows.indexWhere((p) => p.id == before);
     profileRows.insertAll(at < 0 ? profileRows.length : at, moved);
@@ -3406,6 +3410,92 @@ void main() {
     expect(daemon.refreshed, [2, 2]);
     expect(find.text('Обновлено групп: 1'), findsOneWidget);
     await tester.pump(const Duration(seconds: 5));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Узлы: a long list is searched and sorted; what does not answer and what repeats is deleted after a word; '
+      'a profile dragged to another place and group', (tester) async {
+    await show(tester, brightness: Brightness.light);
+    await core(tester, ServicePhase.idle);
+    daemon.groupRows = [
+      const GroupRow(id: 1, name: '', ungrouped: true, profiles: 6),
+      const GroupRow(id: 2, name: 'Работа'),
+      const GroupRow(id: 3, name: 'Провайдер', subscription: true, info: SubscriptionInfo(link: 'https://sub.example/a')),
+    ];
+    ProfileTest test(int id, TestStatus status, [int ms = 0]) => ProfileTest(id: id, status: status, pingMs: ms);
+    daemon.profileRows = [
+      ProfileRow(id: 1, groupId: 1, order: 1, type: 'ss', name: 'Г', address: 'a.example:1', test: test(1, TestStatus.available, 90)),
+      ProfileRow(id: 2, groupId: 1, order: 2, type: 'ss', name: 'Б', address: 'b.example:1', test: test(2, TestStatus.unreachable)),
+      const ProfileRow(id: 3, groupId: 1, order: 3, type: 'hysteria', name: 'В', address: 'c.example:1'),
+      ProfileRow(id: 4, groupId: 1, order: 4, type: 'ss', name: 'А', address: 'd.example:1', test: test(4, TestStatus.available, 30)),
+      const ProfileRow(id: 5, groupId: 1, order: 5, type: 'ss', name: 'Г снова', address: 'a.example:1'),
+      const ProfileRow(id: 6, groupId: 1, order: 6, type: 'trojan', name: 'Другой тип', address: 'a.example:1'),
+    ];
+    daemon.selectedId = 5;
+    Future<void> settle() async {
+      for (var i = 0; i < 8; i++) {
+        await tester.pump();
+      }
+    }
+
+    Future<void> press(Finder finder) async {
+      await tester.ensureVisible(finder);
+      await tester.tap(finder);
+      await settle();
+    }
+
+    // the names of the rows, from the top
+    const names = ['А', 'Б', 'В', 'Г', 'Г снова', 'Другой тип'];
+    List<String> listed() {
+      final seen = [for (final name in names) if (find.text(name).evaluate().isNotEmpty) name];
+      return seen..sort((a, b) => tester.getTopLeft(find.text(a)).dy.compareTo(tester.getTopLeft(find.text(b)).dy));
+    }
+
+    await press(find.text('Узлы'));
+    expect(listed(), ['Г', 'Б', 'В', 'А', 'Г снова', 'Другой тип']);
+    await press(find.text('Имя'));
+    expect(listed(), ['А', 'Б', 'В', 'Г', 'Г снова', 'Другой тип']);
+    await press(find.text('Пинг'));
+    expect(listed(), ['А', 'Г', 'Б', 'В', 'Г снова', 'Другой тип']);
+    final search = find.descendant(of: find.byType(NikoSearchField), matching: find.byType(EditableText));
+    await tester.enterText(search, 'A.EXAMPLE');
+    await settle();
+    expect(listed(), ['Г', 'Г снова', 'Другой тип']);
+    await tester.enterText(search, 'нет такого');
+    await settle();
+    expect(find.text('Ничего не найдено'), findsOneWidget);
+    await tester.enterText(search, '');
+    await press(find.text('Свой'));
+    await picture('nodes_long_light');
+
+    Future<void> drag(String name, Offset to) async {
+      final gesture = await tester.startGesture(tester.getCenter(find.text(name)), kind: PointerDeviceKind.mouse);
+      await gesture.moveBy(const Offset(0, 30));
+      await tester.pump();
+      await gesture.moveTo(to);
+      await tester.pump();
+      await gesture.up();
+      await settle();
+    }
+
+    await drag('А', tester.getCenter(find.text('Б')));
+    expect(listed(), ['Г', 'А', 'Б', 'В', 'Г снова', 'Другой тип']);
+    expect(daemon.selectedId, 5, reason: 'dragged, not pressed');
+    await drag('В', tester.getCenter(find.text('Провайдер')));
+    expect(daemon.profileRows.firstWhere((p) => p.id == 3).groupId, 1, reason: 'a subscription\'s group takes none');
+    await drag('В', tester.getCenter(find.text('Работа')));
+    expect(daemon.profileRows.firstWhere((p) => p.id == 3).groupId, 2);
+    expect(listed(), ['Г', 'А', 'Б', 'Г снова', 'Другой тип']);
+
+    // the selected of the two that repeat stays
+    await press(find.text('Удалить повторы: 1'));
+    expect(listed(), hasLength(5), reason: 'asked first');
+    await press(find.text('Удалить'));
+    expect(listed(), ['А', 'Б', 'Г снова', 'Другой тип']);
+    await press(find.text('Удалить неотвечающие: 1'));
+    await press(find.text('Удалить'));
+    expect(listed(), ['А', 'Г снова', 'Другой тип']);
+    expect(find.textContaining('Удалить '), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

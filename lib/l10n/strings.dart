@@ -71,6 +71,16 @@ class NikoStrings {
   String get sectionNodes => _ru ? 'Узлы' : 'Nodes';
 
   String get groups => _ru ? 'Группы' : 'Groups';
+  String get profilesSearch => _ru ? 'Поиск' : 'Search';
+  String get profilesNotFound => _ru ? 'Ничего не найдено' : 'Nothing found';
+  String get profilesSort => _ru ? 'Порядок' : 'Order';
+  String get sortOwn => _ru ? 'Свой' : 'Own';
+  String get sortName => _ru ? 'Имя' : 'Name';
+  String get sortPing => _ru ? 'Пинг' : 'Ping';
+  String cleanSilent(int count) => _ru ? 'Удалить неотвечающие: $count' : 'Delete those not answering: $count';
+  String cleanRepeated(int count) => _ru ? 'Удалить повторы: $count' : 'Delete duplicates: $count';
+  String cleanConfirm(int count) => _ru ? 'Удалить профили ($count)? Вернуть их будет нельзя' : 'Delete profiles ($count)? There is no way back';
+  String get cleanDelete => _ru ? 'Удалить' : 'Delete';
   String get groupNew => _ru ? 'Новая группа' : 'New group';
   String get groupSettings => _ru ? 'Настройки группы' : 'Group settings';
   String get groupsUpdateAll => _ru ? 'Обновить все' : 'Update all';
