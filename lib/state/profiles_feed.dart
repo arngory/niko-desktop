@@ -702,8 +702,9 @@ class ProfilesFeed extends ChangeNotifier {
   bool get movable => groups.any((g) => g.id == groupId && _own(g));
   bool _own(GroupRow group) => !group.subscription && group.nodeId.isEmpty;
 
-  /// Whether a profile can be put into a group.
-  bool takesMoved(ProfileRow row, GroupRow group) => _own(group) && group.id != row.groupId;
+  /// Whether a profile can be put into a group. A raycontrol node's stays in its group: the daemon refuses it.
+  bool takesMoved(ProfileRow row, GroupRow group) =>
+      _own(group) && group.id != row.groupId && !groups.any((g) => g.id == row.groupId && g.nodeId.isNotEmpty);
 
   /// Puts a profile before another ([before]) or at the end of a group.
   Future<void> move(ProfileRow row, {required int groupId, int before = 0}) =>
