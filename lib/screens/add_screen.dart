@@ -9,6 +9,7 @@ import '../daemon/daemon.dart';
 import '../l10n/strings.dart';
 import '../platform/desktop_integration.dart';
 import '../platform/links.dart';
+import '../platform/qr_picture.dart';
 import '../state/profiles_feed.dart';
 import '../theme/niko_theme.dart';
 import '../ui/banner.dart';
@@ -115,7 +116,7 @@ class _AddScreenState extends State<AddScreen> {
         title: strings.addFileTitle,
         filter: strings.addFileFilter,
         all: strings.allFiles,
-        extensions: const ['txt', ...importFileExtensions],
+        extensions: const ['txt', ...importFileExtensions, ...pictureExtensions],
       );
     } on NoPicker {
       // no picker in this runner: the button goes
@@ -124,6 +125,14 @@ class _AddScreenState extends State<AddScreen> {
     }
     if (path == null || !mounted) return;
     try {
+      if (isPicture(path)) {
+        final link = await readQrPicture(await readFileBytes(path, cap: maxPictureBytes));
+        if (!mounted) return;
+        if (link == null) return setState(() => _fileError = strings.addNoQr);
+        _clearFile();
+        _text.text = link.trim();
+        return;
+      }
       if (isImportFile(path)) {
         await _chooseFile(ImportFile(fileName(path), await readFileBytes(path)));
         return;

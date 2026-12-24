@@ -255,9 +255,9 @@ void main() {
       await settle(tester, () => field(tester).isNotEmpty);
       expect(runner.calls.where((c) => c.method == 'pickFile').single.arguments, {
         'title': 'Файл со ссылками или конфигами',
-        'filter': 'Ссылки, WireGuard (.conf, .zip), Clash, JSON',
+        'filter': 'Ссылки, WireGuard (.conf, .zip), Clash, JSON, картинка с QR-кодом',
         'all': 'Все файлы',
-        'extensions': ['txt', 'zip', 'conf', 'yaml', 'yml', 'json'],
+        'extensions': ['txt', 'zip', 'conf', 'yaml', 'yml', 'json', 'png', 'jpg', 'jpeg', 'webp', 'bmp', 'gif'],
       });
       expect(field(tester), '$_vless\n$_sn');
       expect(find.text('ПРОФИЛЕЙ В ССЫЛКЕ: 2'), findsOneWidget);

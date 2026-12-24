@@ -119,13 +119,14 @@ class NikoStrings {
   String get addFromFile => _ru ? 'Из файла…' : 'From a file…';
   String get addFileTitle => _ru ? 'Файл со ссылками или конфигами' : 'A file of links or configs';
   String get addFileFilter =>
-      _ru ? 'Ссылки, WireGuard (.conf, .zip), Clash, JSON' : 'Links, WireGuard (.conf, .zip), Clash, JSON';
+      _ru ? 'Ссылки, WireGuard (.conf, .zip), Clash, JSON, картинка с QR-кодом' : 'Links, WireGuard (.conf, .zip), Clash, JSON, a picture of a QR code';
   String addFileChosen(String name) => _ru ? 'Файл $name' : 'The file $name';
   String addFileSize(int bytes) => bytes < 1024
       ? (_ru ? '$bytes Б' : '$bytes B')
       : (_ru ? '${(bytes / 1024).ceil()} КиБ' : '${(bytes / 1024).ceil()} KiB');
   String get addFileClear => _ru ? 'Убрать файл' : 'Remove the file';
   String get allFiles => _ru ? 'Все файлы' : 'All files';
+  String get addNoQr => _ru ? 'На картинке не нашёлся QR-код' : 'No QR code found in the picture';
   String get addFileFailed => _ru ? 'Файл не прочитан' : 'The file was not read';
   String addFileProblem(LinksFileProblem problem, {int cap = 1024 * 1024}) => switch (problem) {
         LinksFileProblem.notAFile => _ru ? 'Это не файл' : 'This is not a file',
