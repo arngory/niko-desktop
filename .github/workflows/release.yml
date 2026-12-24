@@ -1,0 +1,211 @@
+# A release of the window, by the owner's tag v<the version of pubspec.yaml> on main (Niko's docs/guide/release.md,
+# «Ключи обновлений компьютера»; README.ru.md). No manual run: the environment release admits v* tags alone.
+#
+# Files: the installer and the portable archive for Windows, the Debian package, the sources, and SHA256SUMS signed with
+# the window's own minisign key. The keys are secrets of the environment release only, behind the owner's approval; the
+# job that has them runs no code of the build.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="$(sed -n 's/^version: *\([^+]*\).*/\1/p' pubspec.yaml)"
+          [ "$TAG" = "v$version" ] || { echo "::error::tag $TAG does not match version $version in pubspec.yaml"; exit 1; }
+          # what main carries is released, nothing else (a mistake's guard; intent's is the tag ruleset)
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main ||
+            { echo "::error::$GITHUB_SHA is not on main: releases are cut from main only"; exit 1; }
+          [ -f ".github/release-notes/$TAG.md" ] || { echo "::error::no notes: .github/release-notes/$TAG.md"; exit 1; }
+          # the certificate the daemon knows its window by: it does not start once it is over, so a release has years left
+          cert=packaging/windows/niko-codesign.pem
+          [ -f "$cert" ] || { echo "::error::no $cert: the project's certificate is not made yet"; exit 1; }
+          openssl x509 -in "$cert" -noout -subject -enddate -fingerprint -sha256
+          openssl x509 -in "$cert" -noout -checkend $((3 * 365 * 86400)) ||
+            { echo "::error::the certificate is over within three years"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  # the window, the daemon and the packages, built and tested as for a pull request. The installer it makes is signed
+  # with a certificate of its own run, thrown away: the job sign makes the release's
+  build:
+    needs: check
+    uses: ./.github/workflows/ci.yml
+
+  sources:
+    name: Sources
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          path: niko-desktop
+          persist-credentials: false
+      - name: Niko, at its pin
+        run: niko-desktop/.github/scripts/niko.sh .
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: niko/libcore/go.mod
+          cache: false
+      - env:
+          TAG: ${{ github.ref_name }}
+        run: niko-desktop/.github/scripts/release-sources.sh "$TAG" sources
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: sources
+          path: sources
+          if-no-files-found: error
+
+  sign:
+    name: Sign
+    needs: [check, build, sources]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: release
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          path: niko-desktop
+          persist-credentials: false
+      # the public half of the update key is Niko's (libcore/nikoupdater)
+      - name: Niko, at its pin
+        run: niko-desktop/.github/scripts/niko.sh .
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          path: ${{ runner.temp }}/parts
+      # what needs the network comes before the keys do. Debian 13 for its NSIS 3.11, by the image's digest, as in ci.yml
+      - name: The tools
+        run: |
+          docker build -q -t niko-packager - <<'END'
+          FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
+          RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends nsis osslsigncode zip > /dev/null
+          END
+          sudo apt-get update -qq && sudo apt-get install -y -qq minisign > /dev/null
+      - name: The packages, signed
+        env:
+          CODESIGN_KEY: ${{ secrets.RELEASE_DESKTOP_CODESIGN_KEY }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          [ -n "$CODESIGN_KEY" ] || { echo "::error::RELEASE_DESKTOP_CODESIGN_KEY is not set in the environment release"; exit 1; }
+          umask 077
+          keys="$RUNNER_TEMP/sign"; mkdir -p "$keys"; trap 'rm -rf "$keys"' EXIT
+          printf '%s\n' "$CODESIGN_KEY" > "$keys/key.pem"
+          unset CODESIGN_KEY
+          cp niko-desktop/packaging/windows/niko-codesign.pem "$keys/cert.pem"
+          [ "$(openssl pkey -in "$keys/key.pem" -pubout)" = "$(openssl x509 -in "$keys/cert.pem" -noout -pubkey)" ] ||
+            { echo "::error::the key is not the one of packaging/windows/niko-codesign.pem"; exit 1; }
+          mkdir -m 755 -p "$RUNNER_TEMP/packages"
+          docker run --rm --network none -v "$PWD/niko-desktop":/src:ro -v "$RUNNER_TEMP":/t -e OWNER="$(id -u):$(id -g)" \
+            -e NIKO_SIGN_CERT=/t/sign/cert.pem -e NIKO_SIGN_KEY=/t/sign/key.pem niko-packager bash -euc '
+              umask 022
+              /src/packaging/windows/build_installer.sh /t/parts/niko-window-Windows /t/parts/daemon/windows-amd64 /t/packages
+              /src/packaging/windows/build_portable.sh /t/parts/niko-window-Windows /t/parts/daemon/windows-amd64 /t/packages
+              chown -R "$OWNER" /t/packages'
+          cp "$RUNNER_TEMP/parts/packages/niko_${VERSION}_amd64.deb" "$RUNNER_TEMP/packages/"
+          cp "$RUNNER_TEMP"/parts/sources/*.tar.zst "$RUNNER_TEMP/packages/"
+          ls -la "$RUNNER_TEMP/packages"
+          for file in "Niko-$VERSION-x64-setup.exe" "Niko-$VERSION-x64-portable.zip"; do
+            [ -s "$RUNNER_TEMP/packages/$file" ] || { echo "::error::no $file"; exit 1; }
+          done
+      # its own step: the certificate's key is not in its environment
+      - name: SHA256SUMS, signed
+        env:
+          MINISIGN_KEY: ${{ secrets.RELEASE_DESKTOP_MINISIGN_KEY }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          [ -n "$MINISIGN_KEY" ] || { echo "::error::RELEASE_DESKTOP_MINISIGN_KEY is not set in the environment release"; exit 1; }
+          cd "$RUNNER_TEMP/packages"
+          sha256sum -- * > "$RUNNER_TEMP/SHA256SUMS" && mv "$RUNNER_TEMP/SHA256SUMS" .
+          (
+            umask 077
+            keys="$RUNNER_TEMP/minisign"; mkdir -p "$keys"; trap 'rm -rf "$keys"' EXIT
+            # the key's own line, whatever the paste into the field did to the comment's
+            line="$(tr -s ' \r\n' '\n' <<< "$MINISIGN_KEY" | grep -E '^RW[A-Za-z0-9+/=]{100,}$' | head -1)"
+            [ -n "$line" ] || { echo "::error::no secret key line in RELEASE_DESKTOP_MINISIGN_KEY"; exit 1; }
+            printf 'untrusted comment: minisign secret key\n%s\n' "$line" > "$keys/key"
+            unset MINISIGN_KEY
+            minisign -S -s "$keys/key" -m SHA256SUMS -t "niko-desktop $TAG" < /dev/null
+          )
+          minisign -V -p "$GITHUB_WORKSPACE/niko/libcore/nikoupdater/niko-desktop-update.pub" -m SHA256SUMS
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: release
+          path: ${{ runner.temp }}/packages
+          if-no-files-found: error
+
+  # the files a user gets, on Windows: the project's certificate on them, the installed window at its service, the
+  # portable one at a daemon of its own
+  windows:
+    name: The signed files on Windows
+    needs: [check, sign]
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: release
+          path: ${{ runner.temp }}/release
+      - name: Installed, and portable
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+        run: packaging\windows\test_release.ps1 -Release "$env:RUNNER_TEMP\release" -Version $env:VERSION
+
+  publish:
+    name: Publish Release
+    needs: [check, sign, windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # the one job that writes; it runs no code of the build and has no key
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          path: niko-desktop
+          persist-credentials: false
+      - name: Niko, at its pin
+        run: niko-desktop/.github/scripts/niko.sh .
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: release
+          path: release
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq minisign > /dev/null
+          minisign -V -p niko/libcore/nikoupdater/niko-desktop-update.pub -m release/SHA256SUMS
+          grep -qxF "trusted comment: niko-desktop $TAG" release/SHA256SUMS.minisig
+          (cd release && sha256sum --strict -c SHA256SUMS)
+          flags=(--title "Niko $TAG" --notes-file "niko-desktop/.github/release-notes/$TAG.md")
+          # before 1.0 a release is for those who test it
+          case "$TAG" in v0.* | *-*) flags+=(--prerelease) ;; esac
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" release/* --clobber
+            gh release edit "$TAG" "${flags[@]}"
+          else
+            gh release create "$TAG" release/* --verify-tag "${flags[@]}"
+          fi

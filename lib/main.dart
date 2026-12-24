@@ -53,7 +53,9 @@ Future<void> main(List<String> arguments) async {
   final settings = await WindowSettings.load(settingsFile());
   WithoutService? withoutService;
   if (daemon == null) {
-    final link = releaseLink(withoutService: settings.withoutService || arguments.contains('--without-service'));
+    final link = releaseLink(
+      withoutService: portable(Platform.resolvedExecutable) || settings.withoutService || arguments.contains('--without-service'),
+    );
     daemon = link?.daemon;
     withoutService = link?.withoutService;
   }
