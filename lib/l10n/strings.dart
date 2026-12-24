@@ -97,6 +97,11 @@ class NikoStrings {
   String get groupOneOfEachSub => _ru ? 'один профиль на каждый сервер' : 'one profile of each server';
   String get groupResolve => _ru ? 'Заменять имена серверов адресами' : 'Replace servers\' names with addresses';
   String get groupResolveSub => _ru ? 'имена разрешаются при каждом обновлении' : 'the names are resolved at each update';
+  // as the phone's gs_pick_fastest, set_auto_switch
+  String get groupBest => _ru ? 'Быстрейший профиль' : 'The fastest profile';
+  String get groupBestSub => _ru
+      ? 'Подключается вся группа, трафик идёт через профиль, который отвечает быстрее. Со следующего подключения'
+      : 'The whole group connects, the traffic goes through the profile that answers soonest. From the next connection';
   String get groupAgent => _ru ? 'User-Agent, пусто — свой у Niko' : 'User-Agent, empty for Niko\'s own';
   String get groupDelete => _ru ? 'Удалить группу' : 'Delete the group';
   String get groupDeleteSure => _ru ? 'Да, удалить' : 'Yes, delete';
@@ -198,6 +203,7 @@ class NikoStrings {
       ? 'Ключи узла запечатаны на другом компьютере: добавьте узел заново по новому приглашению'
       : 'The node\'s keys were sealed on another computer: add it again by a new invite';
   String get mainNode => _ru ? 'Узел' : 'Node';
+  String get mainBestNow => _ru ? 'Быстрейший сейчас' : 'The fastest now';
   String get mainThrough => _ru ? 'Трафик идёт через' : 'Traffic goes through';
   // D-MAIN-18, D-MAIN-03/14: the connection test and the exit address (the Android app's words)
   String get mainCheck => _ru ? 'Проверить соединение' : 'Check connection';
@@ -555,6 +561,10 @@ class NikoStrings {
   String get setIpv6Only => _ru ? 'Только' : 'Only';
   String get setInsecure => _ru ? 'Не проверять сертификаты' : 'Do not check certificates';
   String get setDangerous => _ru ? 'Опасно' : 'Dangerous';
+  String get setAutoSwitch => _ru ? 'Автосмена способов' : 'Switch ways automatically';
+  String get setAutoSwitchSub => _ru
+      ? 'Если способ узла перестал работать, подключится другой его способ, который работает'
+      : 'When a node\'s way stops working, another of its ways that works is connected';
   String get setTestUrl => _ru ? 'Адрес проверки' : 'Test address';
   String get setTestUrlHint => _ru
       ? 'Его запрашивают проверка подключения и URL-тест. По умолчанию http://cp.cloudflare.com/'

@@ -545,6 +545,7 @@ class MemoryDaemon implements Daemon {
       name: group.name,
       subscription: group.subscription,
       info: group.info,
+      autoSelect: group.autoSelect,
     );
     final at = groupRows.indexWhere((g) => g.id == saved.id);
     groupRows = at < 0 ? [...groupRows, saved] : [...groupRows.take(at), saved, ...groupRows.skip(at + 1)];
@@ -3534,6 +3535,49 @@ void main() {
     expect(find.text('Обновлено групп: 1'), findsOneWidget);
     await tester.pump(const Duration(seconds: 5));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the best profile of a group (API 19): set in any group, the one it is at shown, followed as it moves; '
+      'the switch of ways', (tester) async {
+    await show(tester, brightness: Brightness.light, size: const Size(1040, 2440), api: 19);
+    Future<void> settle() async {
+      for (var i = 0; i < 8; i++) {
+        await tester.pump();
+      }
+    }
+
+    Future<void> press(String text) async {
+      await tester.ensureVisible(find.text(text).first);
+      await tester.tap(find.text(text).first);
+      await settle();
+    }
+
+    daemon.groupRows = [const GroupRow(id: 1, name: '', ungrouped: true, profiles: 2, autoSelect: false)];
+    daemon.connection = const Connected(
+        running: true, profileId: 5, name: 'Первый', mode: 'proxy', autoSelect: true, throughId: 6, throughName: 'Второй');
+    await core(tester, ServicePhase.started);
+    await settle();
+    expect(find.text('Быстрейший сейчас'), findsOneWidget);
+    expect(find.text('Второй'), findsOneWidget);
+    daemon.connection =
+        const Connected(running: true, profileId: 5, name: 'Первый', mode: 'proxy', autoSelect: true, throughId: 7);
+    daemon.storeEvents.add(const StoreChange(revision: 50, kind: StoreKind.connection));
+    await settle();
+    expect(find.text('#7'), findsOneWidget, reason: 'deleted since');
+
+    await press('Узлы');
+    await press('Настройки группы');
+    expect(find.text('Название'), findsNothing, reason: 'the default group has no name of the user\'s');
+    expect(find.text('Удалить группу'), findsNothing);
+    await press('Быстрейший профиль');
+    await press('Сохранить');
+    expect(find.byType(GroupDialog), findsNothing);
+    expect((daemon.groupRows.single.id, daemon.groupRows.single.autoSelect), (1, true));
+
+    daemon.settingValues['raycontrolAutoSwitch'] = true;
+    await press('Настройки');
+    await press('Автосмена способов');
+    expect(daemon.settingsChanged.last, {'raycontrolAutoSwitch': false});
   });
 
   testWidgets('Узлы: a long list is searched and sorted; what does not answer and what repeats is deleted after a word; '

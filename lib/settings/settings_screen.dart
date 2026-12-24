@@ -49,7 +49,11 @@ class SettingsScreen extends StatefulWidget {
     this.pickers,
     this.trayAvailable,
     this.honestOff,
+    this.switchesWays = false,
   });
+
+  /// The daemon moves from a node's profile that stopped working to another of it (API 19).
+  final bool switchesWays;
 
   /// Honest connect in the config that runs (Connected.honestOff).
   final String? honestOff;
@@ -546,6 +550,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           _value(_s.setMtu, _v.text('mtu'), _Dialog(_s.setMtu, [('mtu', _s.setMtu, FieldInput.port)], hint: _s.setMtuHint)),
           _choice('ipv6Mode', _s.setIpv6,
               [('0', _s.setIpv6Off), ('1', _s.setIpv6On), ('2', _s.setIpv6Prefer), ('3', _s.setIpv6Only)], cell: 84),
+          if (widget.switchesWays) _switch('raycontrolAutoSwitch', _s.setAutoSwitch, sub: _s.setAutoSwitchSub),
           _switch('globalAllowInsecure', _s.setInsecure, sub: _s.setDangerous),
           // a daemon before API 18 has no such setting, nor honest connect and the tunnels' resolvers
           if (_since18)
@@ -1165,6 +1170,7 @@ String _settingLabel(NikoStrings s, String key) => switch (key) {
       'raycontrolDnsttResolver' => s.setDnsttResolver,
       'raycontrolMasterDnsResolvers' => s.setMasterDnsResolvers,
       'honestConnect' => s.setHonest,
+      'raycontrolAutoSwitch' => s.setAutoSwitch,
       _ => key,
     };
 

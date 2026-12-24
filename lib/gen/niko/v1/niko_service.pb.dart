@@ -200,7 +200,8 @@ class Info extends $pb.GeneratedMessage {
   /// 12: the profiles' tests (TestProfiles, Profile.test); 13: Ping, the setting icmp_through_node; 14: Trace, Ping's
   /// ttl; 15: the local forwards (the setting forwards); 16: TestConnection and ExitAddress; 17: the rules a node's
   /// subscription enforces (GetNodeRules, CheckNodeRules), the node's remote API for its admin (NodeAdminCall); 18: the
-  /// settings connection_test_url, honest_connect and the tunnels' resolvers, Connection.honest_off
+  /// settings connection_test_url, honest_connect and the tunnels' resolvers, Connection.honest_off; 19: the choice of
+  /// a group's best profile (Group.auto_select, Connection.auto_select), the setting raycontrol_auto_switch
   @$pb.TagNumber(4)
   $core.int get api => $_getIZ(3);
   @$pb.TagNumber(4)
@@ -244,6 +245,8 @@ class Connection extends $pb.GeneratedMessage {
     $core.String? name,
     $core.String? mode,
     $core.String? honestOff,
+    $core.bool? autoSelect,
+    $fixnum.Int64? throughId,
   }) {
     final result = Connection._();
     if (running != null) result.running = running;
@@ -251,6 +254,8 @@ class Connection extends $pb.GeneratedMessage {
     if (name != null) result.name = name;
     if (mode != null) result.mode = mode;
     if (honestOff != null) result.honestOff = honestOff;
+    if (autoSelect != null) result.autoSelect = autoSelect;
+    if (throughId != null) result.throughId = throughId;
     return result;
   }
 
@@ -272,6 +277,8 @@ class Connection extends $pb.GeneratedMessage {
     ..aOS(3, _omitFieldNames ? '' : 'name')
     ..aOS(4, _omitFieldNames ? '' : 'mode')
     ..aOS(5, _omitFieldNames ? '' : 'honestOff')
+    ..aOB(6, _omitFieldNames ? '' : 'autoSelect')
+    ..aInt64(7, _omitFieldNames ? '' : 'throughId')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -348,6 +355,26 @@ class Connection extends $pb.GeneratedMessage {
   $core.bool hasHonestOff() => $_has(4);
   @$pb.TagNumber(5)
   void clearHonestOff() => $_clearField(5);
+
+  /// the profile was connected with its group's choice (Group.auto_select): the core goes through whichever of the
+  /// group's profiles answers soonest, now through_id (0: not known yet). Watch says CONNECTION when it moves
+  @$pb.TagNumber(6)
+  $core.bool get autoSelect => $_getBF(5);
+  @$pb.TagNumber(6)
+  set autoSelect($core.bool value) => $_setBool(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasAutoSelect() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearAutoSelect() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  $fixnum.Int64 get throughId => $_getI64(6);
+  @$pb.TagNumber(7)
+  set throughId($fixnum.Int64 value) => $_setInt64(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasThroughId() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearThroughId() => $_clearField(7);
 }
 
 class PingRequest extends $pb.GeneratedMessage {
@@ -2580,6 +2607,7 @@ class Group extends $pb.GeneratedMessage {
     $core.int? profiles,
     Subscription? subscription,
     $core.String? nodeId,
+    $core.bool? autoSelect,
   }) {
     final result = Group._();
     if (id != null) result.id = id;
@@ -2590,6 +2618,7 @@ class Group extends $pb.GeneratedMessage {
     if (profiles != null) result.profiles = profiles;
     if (subscription != null) result.subscription = subscription;
     if (nodeId != null) result.nodeId = nodeId;
+    if (autoSelect != null) result.autoSelect = autoSelect;
     return result;
   }
 
@@ -2616,6 +2645,7 @@ class Group extends $pb.GeneratedMessage {
     ..aOM<Subscription>(7, _omitFieldNames ? '' : 'subscription',
         subBuilder: Subscription.$_createMessage)
     ..aOS(8, _omitFieldNames ? '' : 'nodeId')
+    ..aOB(9, _omitFieldNames ? '' : 'autoSelect')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -2715,6 +2745,18 @@ class Group extends $pb.GeneratedMessage {
   $core.bool hasNodeId() => $_has(7);
   @$pb.TagNumber(8)
   void clearNodeId() => $_clearField(8);
+
+  /// Connect with a profile of the group takes all of it: the core tests them every 3 minutes (connection_test_url)
+  /// and goes through the one that answers soonest. Left out are those this computer cannot use (a plugin's, one whose
+  /// secrets were sealed elsewhere, a whole config). Taken by the next Connect. SaveGroup with it absent leaves it
+  @$pb.TagNumber(9)
+  $core.bool get autoSelect => $_getBF(8);
+  @$pb.TagNumber(9)
+  set autoSelect($core.bool value) => $_setBool(8, value);
+  @$pb.TagNumber(9)
+  $core.bool hasAutoSelect() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearAutoSelect() => $_clearField(9);
 }
 
 /// A group's subscription (the app's SubscriptionBean). The settings are the user's; what an update says is read only.
@@ -3787,6 +3829,7 @@ class Settings extends $pb.GeneratedMessage {
     $core.bool? honestConnect,
     $core.String? raycontrolDnsttResolver,
     $core.String? raycontrolMasterDnsResolvers,
+    $core.bool? raycontrolAutoSwitch,
   }) {
     final result = Settings._();
     if (serviceMode != null) result.serviceMode = serviceMode;
@@ -3835,6 +3878,8 @@ class Settings extends $pb.GeneratedMessage {
       result.raycontrolDnsttResolver = raycontrolDnsttResolver;
     if (raycontrolMasterDnsResolvers != null)
       result.raycontrolMasterDnsResolvers = raycontrolMasterDnsResolvers;
+    if (raycontrolAutoSwitch != null)
+      result.raycontrolAutoSwitch = raycontrolAutoSwitch;
     return result;
   }
 
@@ -3888,6 +3933,7 @@ class Settings extends $pb.GeneratedMessage {
     ..aOB(34, _omitFieldNames ? '' : 'honestConnect')
     ..aOS(35, _omitFieldNames ? '' : 'raycontrolDnsttResolver')
     ..aOS(36, _omitFieldNames ? '' : 'raycontrolMasterDnsResolvers')
+    ..aOB(37, _omitFieldNames ? '' : 'raycontrolAutoSwitch')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -4294,6 +4340,17 @@ class Settings extends $pb.GeneratedMessage {
   $core.bool hasRaycontrolMasterDnsResolvers() => $_has(35);
   @$pb.TagNumber(36)
   void clearRaycontrolMasterDnsResolvers() => $_clearField(36);
+
+  /// a node's profile that stopped working here, its credentials current: the node's others are tested and the
+  /// quickest of those that work is connected, and selected where the failed one was. On by default
+  @$pb.TagNumber(37)
+  $core.bool get raycontrolAutoSwitch => $_getBF(36);
+  @$pb.TagNumber(37)
+  set raycontrolAutoSwitch($core.bool value) => $_setBool(36, value);
+  @$pb.TagNumber(37)
+  $core.bool hasRaycontrolAutoSwitch() => $_has(36);
+  @$pb.TagNumber(37)
+  void clearRaycontrolAutoSwitch() => $_clearField(37);
 }
 
 class SettingsUpdate extends $pb.GeneratedMessage {
