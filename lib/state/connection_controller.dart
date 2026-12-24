@@ -203,7 +203,7 @@ class ConnectionController extends ChangeNotifier {
   /// too, would go on with no window to stop it. Whether it went over.
   bool setWithoutService(bool on) {
     final way = withoutService;
-    if (way == null || way.on == on || _disposed || !canLeaveDaemon) return false;
+    if (way == null || way.only || way.on == on || _disposed || !canLeaveDaemon) return false;
     way.on = on;
     _unlink();
     _quickSpent = false;
