@@ -13,6 +13,9 @@ const pictureExtensions = ['png', 'jpg', 'jpeg', 'webp', 'bmp', 'gif'];
 /// The largest picture file read: a phone's photo.
 const maxPictureBytes = 32 * 1024 * 1024;
 
+/// The most pixels a picture may have, by its header: a small file can say it is of any size, and is not unpacked then.
+const maxPicturePixels = 100 * 1000 * 1000;
+
 /// The longest side a picture is read at; a larger one is made smaller first.
 const _side = 2400;
 
@@ -43,7 +46,18 @@ Future<String?> readQrPicture(Uint8List bytes) async {
 /// The picture's pixels (ARGB, on white where it is transparent), at most [side] long.
 Future<(Int32List, int, int)?> _pixels(Uint8List bytes, int side) async {
   final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
-  final descriptor = await ui.ImageDescriptor.encoded(buffer);
+  final ui.ImageDescriptor descriptor;
+  try {
+    descriptor = await ui.ImageDescriptor.encoded(buffer);
+  } catch (_) {
+    buffer.dispose();
+    rethrow;
+  }
+  if (descriptor.width * descriptor.height > maxPicturePixels) {
+    descriptor.dispose();
+    buffer.dispose();
+    return null;
+  }
   final scale = math.min(1.0, side / math.max(descriptor.width, descriptor.height));
   final codec = await descriptor.instantiateCodec(
     targetWidth: math.max(1, (descriptor.width * scale).round()),

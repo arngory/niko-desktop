@@ -33,6 +33,18 @@ Future<Uint8List> picture(
   return (await image.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List();
 }
 
+/// The checksum of a PNG's part.
+int crc32(List<int> bytes) {
+  var crc = 0xffffffff;
+  for (final byte in bytes) {
+    crc ^= byte;
+    for (var i = 0; i < 8; i++) {
+      crc = crc.isOdd ? crc >> 1 ^ 0xedb88320 : crc >> 1;
+    }
+  }
+  return crc ^ 0xffffffff;
+}
+
 void main() {
   const short = 'RCINV3:0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
   final long = 'vless://00000000-0000-4000-8000-000000000001@node.example:443?encryption=${'a1B2-' * 180}#Дом';
@@ -52,6 +64,15 @@ void main() {
       expect(await readQrPicture(await picture(short, ink: const Color(0xffffffff))), isNull);
       expect(await readQrPicture(Uint8List.fromList(utf8.encode('vless://'))), isNull);
       expect(await readQrPicture(Uint8List(0)), isNull);
+      // a small file that says it is of 60000 x 60000: refused by its header, in no time
+      final bomb = await picture(short);
+      ByteData.sublistView(bomb)
+        ..setUint32(16, 60000)
+        ..setUint32(20, 60000)
+        ..setUint32(29, crc32(bomb.sublist(12, 29)));
+      final watch = Stopwatch()..start();
+      expect(await readQrPicture(bomb), isNull);
+      expect(watch.elapsedMilliseconds, lessThan(500));
     });
   });
 
