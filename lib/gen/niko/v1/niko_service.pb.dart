@@ -383,11 +383,13 @@ class UpdateRequest extends $pb.GeneratedMessage {
     UpdateRequest_Kind? kind,
     $core.String? installed,
     $core.String? version,
+    $core.bool? throughCore,
   }) {
     final result = UpdateRequest._();
     if (kind != null) result.kind = kind;
     if (installed != null) result.installed = installed;
     if (version != null) result.version = version;
+    if (throughCore != null) result.throughCore = throughCore;
     return result;
   }
 
@@ -408,6 +410,7 @@ class UpdateRequest extends $pb.GeneratedMessage {
         enumValues: UpdateRequest_Kind.values)
     ..aOS(2, _omitFieldNames ? '' : 'installed')
     ..aOS(3, _omitFieldNames ? '' : 'version')
+    ..aOB(4, _omitFieldNames ? '' : 'throughCore')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -460,6 +463,16 @@ class UpdateRequest extends $pb.GeneratedMessage {
   $core.bool hasVersion() => $_has(2);
   @$pb.TagNumber(3)
   void clearVersion() => $_clearField(3);
+
+  /// only through the caller's running core, never from this computer's own address: FAILED_PRECONDITION with none
+  @$pb.TagNumber(4)
+  $core.bool get throughCore => $_getBF(3);
+  @$pb.TagNumber(4)
+  set throughCore($core.bool value) => $_setBool(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasThroughCore() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearThroughCore() => $_clearField(4);
 }
 
 class Update extends $pb.GeneratedMessage {

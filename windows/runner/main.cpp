@@ -52,12 +52,17 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   // Keep a single window per user session; a second launch raises the first.
   // `--check-daemon` shows no window and must answer itself: it runs beside a
   // window that is open, never handing off to it (lib/daemon/release.dart).
-  const bool check_daemon =
-      std::find(command_line_arguments.begin(), command_line_arguments.end(),
-                "--check-daemon") != command_line_arguments.end();
+  // So does `--install-update <file>`.
+  const auto asked = [&command_line_arguments](const char* flag) {
+    return std::find(command_line_arguments.begin(),
+                     command_line_arguments.end(),
+                     flag) != command_line_arguments.end();
+  };
+  const bool answers_itself =
+      asked("--check-daemon") || asked("--install-update");
   HANDLE instance_mutex =
-      check_daemon ? nullptr
-                   : ::CreateMutexW(nullptr, FALSE, kSingleInstanceMutex);
+      answers_itself ? nullptr
+                     : ::CreateMutexW(nullptr, FALSE, kSingleInstanceMutex);
   if (instance_mutex != nullptr && ::GetLastError() == ERROR_ALREADY_EXISTS) {
     HWND existing = ::FindWindowW(Win32Window::kWindowClassName, nullptr);
     if (existing != nullptr) {

@@ -66,7 +66,9 @@ class _UpdateRowsState extends State<UpdateRows> {
   Widget _now(UpdateFound? found) {
     final version = found?.version ?? '', size = formatBytes(found?.size ?? 0);
     final problem = switch (_u.problem) { final p? => _s.updateProblem(p, _u.detail), null => null };
-    if (!_u.available && _u.phase != UpdatePhase.installing) {
+    // a file the user installs is there without the service too
+    final has = _u.phase == UpdatePhase.installing || _u.phase == UpdatePhase.saved && !_u.installs;
+    if (!_u.available && !has) {
       return NikoTextRow(title: _s.updateCheck, sub: _s.updateNoLink);
     }
     switch (_u.phase) {
@@ -99,8 +101,11 @@ class _UpdateRowsState extends State<UpdateRows> {
 
   // the newest version may be another one by now: the daemon then refuses the one found, and it is asked for again
   Future<void> _refetch() async {
-    if (_u.problem == UpdateProblem.busy) await _u.check();
-    if (mounted && _u.problem == null) await _u.fetch();
+    if (_u.problem == UpdateProblem.busy) {
+      await _u.check();
+      if (_u.problem != null) return;
+    }
+    if (mounted) await _u.fetch();
   }
 
   @override

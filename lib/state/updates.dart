@@ -36,6 +36,9 @@ enum UpdateProblem {
 
   /// Another download of the user's runs, or a newer version came out meanwhile.
   busy,
+
+  /// GitHub takes no more questions from the address for now.
+  limited,
   noFolder,
   notWritten,
   notInstalled,
@@ -102,6 +105,9 @@ class UpdateController extends ChangeNotifier {
   late final Timer _timer;
   Timer? _installer;
   DateTime? _tried;
+
+  /// The last answer's time; [WindowSettings.updateChecked] for the windows after this one.
+  DateTime? _asked;
   StreamIterator<UpdatePart>? _parts;
   bool _cancelled = false;
   bool _disposed = false;
@@ -112,7 +118,10 @@ class UpdateController extends ChangeNotifier {
   bool get installs => kind == UpdateKind.setup && !_link.private;
 
   bool get _idle =>
-      phase == UpdatePhase.idle || phase == UpdatePhase.none || phase == UpdatePhase.found && problem == null;
+      phase == UpdatePhase.idle ||
+      phase == UpdatePhase.none ||
+      phase == UpdatePhase.saved ||
+      phase == UpdatePhase.found && problem == null;
 
   /// A newer version the user was not told of on the main screen yet.
   UpdateFound? get news => switch (found) {
@@ -124,6 +133,7 @@ class UpdateController extends ChangeNotifier {
     final version = found?.version;
     if (version == null || _settings.updateSeen == version) return;
     _settings.updateSeen = version;
+    _settings.updateChecked = _asked;
     unawaited(_settings.save());
     _changed();
   }
@@ -134,13 +144,14 @@ class UpdateController extends ChangeNotifier {
     final at = now();
     // a clock set back is no reason to wait for the day it showed
     bool passed(DateTime since, Duration wait) => at.isBefore(since) || at.difference(since) >= wait;
-    final asked = _settings.updateChecked;
+    final asked = _asked ?? _settings.updateChecked;
     if (asked != null && !passed(asked, every)) return;
     if (_tried case final tried? when !passed(tried, again)) return;
     unawaited(check(quiet: true));
   }
 
-  /// Asks for a newer version. [quiet]: the window's own question, whose failure is not said.
+  /// Asks for a newer version. [quiet]: the window's own question, whose failure is not said and which goes through the
+  /// core or not at all.
   Future<void> check({bool quiet = false}) async {
     final daemon = _link.daemon, kind = this.kind;
     if (daemon == null || kind == null || !available) return;
@@ -149,12 +160,21 @@ class UpdateController extends ChangeNotifier {
     _tried = now();
     _set(UpdatePhase.checking);
     try {
-      final newer = await daemon.checkUpdate(kind, installed);
+      final newer = await daemon.checkUpdate(kind, installed, throughCore: quiet);
       if (_disposed) return;
+      final same = newer != null && newer.version == found?.version;
       found = newer;
-      _settings.updateChecked = now();
-      unawaited(_settings.save());
-      _set(newer == null ? UpdatePhase.none : UpdatePhase.found);
+      _asked = now();
+      // one the user was not told of yet is asked for again by the next window: the news is not kept
+      if (newer == null || newer.version == _settings.updateSeen) {
+        _settings.updateChecked = _asked;
+        unawaited(_settings.save());
+      }
+      _set(newer == null
+          ? UpdatePhase.none
+          : same && before == UpdatePhase.saved
+              ? UpdatePhase.saved
+              : UpdatePhase.found);
     } catch (error) {
       if (_disposed) return;
       _set(before, quiet ? null : error);
@@ -183,9 +203,11 @@ class UpdateController extends ChangeNotifier {
       final name = safeFileName(update.file);
       part = await _reserve(folder, '$name.part');
       out = await part.open(mode: FileMode.writeOnly);
+      // before the call is made there is none to cancel
+      if (_cancelled) throw const _Cancelled();
       final parts = _parts = StreamIterator(daemon.fetchUpdate(kind, installed, update.version));
       var written = 0;
-      while (await parts.moveNext()) {
+      while (!_cancelled && await parts.moveNext()) {
         final next = parts.current;
         if (next.data.isEmpty) {
           _progress(next.done);
@@ -230,23 +252,41 @@ class UpdateController extends ChangeNotifier {
   /// Has the service install the file: it closes this window, and nothing opens it again.
   Future<void> install() async {
     final daemon = _link.daemon, file = this.file;
-    if (daemon == null || file == null || !installs || phase != UpdatePhase.saved) return;
+    if (daemon == null || file == null || !installs || !available || phase != UpdatePhase.saved) return;
+    // the system cleans its temporary folder
+    if (!file.existsSync()) return _set(UpdatePhase.found, const _NotInstalled());
     _set(UpdatePhase.installing);
     try {
       final outcome = await daemon.installUpdate(file.path);
       if (_disposed) return;
       switch (outcome) {
         case InstallOutcome.started:
-          _installer = Timer(installerBound, () => _set(UpdatePhase.saved, const _NotInstalled()));
+          _awaitInstaller();
         case InstallOutcome.anotherSigner:
-          _set(UpdatePhase.saved, const _AnotherSigner());
+          _set(UpdatePhase.found, const _AnotherSigner());
         case InstallOutcome.notNewer:
           _set(UpdatePhase.none);
       }
+    } on GrpcError catch (error) {
+      if (_disposed) return;
+      switch (error.code) {
+        // the installer stops the service, which then does not answer; or another one runs already
+        case StatusCode.unavailable || StatusCode.deadlineExceeded || StatusCode.aborted:
+          _awaitInstaller();
+        // the file is good: once the other user is gone
+        case StatusCode.failedPrecondition:
+          _set(UpdatePhase.saved, error);
+        case _:
+          _set(UpdatePhase.found, error);
+      }
     } catch (error) {
-      if (!_disposed) _set(UpdatePhase.saved, error);
+      if (!_disposed) _set(UpdatePhase.found, error);
     }
   }
+
+  // it closes this window: one that is still open after a while was not updated
+  void _awaitInstaller() =>
+      _installer = Timer(installerBound, () => _set(UpdatePhase.found, const _NotInstalled()));
 
   // a new file of that name, or the first free `name (2).ext`: never over another
   static Future<File> _reserve(Directory folder, String name) async {
@@ -297,6 +337,7 @@ class UpdateController extends ChangeNotifier {
     GrpcError(code: StatusCode.failedPrecondition) => UpdateProblem.anotherUser,
     GrpcError(code: StatusCode.unavailable || StatusCode.deadlineExceeded) => UpdateProblem.unreached,
     GrpcError(code: StatusCode.aborted) => UpdateProblem.busy,
+    GrpcError(code: StatusCode.resourceExhausted) => UpdateProblem.limited,
     _NoFolder() => UpdateProblem.noFolder,
     _AnotherSigner() => UpdateProblem.signature,
     _NotInstalled() => UpdateProblem.notInstalled,

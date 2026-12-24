@@ -176,8 +176,15 @@ if ((Ask-Update $Setup) -notmatch 'notNewer') { throw 'the service took the vers
 Test-Installed 'after an update that is not newer'
 Set-Content "$install\left-behind.dll" 'x'
 $window = Start-Process -FilePath "$install\niko.exe" -PassThru
-# the installer ends the windows: what this one said may be cut
-Ask-Update $Newer | Out-Null
+# it is up: the update is asked for beside a window that is open
+foreach ($i in 1..60) {
+  $window.Refresh()
+  if ($window.MainWindowHandle -ne 0) { break }
+  Start-Sleep -Milliseconds 500
+}
+if ($window.HasExited -or $window.MainWindowHandle -eq 0) { throw 'the window did not open' }
+# the installer ends the windows and stops the service: what this one said may be cut, but not a refusal
+if ((Ask-Update $Newer) -match 'notNewer|anotherSigner') { throw 'the service refused the update' }
 foreach ($i in 1..240) {
   if ((Get-ItemProperty $key).DisplayVersion -eq '9.9.8' -and -not (Test-Path "$install.old") -and
     (Get-Service niko-daemon -ErrorAction SilentlyContinue).Status -eq 'Running') { break }

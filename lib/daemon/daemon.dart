@@ -1400,7 +1400,8 @@ abstract interface class Daemon {
 
   /// The window's own newer release for a copy of [kind] at the version [installed], null for none
   /// (NikoService.CheckUpdate, API 20).
-  Future<UpdateFound?> checkUpdate(UpdateKind kind, String installed);
+  /// [throughCore]: through the running core alone, never from this computer's own address.
+  Future<UpdateFound?> checkUpdate(UpdateKind kind, String installed, {bool throughCore = false});
 
   /// Its file: how much has come, then, checked against the release's signature, its bytes in order
   /// (NikoService.FetchUpdate). Whole once as many came as [UpdateFound.size].
@@ -2412,8 +2413,8 @@ class GrpcDaemon implements Daemon {
       );
 
   @override
-  Future<UpdateFound?> checkUpdate(UpdateKind kind, String installed) async {
-    final reply = await _niko.checkUpdate(_update(kind, installed), options: _long);
+  Future<UpdateFound?> checkUpdate(UpdateKind kind, String installed, {bool throughCore = false}) async {
+    final reply = await _niko.checkUpdate(_update(kind, installed)..throughCore = throughCore, options: _long);
     return reply.version.isEmpty
         ? null
         : UpdateFound(version: reply.version, file: reply.file, size: reply.size.toInt());

@@ -74,6 +74,8 @@ void main() {
       await pumpEventQueue();
       expect(daemon.updateChecks, 2);
       expect(updates.news?.version, '0.2.0');
+      expect(daemon.updateThroughCore, isTrue, reason: 'the window asks by itself through the core alone');
+      expect(settings.updateChecked, isNull, reason: 'a window opened again within the day finds the news too');
       now = now.add(const Duration(hours: 23));
       link.notifyListeners();
       await pumpEventQueue();
@@ -85,6 +87,7 @@ void main() {
 
       updates.read();
       expect(updates.news, isNull, reason: 'told once');
+      expect(settings.updateChecked, now);
       expect(updates.found, isNotNull);
       settings.checkUpdates = false;
       now = now.add(const Duration(days: 2));
@@ -134,6 +137,43 @@ void main() {
       expect((updates.phase, updates.problem), (UpdatePhase.found, null));
       expect(parts.hasListener, isFalse, reason: 'the call is closed');
       expect(folder.listSync(), isEmpty);
+
+      // cancelled before the call is made: none is
+      var calls = 0;
+      daemon.updateParts = () {
+        calls++;
+        return _whole();
+      };
+      final early = updates.fetch();
+      updates.cancel();
+      await early;
+      expect((updates.phase, updates.problem, calls), (UpdatePhase.found, null, 0));
+      expect(folder.listSync(), isEmpty);
+    });
+
+    test('a file that is here waits; the next versions are asked for all the same', () async {
+      final updates = await make(UpdateKind.deb, running: true);
+      await updates.fetch();
+      final file = updates.file;
+      expect(updates.phase, UpdatePhase.saved);
+      now = now.add(const Duration(days: 1));
+      link.notifyListeners();
+      await pumpEventQueue();
+      expect(daemon.updateChecks, 2);
+      expect((updates.phase, updates.file), (UpdatePhase.saved, file), reason: 'the same version');
+      daemon.newer = const UpdateFound(version: '0.3.0', file: 'niko_0.3.0_amd64.deb', size: 5);
+      now = now.add(const Duration(days: 1));
+      link.notifyListeners();
+      await pumpEventQueue();
+      expect((updates.phase, updates.news?.version), (UpdatePhase.found, '0.3.0'));
+    });
+
+    test('the limit of GitHub is told as it is', () async {
+      final updates = await make(UpdateKind.deb);
+      daemon.newer = const GrpcError.resourceExhausted('403');
+      await updates.check();
+      expect(updates.problem, UpdateProblem.limited);
+      expect(daemon.updateThroughCore, isFalse, reason: 'the user asked');
     });
 
     test('the service installs on Windows, from a folder of its own; the one before is swept', () async {
@@ -154,10 +194,26 @@ void main() {
       await updates.fetch();
       daemon.installOutcome = InstallOutcome.anotherSigner;
       await updates.install();
-      expect((updates.phase, updates.problem), (UpdatePhase.saved, UpdateProblem.signature));
+      expect((updates.phase, updates.problem), (UpdatePhase.found, UpdateProblem.signature));
       daemon.installOutcome = const GrpcError.internal('broken');
+      await updates.fetch();
       await updates.install();
-      expect((updates.problem, updates.detail), (UpdateProblem.other, 'broken'));
+      expect((updates.phase, updates.problem, updates.detail), (UpdatePhase.found, UpdateProblem.other, 'broken'));
+
+      // another user is connected: the file waits
+      daemon.installOutcome = const GrpcError.failedPrecondition('another user');
+      await updates.fetch();
+      await updates.install();
+      expect((updates.phase, updates.problem), (UpdatePhase.saved, UpdateProblem.anotherUser));
+      // the file is gone from the temporary folder: downloaded again
+      updates.file!.deleteSync();
+      await updates.install();
+      expect((updates.phase, updates.problem), (UpdatePhase.found, UpdateProblem.notInstalled));
+      // the installer stopped the service before it answered
+      daemon.installOutcome = const GrpcError.unavailable('gone');
+      await updates.fetch();
+      await updates.install();
+      expect((updates.phase, updates.problem), (UpdatePhase.installing, null));
     });
   });
 

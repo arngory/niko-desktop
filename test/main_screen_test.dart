@@ -138,9 +138,11 @@ class MemoryDaemon implements Daemon {
   Stream<UpdatePart> Function()? updateParts;
   Object installOutcome = InstallOutcome.started;
   final installedUpdates = <String>[];
+  bool? updateThroughCore;
   @override
-  Future<UpdateFound?> checkUpdate(UpdateKind kind, String installed) async {
+  Future<UpdateFound?> checkUpdate(UpdateKind kind, String installed, {bool throughCore = false}) async {
     updateChecks++;
+    updateThroughCore = throughCore;
     return switch (newer) { null => null, final UpdateFound found => found, final error => throw error };
   }
 

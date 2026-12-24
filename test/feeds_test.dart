@@ -129,7 +129,8 @@ class TracedDaemon implements Daemon {
     },
   );
   @override
-  Future<UpdateFound?> checkUpdate(UpdateKind kind, String installed) => _inner.checkUpdate(kind, installed);
+  Future<UpdateFound?> checkUpdate(UpdateKind kind, String installed, {bool throughCore = false}) =>
+      _inner.checkUpdate(kind, installed, throughCore: throughCore);
   @override
   Stream<UpdatePart> fetchUpdate(UpdateKind kind, String installed, String version) =>
       _inner.fetchUpdate(kind, installed, version);

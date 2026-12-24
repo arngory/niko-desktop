@@ -300,7 +300,9 @@ class NikoServiceClient extends $grpc.Client {
   /// The window's own newer release (arngory/niko-desktop, vX.Y.Z), its list of files checked against the keys the daemon
   /// has (nikoupdater); empty for none. Asked of GitHub through the caller's running core, with none running from this
   /// computer's own address. INVALID_ARGUMENT for a version that is no release's; FAILED_PRECONDITION while another
-  /// user's core runs; DATA_LOSS for a release that is not signed as it must be; UNAVAILABLE where GitHub did not answer.
+  /// user's core runs; DATA_LOSS for a release that is not signed as it must be; UNAVAILABLE where GitHub did not answer,
+  /// RESOURCE_EXHAUSTED where it takes no more questions from the address for now; PERMISSION_DENIED where its name leads
+  /// another user than the daemon's owner to an address in this network.
   $grpc.ResponseFuture<$0.Update> checkUpdate(
     $0.UpdateRequest request, {
     $grpc.CallOptions? options,
@@ -309,8 +311,8 @@ class NikoServiceClient extends $grpc.Client {
   }
 
   /// Its file for this copy of the window: how much has come, then, once it is whole and the one of the signed list, its
-  /// bytes in order. Nothing is installed. One at a time for each user (ABORTED); ABORTED too where the newest release is not the
-  /// version asked for any more; else as CheckUpdate.
+  /// bytes in order. Nothing is installed. One at a time for each user (ABORTED); ABORTED too where the newest release is
+  /// not the version asked for any more; INTERNAL where the file could not be written; else as CheckUpdate.
   $grpc.ResponseStream<$0.UpdateChunk> fetchUpdate(
     $0.UpdateRequest request, {
     $grpc.CallOptions? options,

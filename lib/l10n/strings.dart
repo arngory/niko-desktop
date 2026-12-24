@@ -770,6 +770,9 @@ class NikoStrings {
         UpdateProblem.busy => _ru
             ? 'Обновление уже скачивается, или вышла версия новее. Проверьте ещё раз'
             : 'The update is being downloaded already, or a newer one came out. Check again',
+        UpdateProblem.limited => _ru
+            ? 'GitHub временно не отвечает на запросы с этого адреса. Попробуйте через час'
+            : 'GitHub takes no more requests from this address for now. Try again in an hour',
         UpdateProblem.noFolder => _ru ? 'Не нашлась папка, куда сохранить файл' : 'There is no folder to save the file into',
         UpdateProblem.notWritten => _ru ? 'Файл не записался. Проверьте место на диске' : 'The file was not written. Check the free space',
         UpdateProblem.notInstalled => _ru ? 'Обновление не установилось' : 'The update was not installed',
