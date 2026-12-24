@@ -103,6 +103,7 @@ class NikoServiceClient extends $grpc.Client {
   }
 
   /// Puts profiles, in their order, into a group before one of its profiles or at its end.
+  /// FAILED_PRECONDITION for a raycontrol node's: its rules and credentials go with the node's group.
   $grpc.ResponseFuture<$0.Empty> moveProfiles(
     $0.MoveRequest request, {
     $grpc.CallOptions? options,
