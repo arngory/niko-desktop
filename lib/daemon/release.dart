@@ -39,6 +39,10 @@ class ReleaseLink {
   final WithoutService? withoutService;
 }
 
+/// Whether [application], the window's executable, is of the portable archive (packaging/windows/build_portable.sh): a
+/// file `portable` lies beside it. There is no service for it, so it starts a daemon of its own every time.
+bool portable(String application) => File('${File(application).parent.path}${Platform.pathSeparator}portable').existsSync();
+
 /// The daemon of a release, by this system's way to it, or, [withoutService], the window's own from the start; null
 /// where there is none.
 ReleaseLink? releaseLink({bool withoutService = false}) {

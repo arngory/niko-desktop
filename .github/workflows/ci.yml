@@ -16,6 +16,8 @@ on:
     branches: [main]
     paths-ignore: ["**.md"]
   pull_request:
+  # release.yml builds with these jobs, and takes the artifacts of its own run
+  workflow_call:
   workflow_dispatch:
     inputs:
       niko:
@@ -570,8 +572,9 @@ jobs:
             -e NIKO_SIGN_CERT=/t/sign/cert.pem -e NIKO_SIGN_KEY=/t/sign/key.pem \
             debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 sh -euc '
               apt-get update -qq
-              apt-get install -y -qq --no-install-recommends nsis osslsigncode > /dev/null
+              apt-get install -y -qq --no-install-recommends nsis osslsigncode zip > /dev/null
               /src/packaging/windows/build_installer.sh /t/parts/niko-window-Windows /t/parts/daemon/windows-amd64 /t/packages
+              /src/packaging/windows/build_portable.sh /t/parts/niko-window-Windows /t/parts/daemon/windows-amd64 /t/packages
               # a newer version whose daemon does nothing and fails: what the installer does with an update that
               # does not start (test_installer.ps1)
               mkdir -p /tmp/broken/windows/runner /tmp/broken/daemon
@@ -584,6 +587,8 @@ jobs:
               makensis -V2 /tmp/broken/fails.nsi
               /tmp/broken/packaging/windows/build_installer.sh /t/parts/niko-window-Windows /tmp/broken/daemon /t/broken
               chown -R "$OWNER" /t/packages /t/broken'
+          # for the job installer: what the programs of this run are signed with
+          cp "$RUNNER_TEMP/sign/cert.pem" "$RUNNER_TEMP/broken/ci-codesign.pem"
           rm -rf "$RUNNER_TEMP/sign"
 
       - name: The installer that has to fail
@@ -644,6 +649,14 @@ jobs:
           $setup = Get-ChildItem "$env:RUNNER_TEMP\packages\Niko-*-setup.exe"
           $broken = Get-ChildItem "$env:RUNNER_TEMP\broken\Niko-*-setup.exe"
           packaging\windows\test_installer.ps1 -Setup $setup.FullName -Broken $broken.FullName
+
+      # release.yml's own check of the signed files, here with this run's certificate
+      - name: The files as a release has them, installed and portable
+        shell: pwsh
+        run: |
+          $version = [regex]::Match((Get-Content pubspec.yaml -Raw), '(?m)^version: *([0-9.]+)').Groups[1].Value
+          packaging\windows\test_release.ps1 -Release "$env:RUNNER_TEMP\packages" -Version $version `
+            -Certificate "$env:RUNNER_TEMP\broken\ci-codesign.pem"
 
   result:
     name: CI result
