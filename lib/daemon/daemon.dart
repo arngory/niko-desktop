@@ -984,6 +984,71 @@ class ProfileTest {
   bool get available => status == TestStatus.available;
 }
 
+/// A step of a node's check (NikoService.CheckNode).
+sealed class NodeCheckStep {
+  const NodeCheckStep();
+}
+
+/// Why the size of datagrams was not measured.
+enum UdpMiss { measured, notOpened, busy, spent }
+
+/// The way to the node itself, around the TUN.
+class NodeWay extends NodeCheckStep {
+  const NodeWay({this.carrier = '', this.udp = false, this.udpMtu = 0, this.udpMiss = UdpMiss.measured, this.error = ''});
+
+  /// "udp" or "tcp": what opened the node's port; empty: no answer came.
+  final String carrier;
+
+  /// The node echoes datagrams: the largest that came back is [udpMtu], 0: none.
+  final bool udp;
+  final int udpMtu;
+  final UdpMiss udpMiss;
+
+  /// Why nothing was sent.
+  final String error;
+}
+
+/// Why a profile was not measured: the connection uses its Yggdrasil key; the node measures for another request.
+enum ChannelSkip { none, keyInUse, nodeBusy }
+
+/// The channel through one of the node's profiles.
+class NodeChannel extends NodeCheckStep {
+  const NodeChannel({
+    required this.profileId,
+    this.skipped = ChannelSkip.none,
+    this.atNode = false,
+    this.tcpOk = false,
+    this.kbps = 0,
+    this.firstByteMs = 0,
+    this.stalledAt = -1,
+    this.error = '',
+    this.udp = false,
+    this.udpOk = false,
+    this.udpLossPct = 0,
+    this.udpRttMs = 0,
+  });
+
+  final int profileId;
+
+  final ChannelSkip skipped;
+
+  /// Measured at the node, not at the services outside.
+  final bool atNode;
+  final bool tcpOk;
+  final int kbps;
+  final int firstByteMs;
+
+  /// The bytes after which the download stalled; -1: it did not.
+  final int stalledAt;
+  final String error;
+
+  /// UDP was asked for.
+  final bool udp;
+  final bool udpOk;
+  final double udpLossPct;
+  final double udpRttMs;
+}
+
 /// What an input is (NikoService.Recognize): a raycontrol node's invite or package is a [node], which comes with the
 /// nodes.
 enum ImportKind { nothing, profiles, subscription, node }
@@ -1359,6 +1424,10 @@ abstract interface class Daemon {
   /// Updates a node's subscription (D-NODE-02).
   Future<TaskResult> refreshNode(String id);
 
+  /// Checks the channel to a node (NikoService.CheckNode, API 21): the way to it, then through each of its profiles. It
+  /// ends with the stream.
+  Stream<NodeCheckStep> checkNode(String id);
+
   /// Removes a node with its group and key (D-NODE-07).
   Future<void> deleteNode(String id);
 
@@ -1498,6 +1567,9 @@ class GrpcDaemon implements Daemon {
 
   // the profiles' test: the daemon's own limit is 10 minutes
   static final _tests = CallOptions(timeout: const Duration(minutes: 11));
+
+  // the daemon ends the check itself after 15 minutes
+  static final _checks = CallOptions(timeout: const Duration(minutes: 16));
 
   // the rule-sets' update: two minutes a list, one after another (an hour holds 30 slow ones); the daemon goes on
   // without the window
@@ -1953,6 +2025,47 @@ class GrpcDaemon implements Daemon {
     await for (final progress in _niko.testProfiles(request, options: _tests)) {
       if (progress.hasTest()) yield _test(progress.test);
       if (progress.done && progress.code != StatusCode.ok) throw GrpcError.custom(progress.code, progress.error);
+    }
+  }
+
+  @override
+  Stream<NodeCheckStep> checkNode(String id) async* {
+    await for (final step in _niko.checkNode(niko.NodeId(id: id), options: _checks)) {
+      if (step.hasWay()) {
+        final way = step.way;
+        yield NodeWay(
+          carrier: way.carrier,
+          udp: way.udp,
+          udpMtu: way.udpMtu,
+          udpMiss: switch (way.udpMiss) {
+            niko.NodeWay_UdpMiss.NOT_OPENED => UdpMiss.notOpened,
+            niko.NodeWay_UdpMiss.BUSY => UdpMiss.busy,
+            niko.NodeWay_UdpMiss.SPENT => UdpMiss.spent,
+            _ => UdpMiss.measured,
+          },
+          error: way.error,
+        );
+      } else if (step.hasChannel()) {
+        final c = step.channel;
+        yield NodeChannel(
+          profileId: c.profileId.toInt(),
+          skipped: switch (c.skipped) {
+            niko.NodeChannel_Skip.KEY_IN_USE => ChannelSkip.keyInUse,
+            niko.NodeChannel_Skip.NODE_BUSY => ChannelSkip.nodeBusy,
+            _ => ChannelSkip.none,
+          },
+          atNode: c.atNode,
+          tcpOk: c.tcpOk,
+          kbps: c.kbps.toInt(),
+          firstByteMs: c.firstByteMs,
+          stalledAt: c.stalledAt.toInt(),
+          error: c.error,
+          udp: c.udp,
+          udpOk: c.udpOk,
+          udpLossPct: c.udpLossPct,
+          udpRttMs: c.udpRttMs,
+        );
+      }
     }
   }
 

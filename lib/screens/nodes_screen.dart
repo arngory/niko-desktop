@@ -17,6 +17,7 @@ import '../ui/icons.dart';
 import '../ui/pressable.dart';
 import '../ui/snackbar.dart';
 import 'group_dialog.dart';
+import 'node_check_dialog.dart';
 import 'node_rules.dart';
 import 'share_dialog.dart';
 
@@ -168,6 +169,7 @@ class NodesScreen extends StatelessWidget {
               strings: strings,
               onUpdate: () => feed.refreshNode(group.nodeId),
               onDelete: () => feed.deleteNode(group.nodeId),
+              onCheck: feed.checkable ? () => feed.openCheck(feed.nodeOfGroup(group.id)) : null,
               onAdmin: onAdmin == null ? null : () => onAdmin!(feed.nodeOfGroup(group.id)!),
             ),
             if (settings case final settings?)
@@ -305,6 +307,22 @@ class NodesScreen extends StatelessWidget {
         children: [layout, GroupDialog(key: ValueKey('group-${form.id}'), feed: feed, group: form, strings: strings)],
       );
     }
+    if (feed.checkedNode case final node? when linked) {
+      return Stack(
+        children: [
+          layout,
+          NodeCheckDialog(
+            key: ValueKey('check-${node.id}'),
+            name: node.name,
+            profiles: {for (final p in feed.profiles) p.id: p.name},
+            strings: strings,
+            check: () => feed.checkNode(node),
+            copy: copyText,
+            onClose: () => feed.openCheck(null),
+          ),
+        ],
+      );
+    }
     final sharing = feed.sharing;
     if (sharing == null) return layout;
     return Stack(
@@ -374,6 +392,7 @@ class NodeCard extends StatefulWidget {
     required this.onUpdate,
     required this.onDelete,
     this.onAdmin,
+    this.onCheck,
   });
 
   final NodeRow node;
@@ -381,6 +400,9 @@ class NodeCard extends StatefulWidget {
   final VoidCallback onUpdate;
   final VoidCallback onDelete;
   final VoidCallback? onAdmin;
+
+  /// Opens the check of its channel; null with a daemon that has none.
+  final VoidCallback? onCheck;
 
   @override
   State<NodeCard> createState() => _NodeCardState();
@@ -427,6 +449,8 @@ class _NodeCardState extends State<NodeCard> {
               label: node.updating ? strings.subscriptionUpdating : strings.subscriptionUpdate,
               onPressed: node.updating || node.refused || node.unreadable || !node.subscription ? null : widget.onUpdate,
             ),
+            if (widget.onCheck != null && !node.unreadable)
+              NikoTonalButton(label: strings.nodeCheck, onPressed: widget.onCheck),
             if (node.admin && !node.unreadable && widget.onAdmin != null)
               NikoTonalButton(label: strings.nodeManage, onPressed: widget.onAdmin),
             NikoGhostButton(label: strings.nodeDelete, onPressed: () => setState(() => _confirming = true)),

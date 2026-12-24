@@ -2,7 +2,7 @@ import 'dart:ui' show Locale;
 
 import 'package:grpc/grpc.dart' show StatusCode;
 
-import '../daemon/daemon.dart' show EchoOutcome, NatBehaviour, TraceEnd, TraceNode;
+import '../daemon/daemon.dart' show ChannelSkip, EchoOutcome, NatBehaviour, NodeChannel, NodeWay, TraceEnd, TraceNode, UdpMiss;
 import '../platform/config_backup.dart' show BackupItem, BackupProblem;
 import '../platform/links.dart' show LinksFileProblem;
 import '../state/updates.dart' show UpdateProblem;
@@ -227,6 +227,86 @@ class NikoStrings {
   String get mainSelectedNotConnected => _ru ? 'не подключён' : 'not connected';
   /// Under a naive profile of a node that takes proven phones only (app-attest-v1).
   String get nodeProvenOnly => _ru ? 'Узел не пускает неподтверждённые устройства' : 'The node takes proven devices only';
+  String get nodeCheck => _ru ? 'Проверить канал' : 'Check the channel';
+  String nodeCheckTitle(String name) => _ru ? 'Канал до узла «$name»' : 'The channel to “$name”';
+  String get nodeCheckAbout => _ru
+      ? 'Niko проверит из этой сети, отвечает ли узел, и измерит скорость и потери через каждый профиль. '
+          'На профиль уйдёт до 20 секунд и до 8 МБ трафика.\n\n'
+          'Если узел не умеет отвечать на такие проверки, данные скачиваются через него с speed.cloudflare.com, а запросы '
+          'DNS идут на 1.1.1.1. Эти сервисы увидят адрес узла.'
+      : 'Niko checks from this network whether the node answers, and measures the speed and the loss through each '
+          'profile. A profile takes up to 20 seconds and 8 MB of traffic.\n\n'
+          'Where the node cannot answer such checks itself, the data comes through it from speed.cloudflare.com, and DNS '
+          'queries go to 1.1.1.1. These services see the node\'s address.';
+  String get nodeCheckStart => _ru ? 'Проверить' : 'Check';
+  String get nodeCheckAgain => _ru ? 'Проверить ещё раз' : 'Check again';
+  String get nodeCheckStop => _ru ? 'Остановить' : 'Stop';
+  String nodeCheckRunning(int done, int all) =>
+      _ru ? 'Идёт проверка, готово профилей: $done из $all' : 'Checking, profiles done: $done of $all';
+  String get nodeCheckFailed => _ru ? 'Проверка не удалась' : 'The check failed';
+  String get nodeCheckNotOwner => _ru
+      ? 'Проверять канал может только пользователь, который подключал Niko последним'
+      : 'Only the user who connected Niko last can check the channel';
+  String get nodeCheckBusy => _ru
+      ? 'Уже идёт другая проверка профилей. Дождитесь её конца'
+      : 'Another test of the profiles is running. Wait until it ends';
+  String get nodeCheckCopy => _ru ? 'Скопировать результат' : 'Copy the result';
+  String get nodeCheckCopied => _ru ? 'Результат скопирован' : 'The result is copied';
+  String get nodeCheckWay => _ru ? 'Узел из этой сети' : 'The node from this network';
+  String nodeCheckWayResult(NodeWay way) {
+    if (way.error.isNotEmpty) return _ru ? 'Проверить не удалось: ${way.error}' : 'Could not be checked: ${way.error}';
+    if (way.carrier.isEmpty) return _ru ? 'Не отвечает ни по UDP, ни по TCP' : 'No answer over UDP or TCP';
+    final by = way.carrier.toUpperCase();
+    final size = !way.udp
+        ? ''
+        : switch (way.udpMiss) {
+            UdpMiss.busy => _ru
+                ? '. Размер пакетов UDP не измерен: идёт другой замер этого устройства'
+                : '. The size of UDP packets was not measured: another probe of this device runs',
+            UdpMiss.spent => _ru
+                ? '. Размер пакетов UDP не измерен: суточный объём замеров исчерпан'
+                : '. The size of UDP packets was not measured: the day\'s volume of probes is spent',
+            UdpMiss.notOpened => _ru ? '. Размер пакетов UDP не измерен' : '. The size of UDP packets was not measured',
+            UdpMiss.measured when way.udpMtu == 0 => _ru ? '. Пакеты UDP не проходят' : '. UDP packets do not pass',
+            UdpMiss.measured when way.udpMtu < 1200 => _ru
+                ? '. Пакеты UDP проходят до ${way.udpMtu} байт: для QUIC мало, нужно 1200'
+                : '. UDP packets pass up to ${way.udpMtu} bytes: too little for QUIC, which needs 1200',
+            UdpMiss.measured =>
+              _ru ? '. Пакеты UDP проходят до ${way.udpMtu} байт' : '. UDP packets pass up to ${way.udpMtu} bytes',
+          };
+    return (_ru ? 'Отвечает по $by' : 'Answers over $by') + size;
+  }
+
+  String nodeCheckChannelResult(NodeChannel c) {
+    switch (c.skipped) {
+      case ChannelSkip.none:
+        break;
+      case ChannelSkip.keyInUse:
+        return _ru
+            ? 'Не проверялся: его ключ Yggdrasil занят текущим подключением'
+            : 'Not checked: the connection uses its Yggdrasil key now';
+      case ChannelSkip.nodeBusy:
+        return _ru
+            ? 'Не проверялся: узел занят другим замером этого устройства, или суточный объём замеров исчерпан'
+            : 'Not checked: the node measures for another request of this device, or the day\'s volume is spent';
+    }
+    final speed = (c.kbps / 1000).toStringAsFixed(1);
+    final tcp = !c.tcpOk
+        ? (_ru ? 'TCP не работает: ${c.error}' : 'TCP does not work: ${c.error}')
+        : c.stalledAt >= 0
+            ? (_ru ? 'TCP встаёт после ${c.stalledAt ~/ 1024} КБ' : 'TCP stalls after ${c.stalledAt ~/ 1024} KB')
+            : (_ru
+                ? 'TCP $speed Мбит/с, первый байт за ${c.firstByteMs} мс'
+                : 'TCP $speed Mbit/s, the first byte in ${c.firstByteMs} ms');
+    if (!c.udp) return tcp;
+    final loss = c.udpLossPct.toStringAsFixed(0);
+    final rtt = c.udpRttMs.toStringAsFixed(0);
+    final udp = c.udpOk
+        ? (_ru ? 'UDP: потери $loss %, задержка $rtt мс' : 'UDP: $loss % lost, $rtt ms round trip')
+        : (_ru ? 'UDP не работает' : 'UDP does not work');
+    return '$tcp. $udp';
+  }
+
   String get nodeManage => _ru ? 'Управление узлом' : 'Manage the node';
   String get nodeDelete => _ru ? 'Удалить узел' : 'Remove the node';
   String nodeDeleteConfirm(String name) => _ru

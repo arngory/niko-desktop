@@ -132,6 +132,7 @@ class ProfilesFeed extends ChangeNotifier {
     // the dialogs are of the screen that is left
     sharing = null;
     groupForm = null;
+    checkedNode = null;
     openedRule = null;
     listsOpen = false;
     _link.removeListener(_sync);
@@ -266,6 +267,24 @@ class ProfilesFeed extends ChangeNotifier {
   void openRule(int? index) {
     openedRule = index;
     notifyListeners();
+  }
+
+  /// The daemon's API that checks a node's channel (NikoService.CheckNode).
+  static const checkApi = 21;
+
+  bool get checkable => _link.nikoApi >= checkApi;
+
+  /// The node whose check is open; null: none.
+  NodeRow? checkedNode;
+
+  void openCheck(NodeRow? node) {
+    checkedNode = node;
+    if (!_disposed) notifyListeners();
+  }
+
+  Stream<NodeCheckStep> checkNode(NodeRow node) {
+    final daemon = _link.daemon;
+    return daemon == null ? Stream.error(StateError('no daemon')) : daemon.checkNode(node.id);
   }
 
   void openLists({required bool open}) {

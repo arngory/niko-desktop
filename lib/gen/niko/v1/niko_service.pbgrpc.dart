@@ -486,6 +486,23 @@ class NikoServiceClient extends $grpc.Client {
     return $createUnaryCall(_$exitAddress, request, options: options);
   }
 
+  /// The channel to a raycontrol node from this network, as the app's check of the channel: first the way to the node
+  /// itself, around the TUN (which SPA carrier opened its port, the largest UDP datagram that came back), then each of
+  /// its profiles in turn, through a core of its own as the URL test's: a download of up to 8 MiB and UDP round trips.
+  /// They are measured at the node where it answers probes for that service (probe-v1), else by a download from
+  /// speed.cloudflare.com and DNS queries to 1.1.1.1 through the profile, which learn the node's address: the window
+  /// says so before it asks. A message for each step as it ends; nothing is kept. The daemon's owner's alone, as the URL
+  /// test (PERMISSION_DENIED); ABORTED where a test of the user's runs already; NOT_FOUND for no such node;
+  /// DEADLINE_EXCEEDED past 15 minutes. The check ends with its stream (21).
+  $grpc.ResponseStream<$0.NodeCheck> checkNode(
+    $0.NodeId request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createStreamingCall(
+        _$checkNode, $async.Stream.fromIterable([request]),
+        options: options);
+  }
+
   // method descriptors
 
   static final _$getInfo = $grpc.ClientMethod<$0.GetInfoRequest, $0.Info>(
@@ -656,6 +673,10 @@ class NikoServiceClient extends $grpc.Client {
           '/niko.v1.NikoService/ExitAddress',
           ($0.ExitAddressRequest value) => value.writeToBuffer(),
           $0.ExitAddressReply.fromBuffer);
+  static final _$checkNode = $grpc.ClientMethod<$0.NodeId, $0.NodeCheck>(
+      '/niko.v1.NikoService/CheckNode',
+      ($0.NodeId value) => value.writeToBuffer(),
+      $0.NodeCheck.fromBuffer);
 }
 
 @$pb.GrpcServiceName('niko.v1.NikoService')
@@ -938,6 +959,13 @@ abstract class NikoServiceBase extends $grpc.Service {
         ($core.List<$core.int> value) =>
             $0.ExitAddressRequest.fromBuffer(value),
         ($0.ExitAddressReply value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.NodeId, $0.NodeCheck>(
+        'CheckNode',
+        checkNode_Pre,
+        false,
+        true,
+        ($core.List<$core.int> value) => $0.NodeId.fromBuffer(value),
+        ($0.NodeCheck value) => value.writeToBuffer()));
   }
 
   $async.Future<$0.Info> getInfo_Pre($grpc.ServiceCall $call,
@@ -1247,4 +1275,12 @@ abstract class NikoServiceBase extends $grpc.Service {
 
   $async.Future<$0.ExitAddressReply> exitAddress(
       $grpc.ServiceCall call, $0.ExitAddressRequest request);
+
+  $async.Stream<$0.NodeCheck> checkNode_Pre(
+      $grpc.ServiceCall $call, $async.Future<$0.NodeId> $request) async* {
+    yield* checkNode($call, await $request);
+  }
+
+  $async.Stream<$0.NodeCheck> checkNode(
+      $grpc.ServiceCall call, $0.NodeId request);
 }

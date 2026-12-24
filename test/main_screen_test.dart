@@ -356,6 +356,15 @@ class MemoryDaemon implements Daemon {
   var ruleChecks = 0;
 
   @override
+  Stream<NodeCheckStep> checkNode(String id) {
+    checkedNodes.add(id);
+    return nodeCheck.stream;
+  }
+
+  final checkedNodes = <String>[];
+  var nodeCheck = StreamController<NodeCheckStep>();
+
+  @override
   Future<NodeRulesInfo> nodeRules(String id) async {
     if (nodeRulesError case final e?) throw e;
     return nodeRulesOf[id] ?? NodeRulesInfo(nodeId: id);
@@ -2107,6 +2116,85 @@ void main() {
     await settle();
     expect(daemon.nodesDeleted, ['n1']);
     expect(find.text('Домашний узел'), findsNothing);
+  });
+
+  testWidgets("Узлы: the check of a node's channel, asked for after a word of who sees it", (tester) async {
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String?;
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    await show(tester, brightness: Brightness.light, api: 21);
+    await core(tester, ServicePhase.idle);
+    Future<void> settle() async {
+      for (var i = 0; i < 10; i++) {
+        await tester.pump();
+      }
+    }
+
+    daemon.groupRows = [const GroupRow(id: 5, name: 'Домашний узел', profiles: 3, nodeId: 'n1')];
+    daemon.profileRows = const [
+      ProfileRow(id: 7, groupId: 5, order: 1, type: 'vless', name: 'REALITY', address: '203.0.113.7:443'),
+      ProfileRow(id: 8, groupId: 5, order: 2, type: 'hysteria2', name: 'Hysteria2', address: '203.0.113.7:443'),
+      ProfileRow(id: 9, groupId: 5, order: 3, type: 'yggdrasil', name: 'Yggdrasil', address: '203.0.113.7:443'),
+    ];
+    daemon.nodeRows = const [
+      NodeRow(id: 'n1', host: '203.0.113.7', name: 'Домашний узел', groupId: 5, profiles: 3, subscription: true, updated: 1790000000),
+    ];
+    daemon.storeEvents.add(const StoreChange(revision: 99, reset: true));
+    await tester.tap(find.text('Узлы'));
+    await settle();
+    await tester.tap(find.text('Проверить канал'));
+    await settle();
+    expect(find.textContaining('speed.cloudflare.com'), findsOneWidget);
+    expect(find.textContaining('1.1.1.1'), findsOneWidget);
+    expect(daemon.checkedNodes, isEmpty, reason: 'nothing is sent before the user agrees');
+    await picture('node_check_ask_light');
+
+    await tester.tap(find.text('Проверить'));
+    await settle();
+    expect(daemon.checkedNodes, ['n1']);
+    expect(find.text('Идёт проверка, готово профилей: 0 из 3'), findsOneWidget);
+    daemon.nodeCheck
+      ..add(const NodeWay(carrier: 'udp', udp: true, udpMtu: 1100))
+      ..add(const NodeChannel(profileId: 7, tcpOk: true, kbps: 48200, firstByteMs: 84, udp: true, udpOk: true, udpLossPct: 3.3, udpRttMs: 61.4))
+      ..add(const NodeChannel(profileId: 8, error: 'timeout', udp: true));
+    await settle();
+    expect(find.text('Отвечает по UDP. Пакеты UDP проходят до 1100 байт: для QUIC мало, нужно 1200'), findsOneWidget);
+    expect(find.text('TCP 48.2 Мбит/с, первый байт за 84 мс. UDP: потери 3 %, задержка 61 мс'), findsOneWidget);
+    expect(find.text('TCP не работает: timeout. UDP не работает'), findsOneWidget);
+    expect(find.text('Идёт проверка, готово профилей: 2 из 3'), findsOneWidget);
+    daemon.nodeCheck.add(const NodeChannel(profileId: 9, skipped: ChannelSkip.keyInUse, error: 'in use'));
+    unawaited(daemon.nodeCheck.close());
+    await settle();
+    expect(find.textContaining('Не проверялся'), findsOneWidget);
+    await picture('node_check_light');
+    await tester.tap(find.text('Скопировать результат'));
+    await settle();
+    expect(copied, startsWith('Канал до узла «Домашний узел»\nУзел из этой сети: Отвечает по UDP'));
+    expect(copied!.split('\n'), hasLength(5));
+    expect(copied, isNot(contains('203.0.113.7')));
+    expect(find.text('Результат скопирован'), findsOneWidget);
+
+    // another user's daemon: in words that say who can
+    daemon.nodeCheck = StreamController();
+    await tester.tap(find.text('Проверить ещё раз'));
+    await settle();
+    expect(find.textContaining('Не проверялся'), findsNothing);
+    daemon.nodeCheck.addError(const GrpcError.permissionDenied('owner'));
+    await settle();
+    expect(find.textContaining('который подключал Niko последним'), findsOneWidget);
+
+    // closed while it runs: the call ends
+    daemon.nodeCheck = StreamController();
+    await tester.tap(find.text('Проверить ещё раз'));
+    await settle();
+    expect(daemon.nodeCheck.hasListener, isTrue);
+    await tester.tap(find.text('Остановить'));
+    await settle();
+    expect(daemon.nodeCheck.hasListener, isFalse);
+    expect(find.textContaining('Канал до'), findsNothing);
   });
 
   testWidgets('Узлы: the admin panel of a node this computer is an admin of (P-Admin)', (tester) async {
