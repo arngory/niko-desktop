@@ -1,10 +1,19 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart' show StringCharacters;
+
 import '../daemon/daemon.dart' show ConnectMode;
 import '../l10n/strings.dart';
 import '../platform/desktop_integration.dart';
 import 'connection_controller.dart';
+import 'tray_profiles.dart';
 import 'window_settings.dart';
+
+/// A profile's name for a line of a menu: a subscription may put anything in it.
+String trayName(String name) {
+  final line = name.replaceAll(RegExp(r'[\x00-\x1f\x7f\u2028\u2029]+'), ' ').trim();
+  return line.characters.length <= 60 ? line : '${line.characters.take(59)}…';
+}
 
 /// The tray beside the window (D-TRAY): its icon and menu follow the [controller] as the main screen does, its Connect
 /// or Disconnect is the main screen's button ([ConnectionController.toggle] in the mode the button would take), the
@@ -37,6 +46,8 @@ class TrayController {
   /// How long Connected waits for the daemon to name the profile.
   final Duration nameWait;
 
+  late final TrayProfiles _profiles = TrayProfiles(controller);
+
   TrayView? _shown;
   bool? _closeToTray;
   bool _started = false;
@@ -55,6 +66,8 @@ class TrayController {
     if (_started || _disposed) return;
     _started = true;
     platform.onToggle = _toggle;
+    platform.onProfile = _choose;
+    _profiles.addListener(refresh);
     controller.addListener(_changed);
     settings.addListener(_settingsChanged);
     platform.trayAvailable.addListener(_settingsChanged);
@@ -96,6 +109,11 @@ class TrayController {
       toggleEnabled: controller.canPress,
       show: s.trayShow,
       quit: s.trayQuit,
+      profiles: _profiles.rows.isEmpty ? '' : s.trayProfiles,
+      items: [
+        for (final p in _profiles.rows)
+          TrayItem(p.id, trayName(p.name.isEmpty ? p.address : p.name), checked: p.id == _profiles.selected),
+      ],
     );
   }
 
@@ -118,6 +136,10 @@ class TrayController {
   void _toggle() {
     if (_disposed || !controller.canPress) return;
     unawaited(controller.toggle(mode: mode()));
+  }
+
+  void _choose(int id) {
+    if (!_disposed) unawaited(_profiles.choose(id));
   }
 
   void _changed() {
@@ -191,6 +213,8 @@ class TrayController {
     controller.removeListener(_changed);
     settings.removeListener(_settingsChanged);
     platform.trayAvailable.removeListener(_settingsChanged);
+    _profiles.dispose();
     if (platform.onToggle == _toggle) platform.onToggle = null;
+    if (platform.onProfile == _choose) platform.onProfile = null;
   }
 }

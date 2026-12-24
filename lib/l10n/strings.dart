@@ -627,6 +627,7 @@ class NikoStrings {
 
   /// The tray's menu (D-TRAY) and the notifications: the window's short words, a profile's name at most.
   String get trayShow => _ru ? 'Показать окно' : 'Show window';
+  String get trayProfiles => _ru ? 'Профиль' : 'Profile';
   String get trayQuit => _ru ? 'Выйти' : 'Quit';
   String trayMode(String mode) => _ru ? 'Режим: $mode' : 'Mode: $mode';
   String get noticeOff => _ru ? 'Отключено' : 'Disconnected';

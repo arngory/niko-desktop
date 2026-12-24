@@ -22,8 +22,22 @@ constexpr gint32 kToggle = 4;
 constexpr gint32 kShow = 5;
 constexpr gint32 kSeparator2 = 6;
 constexpr gint32 kQuit = 7;
-constexpr gint32 kItems[] = {kHeader, kMode,       kSeparator1, kToggle,
-                             kShow,   kSeparator2, kQuit};
+constexpr gint32 kProfiles = 8;
+constexpr gint32 kItems[] = {kHeader,   kMode, kSeparator1, kToggle,
+                             kProfiles, kShow, kSeparator2, kQuit};
+// A profile's item is its id over this: a click that comes after the menu
+// changed is still of the profile that was pressed.
+constexpr gint32 kFirstProfile = 1000;
+
+// A label's underscore marks the letter after it as a key, unless doubled.
+std::string escape_label(const std::string& text) {
+  std::string out;
+  for (char c : text) {
+    out += c;
+    if (c == '_') out += c;
+  }
+  return out;
+}
 
 const gchar kItemXml[] = R"xml(
 <node>
@@ -133,12 +147,14 @@ const char* IconName(const std::string& state) {
 
 LinuxTray::LinuxTray(GDBusConnection* bus,
                      ActionCallback on_action,
+                     ProfileCallback on_profile,
                      AvailableCallback on_available)
     : bus_(G_DBUS_CONNECTION(g_object_ref(bus))),
       cancellable_(g_cancellable_new()),
       bus_name_("org.kde.StatusNotifierItem-" + std::to_string(getpid()) +
                 "-1"),
       on_action_(std::move(on_action)),
+      on_profile_(std::move(on_profile)),
       on_available_(std::move(on_available)) {
   g_autoptr(GError) error = nullptr;
   item_info_ = g_dbus_node_info_new_for_xml(kItemXml, &error);
@@ -199,7 +215,8 @@ void LinuxTray::Update(const TrayContent& content) {
       content.header != content_.header || content.mode != content_.mode ||
       content.toggle != content_.toggle ||
       content.toggle_enabled != content_.toggle_enabled ||
-      content.show != content_.show || content.quit != content_.quit;
+      content.show != content_.show || content.quit != content_.quit ||
+      content.profiles != content_.profiles || content.items != content_.items;
   content_ = content;
   if (item_id_ == 0 || menu_id_ == 0) return;
   if (icon_changed) {
@@ -289,7 +306,7 @@ GVariant* LinuxTray::ItemProperties(gint32 id) const {
   g_variant_builder_init(&props, G_VARIANT_TYPE("a{sv}"));
   auto label = [&props](const std::string& text) {
     g_variant_builder_add(&props, "{sv}", "label",
-                          g_variant_new_string(text.c_str()));
+                          g_variant_new_string(escape_label(text).c_str()));
   };
   auto enabled = [&props](bool on) {
     g_variant_builder_add(&props, "{sv}", "enabled",
@@ -320,6 +337,14 @@ GVariant* LinuxTray::ItemProperties(gint32 id) const {
       label(content_.toggle);
       enabled(content_.toggle_enabled);
       break;
+    case kProfiles:
+      label(content_.profiles);
+      g_variant_builder_add(&props, "{sv}", "children-display",
+                            g_variant_new_string("submenu"));
+      g_variant_builder_add(
+          &props, "{sv}", "visible",
+          g_variant_new_boolean(content_.items.empty() ? FALSE : TRUE));
+      break;
     case kShow:
       label(content_.show);
       break;
@@ -327,6 +352,13 @@ GVariant* LinuxTray::ItemProperties(gint32 id) const {
       label(content_.quit);
       break;
     default:
+      if (const TrayProfile* profile = Profile(id)) {
+        label(profile->name);
+        g_variant_builder_add(&props, "{sv}", "toggle-type",
+                              g_variant_new_string("radio"));
+        g_variant_builder_add(&props, "{sv}", "toggle-state",
+                              g_variant_new_int32(profile->checked ? 1 : 0));
+      }
       break;
   }
   return g_variant_builder_end(&props);
@@ -338,6 +370,12 @@ GVariant* LinuxTray::LayoutNode(gint32 id, gint32 depth) const {
   if (id == kRoot && depth != 0) {
     for (gint32 child : kItems) {
       g_variant_builder_add(&children, "v", LayoutNode(child, depth - 1));
+    }
+  }
+  if (id == kProfiles && depth != 0) {
+    for (const TrayProfile& profile : content_.items) {
+      g_variant_builder_add(
+          &children, "v", LayoutNode(kFirstProfile + profile.id, depth - 1));
     }
   }
   return g_variant_new("(i@a{sv}@av)", id, ItemProperties(id),
@@ -352,7 +390,16 @@ void LinuxTray::Click(gint32 id) {
     on_action_("show");
   } else if (id == kQuit) {
     on_action_("quit");
+  } else if (const TrayProfile* profile = Profile(id)) {
+    if (on_profile_) on_profile_(profile->id);
   }
+}
+
+const TrayProfile* LinuxTray::Profile(gint32 menu_id) const {
+  for (const TrayProfile& profile : content_.items) {
+    if (kFirstProfile + profile.id == menu_id) return &profile;
+  }
+  return nullptr;
 }
 
 // GDBus checks every call's arguments against the introspection data above

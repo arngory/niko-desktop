@@ -5,6 +5,19 @@
 
 #include <functional>
 #include <string>
+#include <utility>
+#include <vector>
+
+// A profile in the menu.
+struct TrayProfile {
+  gint32 id = 0;
+  std::string name;
+  bool checked = false;
+
+  bool operator==(const TrayProfile& other) const {
+    return id == other.id && name == other.name && checked == other.checked;
+  }
+};
 
 // What the tray shows (lib/platform/desktop_integration.dart, TrayView).
 struct TrayContent {
@@ -16,6 +29,8 @@ struct TrayContent {
   bool toggle_enabled = false;
   std::string show;
   std::string quit;
+  std::string profiles;  // the submenu's title; empty: no submenu
+  std::vector<TrayProfile> items;
 };
 
 // The tray icon on Linux: an org.kde.StatusNotifierItem with its menu as
@@ -27,10 +42,13 @@ class LinuxTray {
  public:
   // An action of the menu or of the icon: "show", "toggle" or "quit".
   using ActionCallback = std::function<void(const char* action)>;
+  // A profile of the menu was chosen: its id.
+  using ProfileCallback = std::function<void(gint32 id)>;
   using AvailableCallback = std::function<void(bool available)>;
 
   LinuxTray(GDBusConnection* bus,
             ActionCallback on_action,
+            ProfileCallback on_profile,
             AvailableCallback on_available);
   ~LinuxTray();
 
@@ -48,6 +66,7 @@ class LinuxTray {
   GVariant* ItemProperties(gint32 id) const;
   GVariant* LayoutNode(gint32 id, gint32 depth) const;
   void Click(gint32 id);
+  const TrayProfile* Profile(gint32 menu_id) const;
 
   static void OnNameAcquired(GDBusConnection* bus,
                              const gchar* name,
@@ -111,6 +130,7 @@ class LinuxTray {
   guint32 revision_ = 1;
   TrayContent content_;
   ActionCallback on_action_;
+  ProfileCallback on_profile_;
   AvailableCallback on_available_;
 };
 
