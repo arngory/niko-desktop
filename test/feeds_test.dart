@@ -194,6 +194,8 @@ class TracedDaemon implements Daemon {
   Future<TaskResult> updateRuleSets({List<String> items = const [], bool force = false}) =>
       _inner.updateRuleSets(items: items, force: force);
   @override
+  Future<void> deleteGroup(int id) => _inner.deleteGroup(id);
+  @override
   Future<int> selected() => _inner.selected();
   @override
   Future<void> select(int profileId) => _inner.select(profileId);

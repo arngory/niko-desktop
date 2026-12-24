@@ -71,6 +71,27 @@ class NikoStrings {
   String get sectionNodes => _ru ? 'Узлы' : 'Nodes';
 
   String get groups => _ru ? 'Группы' : 'Groups';
+  String get groupNew => _ru ? 'Новая группа' : 'New group';
+  String get groupSettings => _ru ? 'Настройки группы' : 'Group settings';
+  String get groupsUpdateAll => _ru ? 'Обновить все' : 'Update all';
+  String groupsUpdated(int count) => _ru ? 'Обновлено групп: $count' : 'Groups updated: $count';
+  String get groupName => _ru ? 'Название' : 'Name';
+  String get groupNameNeeded => _ru ? 'Введите название' : 'Enter a name';
+  String get groupNotSaved => _ru ? 'Не сохранено' : 'Not saved';
+  String get groupLink => _ru ? 'Ссылка подписки' : 'Subscription link';
+  String get groupAuto => _ru ? 'Обновлять по расписанию' : 'Update on a schedule';
+  String get groupMinutes => _ru ? 'Раз в столько минут, не меньше 15' : 'Every so many minutes, 15 at least';
+  String get groupMinutesNeeded => _ru ? 'Интервал — не меньше 15 минут' : 'The interval is 15 minutes at least';
+  String get groupConnectedOnly => _ru ? 'Только при подключении' : 'Only while connected';
+  String get groupOneOfEach => _ru ? 'Без повторов' : 'No duplicates';
+  String get groupOneOfEachSub => _ru ? 'один профиль на каждый сервер' : 'one profile of each server';
+  String get groupResolve => _ru ? 'Заменять имена серверов адресами' : 'Replace servers\' names with addresses';
+  String get groupResolveSub => _ru ? 'имена разрешаются при каждом обновлении' : 'the names are resolved at each update';
+  String get groupAgent => _ru ? 'User-Agent, пусто — свой у Niko' : 'User-Agent, empty for Niko\'s own';
+  String get groupDelete => _ru ? 'Удалить группу' : 'Delete the group';
+  String get groupDeleteSure => _ru ? 'Да, удалить' : 'Yes, delete';
+  String groupDeleteConfirm(int count) =>
+      _ru ? 'Вместе с группой удалятся её профили: $count' : 'Its profiles are deleted with it: $count';
   String get groupOwn => _ru ? 'Свои профили' : 'My profiles';
   String groupOwnSub(int count) => _ru ? 'вручную и по ссылкам · $count' : 'by hand and from links · $count';
   String groupBasicSub(int count) => _ru ? 'своя группа · $count' : 'own group · $count';

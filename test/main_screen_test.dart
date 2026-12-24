@@ -11,6 +11,7 @@ import 'package:niko_desktop/daemon/daemon.dart';
 import 'package:niko_desktop/daemon/release.dart';
 import 'package:niko_desktop/l10n/strings.dart';
 import 'package:niko_desktop/screens/faq_screen.dart';
+import 'package:niko_desktop/screens/group_dialog.dart';
 import 'package:niko_desktop/screens/share_dialog.dart';
 import 'package:niko_desktop/settings/settings_screen.dart';
 import 'package:niko_desktop/state/connection_controller.dart';
@@ -546,6 +547,17 @@ class MemoryDaemon implements Daemon {
     _changed(StoreKind.groups, [saved.id]);
     return saved;
   }
+
+  /// The groups the window deleted (NikoService.DeleteGroup), with their profiles.
+  final deletedGroups = <int>[];
+  @override
+  Future<void> deleteGroup(int id) async {
+    deletedGroups.add(id);
+    groupRows = groupRows.where((g) => g.id != id).toList();
+    profileRows = profileRows.where((p) => p.groupId != id).toList();
+    _changed(StoreKind.groups, [id]);
+  }
+
   @override
   Future<int> selected() async => selectedId;
   @override
@@ -3310,6 +3322,90 @@ void main() {
     await show(tester);
     tester.view.physicalSize = const Size(320, 360);
     await core(tester, ServicePhase.fatal, 'a long reason ' * 12);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Узлы: a group made, renamed and deleted; a subscription\'s settings, its new address fetched; all updated',
+      (tester) async {
+    await show(tester, brightness: Brightness.light);
+    await core(tester, ServicePhase.idle);
+    daemon.groupRows = [
+      const GroupRow(id: 1, name: '', ungrouped: true),
+      const GroupRow(
+        id: 2,
+        name: 'Провайдер',
+        subscription: true,
+        profiles: 1,
+        info: SubscriptionInfo(link: 'https://sub.example/a', autoUpdate: true, autoUpdateDelay: 60, forceResolve: true),
+      ),
+    ];
+    daemon.profileRows = [
+      const ProfileRow(id: 3, groupId: 2, order: 1, type: 'socks', name: 'Офис', address: '192.0.2.10:1080'),
+    ];
+    Future<void> settle() async {
+      for (var i = 0; i < 8; i++) {
+        await tester.pump();
+      }
+    }
+
+    Future<void> press(Finder finder) async {
+      await tester.ensureVisible(finder);
+      await tester.tap(finder);
+      await settle();
+    }
+
+    Finder field(String label) => find.descendant(
+          of: find.byWidgetPredicate((w) => w is NikoField && w.label == label),
+          matching: find.byType(EditableText),
+        );
+
+    await press(find.text('Узлы'));
+    expect(find.text('Настройки группы'), findsNothing, reason: 'the default group has none');
+
+    await press(find.text('Новая группа'));
+    await press(find.text('Сохранить'));
+    expect(find.text('Введите название'), findsOneWidget);
+    await tester.enterText(field('Название'), 'Дом');
+    await press(find.text('Сохранить'));
+    expect(find.byType(GroupDialog), findsNothing);
+    final made = daemon.groupRows.last;
+    expect((made.name, made.subscription), ('Дом', false));
+
+    await press(find.text('Настройки группы'));
+    await tester.enterText(field('Название'), 'Дача');
+    await press(find.text('Сохранить'));
+    expect((daemon.groupRows.last.id, daemon.groupRows.last.name), (made.id, 'Дача'));
+
+    await press(find.text('Настройки группы'));
+    await press(find.text('Удалить группу'));
+    expect(daemon.deletedGroups, isEmpty, reason: 'asked first');
+    await press(find.text('Да, удалить'));
+    expect(daemon.deletedGroups, [made.id]);
+    expect(find.byType(GroupDialog), findsNothing);
+
+    await press(find.text('Провайдер').first);
+    await press(find.text('Настройки группы'));
+    await tester.enterText(field('Раз в столько минут, не меньше 15'), '5');
+    await press(find.text('Сохранить'));
+    expect(find.text('Интервал — не меньше 15 минут'), findsOneWidget);
+    await tester.enterText(field('Раз в столько минут, не меньше 15'), '30');
+    await press(find.text('Сохранить'));
+    expect(daemon.refreshed, isEmpty, reason: 'the same address');
+    final info = daemon.groupRows.last.info!;
+    expect((info.autoUpdateDelay, info.forceResolve, info.link), (30, true, 'https://sub.example/a'));
+
+    await press(find.text('Настройки группы'));
+    await tester.enterText(field('Ссылка подписки'), 'nothing');
+    await press(find.text('Сохранить'));
+    expect(find.text('Не сохранено'), findsOneWidget, reason: 'the daemon refused it, and the dialog stays');
+    await tester.enterText(field('Ссылка подписки'), 'https://sub.example/b');
+    await press(find.text('Сохранить'));
+    expect(daemon.refreshed, [2]);
+
+    await press(find.text('Обновить все'));
+    expect(daemon.refreshed, [2, 2]);
+    expect(find.text('Обновлено групп: 1'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
     expect(tester.takeException(), isNull);
   });
 }
