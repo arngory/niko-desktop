@@ -47,7 +47,11 @@ class SettingsScreen extends StatefulWidget {
     this.links,
     this.pickers,
     this.trayAvailable,
+    this.honestOff,
   });
+
+  /// Honest connect in the config that runs (Connected.honestOff).
+  final String? honestOff;
 
   /// «Запускать вместе с системой» (D-SET-04): the window's own start with the session; null: no such row.
   final Autostart? autostart;
@@ -465,6 +469,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     });
   }
 
+  bool get _since18 => _v.text('connectionTestURL').isNotEmpty;
+
   Widget _switch(String key, String title, {String? sub, bool divider = true}) => NikoSwitchRow(
         title: title,
         sub: sub,
@@ -540,6 +546,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
           _choice('ipv6Mode', _s.setIpv6,
               [('0', _s.setIpv6Off), ('1', _s.setIpv6On), ('2', _s.setIpv6Prefer), ('3', _s.setIpv6Only)], cell: 84),
           _switch('globalAllowInsecure', _s.setInsecure, sub: _s.setDangerous),
+          // a daemon before API 18 has no such setting, nor honest connect and the tunnels' resolvers
+          if (_since18)
+            _value(_s.setTestUrl, _v.text('connectionTestURL'),
+                _Dialog(_s.setTestUrl, [('connectionTestURL', _s.setTestUrl, FieldInput.text)], hint: _s.setTestUrlHint)),
         ]),
         _section(_Section.dns, _s.setDns, [
           _value(_s.setRemoteDns, _dnsServers('remoteDns'),
@@ -559,6 +569,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 hint: _s.setRuleSetsUpdateHint),
             mono: false,
           ),
+          if (_since18) ...[
+            _value(
+                _s.setDnsttResolver,
+                _dnsServers('raycontrolDnsttResolver'),
+                _Dialog(_s.setDnsttResolver, [('raycontrolDnsttResolver', _s.setDnsttResolver, FieldInput.text)],
+                    hint: _s.setDnsttResolverHint)),
+            _value(
+                _s.setMasterDnsResolvers,
+                _dnsServers('raycontrolMasterDnsResolvers'),
+                _Dialog(_s.setMasterDnsResolvers,
+                    [('raycontrolMasterDnsResolvers', _s.setMasterDnsResolvers, FieldInput.lines)],
+                    hint: _s.setMasterDnsResolversHint)),
+          ],
         ]),
         // D-RULES-06: as the phone's apps through the VPN, a rule by program ahead of the rules (D-RULES-02)
         _section(_Section.programs, _s.setPrograms, [
@@ -605,6 +628,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
           _switch('trafficSniffing', _s.setSniffing),
           _switch('resolveDestination', _s.setResolveDestination),
           _switch('icmpThroughNode', _s.setIcmpNode, sub: _s.setIcmpNodeSub),
+          if (_since18)
+            _switch('honestConnect', _s.setHonest,
+                sub: _v.flag('honestConnect') ? _s.honestSub(widget.honestOff) : _s.setHonestSub),
         ]),
         // as the phone's DpiScreen: off, a ready-made strategy, or a ByeDPI string of the user's
         _section(_Section.dpi, _s.setDpiDirect, [
@@ -1130,6 +1156,10 @@ String _settingLabel(NikoStrings s, String key) => switch (key) {
       'refuseQuicOverStreams' => s.setRefuseQuic,
       'icmpNoLocalReply' => s.setNoPingReply,
       'logLevel' => s.setLogLevel,
+      'connectionTestURL' => s.setTestUrl,
+      'raycontrolDnsttResolver' => s.setDnsttResolver,
+      'raycontrolMasterDnsResolvers' => s.setMasterDnsResolvers,
+      'honestConnect' => s.setHonest,
       _ => key,
     };
 

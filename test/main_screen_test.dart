@@ -2641,6 +2641,56 @@ void main() {
     expect(find.text('4000'), findsOneWidget);
   });
 
+  testWidgets('Настройки: the settings of API 18, absent from an older daemon', (tester) async {
+    await show(tester, brightness: Brightness.light, size: const Size(1040, 2440));
+    await core(tester, ServicePhase.idle);
+    Future<void> settle() async {
+      for (var i = 0; i < 6; i++) {
+        await tester.pump();
+      }
+    }
+
+    await tester.tap(find.text('Настройки'));
+    await settle();
+    for (final title in ['Адрес проверки', 'Честное подключение', 'Резолвер dnstt', 'Резолверы MasterDnsVPN']) {
+      expect(find.text(title), findsNothing);
+    }
+    daemon.settingValues.addAll({
+      'connectionTestURL': 'http://cp.cloudflare.com/',
+      'honestConnect': false,
+      'raycontrolDnsttResolver': 'auto',
+      'raycontrolMasterDnsResolvers': 'auto',
+    });
+    daemon.storeEvents.add(const StoreChange(revision: 99, kind: StoreKind.settings));
+    await settle();
+
+    Future<void> write(String title, String text) async {
+      await tester.tap(find.text(title));
+      await tester.pump();
+      await tester.enterText(find.byType(EditableText), text);
+      await tester.tap(find.text('Сохранить'));
+      await settle();
+    }
+
+    await write('Адрес проверки', 'https://test.example/204');
+    expect(daemon.settingsChanged.last, {'connectionTestURL': 'https://test.example/204'});
+    expect(find.text('https://test.example/204'), findsOneWidget);
+    await write('Резолвер dnstt', 'tcp://192.0.2.7');
+    expect(daemon.settingsChanged.last, {'raycontrolDnsttResolver': 'tcp://192.0.2.7'});
+    await write('Резолверы MasterDnsVPN', '192.0.2.1\n192.0.2.2');
+    expect(daemon.settingsChanged.last, {'raycontrolMasterDnsResolvers': '192.0.2.1\n192.0.2.2'});
+
+    // honest connect: whether it holds is known of a config that runs with it
+    await tester.tap(find.text('Честное подключение'));
+    await settle();
+    expect(daemon.settingsChanged.last, {'honestConnect': true});
+    expect(find.text('Действует ли, станет видно при следующем подключении'), findsOneWidget);
+    daemon.connection = const Connected(running: true, profileId: 5, name: 'Узел', mode: 'proxy', honestOff: 'NODE');
+    await core(tester, ServicePhase.started);
+    await settle();
+    expect(find.text('Не действует: у узла нет niko-ack'), findsOneWidget);
+  });
+
   testWidgets('Настройки with no daemon: window settings stay available, daemon rows hidden', (tester) async {
     await show(tester, withDaemon: false);
     await tester.tap(find.text('Настройки'));
