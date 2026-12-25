@@ -6233,6 +6233,7 @@ class NodeLan extends $pb.GeneratedMessage {
     $core.bool? ready,
     $core.int? relayMbps,
     $core.Iterable<NodeLanDevice>? devices,
+    $core.bool? restartNeeded,
   }) {
     final result = NodeLan._();
     if (offered != null) result.offered = offered;
@@ -6241,6 +6242,7 @@ class NodeLan extends $pb.GeneratedMessage {
     if (ready != null) result.ready = ready;
     if (relayMbps != null) result.relayMbps = relayMbps;
     if (devices != null) result.devices.addAll(devices);
+    if (restartNeeded != null) result.restartNeeded = restartNeeded;
     return result;
   }
 
@@ -6264,6 +6266,7 @@ class NodeLan extends $pb.GeneratedMessage {
     ..aI(5, _omitFieldNames ? '' : 'relayMbps')
     ..pPM<NodeLanDevice>(6, _omitFieldNames ? '' : 'devices',
         subBuilder: NodeLanDevice.$_createMessage)
+    ..aOB(7, _omitFieldNames ? '' : 'restartNeeded')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -6339,6 +6342,17 @@ class NodeLan extends $pb.GeneratedMessage {
   /// the user's other devices, once this one is listed
   @$pb.TagNumber(6)
   $pb.PbList<NodeLanDevice> get devices => $_getList(5);
+
+  /// the running core still has the nodes' networks as they were before the last change: the daemon starts it again by
+  /// itself, and tries again where it could not; a Connect takes them too
+  @$pb.TagNumber(7)
+  $core.bool get restartNeeded => $_getBF(6);
+  @$pb.TagNumber(7)
+  set restartNeeded($core.bool value) => $_setBool(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasRestartNeeded() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearRestartNeeded() => $_clearField(7);
 }
 
 class NodeLanDevice extends $pb.GeneratedMessage {

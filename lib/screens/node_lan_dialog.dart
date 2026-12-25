@@ -80,8 +80,13 @@ class _NodeLanDialogState extends State<NodeLanDialog> {
   }
 
   void _save() {
-    final ports = _typed.trim();
-    unawaited(_do(() => widget.savePorts(ports), () => _kept = _typed = ports));
+    final typed = _typed;
+    final ports = typed.trim();
+    unawaited(_do(() => widget.savePorts(ports), () {
+      _kept = ports;
+      // what was typed meanwhile stays, still to be saved
+      if (_typed == typed) _typed = ports;
+    }));
   }
 
   Future<void> _copy(String host) async {
@@ -97,12 +102,19 @@ class _NodeLanDialogState extends State<NodeLanDialog> {
     final kept = _kept;
     final notes = [
       strings.lanHelp,
+      if (lan.restartNeeded) strings.lanRestart,
+      // the node's last word, or why it gave none
+      if (widget.node.error.isNotEmpty) strings.lanNodeError(widget.node.error),
       if (!lan.offered)
-        strings.lanNotOffered
+        switch (widget.node) {
+          NodeRow(refused: true) => strings.lanRefused,
+          NodeRow(:final traffic?) when traffic.exhausted => strings.lanExhausted,
+          _ => strings.lanNotOffered,
+        }
       else ...[
         if (!lan.ready)
           strings.lanNoProfile
-        else if (lan.show && !lan.listed)
+        else if (lan.show && !lan.listed && widget.node.error.isEmpty)
           strings.lanWaiting,
         lan.relayMbps > 0 ? strings.lanRelay(lan.relayMbps) : strings.lanRelayOff,
       ],

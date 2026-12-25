@@ -2233,10 +2233,11 @@ void main() {
       }
     }
 
-    NodeRow node(NodeLan? lan) => NodeRow(
-        id: 'n1', host: '203.0.113.7', name: 'Домашний узел', groupId: 5, profiles: 1, subscription: true, updated: 1790000000, lan: lan);
-    Future<void> says(NodeLan? lan) async {
-      daemon.nodeRows = [node(lan)];
+    NodeRow node(NodeLan? lan, String error, bool refused) => NodeRow(
+        id: 'n1', host: '203.0.113.7', name: 'Домашний узел', groupId: 5, profiles: 1, subscription: true, updated: 1790000000,
+        lan: lan, error: error, refused: refused);
+    Future<void> says(NodeLan? lan, {String error = '', bool refused = false}) async {
+      daemon.nodeRows = [node(lan, error, refused)];
       daemon.storeEvents.add(const StoreChange(revision: 99, reset: true));
       await settle();
     }
@@ -2260,6 +2261,11 @@ void main() {
     expect(daemon.lanChoices, [('n1', true)]);
     await says(const NodeLan(offered: true, ready: true, relayMbps: 20, show: true));
     expect(find.textContaining('в течение минуты'), findsOneWidget);
+    // the node did not answer: its reason in place of a promise, and a core that keeps the network before
+    await says(const NodeLan(offered: true, ready: true, relayMbps: 20, show: true, restartNeeded: true), error: 'no answer');
+    expect(find.textContaining('в течение минуты'), findsNothing);
+    expect(find.textContaining('no answer'), findsWidgets);
+    expect(find.textContaining('подключитесь заново'), findsOneWidget);
     await says(const NodeLan(offered: true, ready: true, relayMbps: 20, show: true, listed: true, devices: [
       LanDevice(name: 'Телефон', host: 'phone.ams.niko.internal', address: '201:4444::4'),
       LanDevice(name: 'nas', address: '202:5555::5'),
@@ -2290,6 +2296,8 @@ void main() {
     expect(daemon.settingsChanged.last, {'lanInboundPorts': '22, 8000-8100'});
     expect(find.text('Сохранить порты'), findsNothing);
 
+    await says(const NodeLan(show: true), refused: true);
+    expect(find.textContaining('нужно новое приглашение'), findsWidgets);
     // the node offers it no more: this computer can still be hidden, and not shown again
     await says(const NodeLan(show: true));
     await tester.ensureVisible(find.text('Показывать этот компьютер'));

@@ -255,6 +255,17 @@ class NikoStrings {
   String get lanNotOffered => _ru
       ? 'Узел больше не даёт вам локальной сети: её включает администратор узла.'
       : 'The node offers you no local network any more: its administrator turns it on.';
+  String get lanRefused => _ru
+      ? 'Узел больше не принимает этот компьютер: нужно новое приглашение.'
+      : 'The node refuses this computer: a new invite is needed.';
+  String get lanExhausted => _ru
+      ? 'Трафик на узле исчерпан: локальная сеть вернётся вместе с ним.'
+      : 'The traffic on the node is used up: the local network comes back with it.';
+  String get lanRestart => _ru
+      ? 'Изменение ещё не действует в текущем подключении: Niko не смог его перезапустить и повторит. Чтобы не ждать, подключитесь заново.'
+      : 'The change does not hold in the running connection yet: Niko could not start it again and will retry. To not wait, connect again.';
+  String lanNodeError(String error) =>
+      _ru ? 'Последнее обращение к узлу не удалось: $error' : 'The last request to the node failed: $error';
   String get lanNoProfile => _ru
       ? 'В подписке узла нет профиля Yggdrasil для сети: обратитесь к администратору узла.'
       : 'The node\'s subscription has no Yggdrasil profile for the network: ask its administrator.';
