@@ -22,7 +22,8 @@ class Fill {
   void applyTo(ProfileBean bean) => switch (input) {
     FillInput.text => bean.setText(key, value as String),
     FillInput.number => bean.setNumber(key, value as String),
-    FillInput.flag => bean.setFlag(key, true),
+    // Trojan-Go's layer of Shadowsocks is no flag of its bean
+    FillInput.flag => key == 'encryption' ? bean.setShadowsocks(true) : bean.setFlag(key, true),
     FillInput.choice => bean.choose(key, value),
   };
 }
@@ -134,6 +135,37 @@ final formFills = <String, List<Fill>>{
     const Fill.text('password', _password),
     const Fill.choice('proto', 'quic', 'QUIC'),
     const Fill.text('sni', 'example.com'),
+  ],
+  'Trojan-Go': [
+    ..._top('Trojan-Go test', '192.0.2.12', '443'),
+    const Fill.text('password', _password),
+    const Fill.flag('mux'),
+    const Fill.text('sni', 'example.com'),
+    const Fill.flag('allowInsecure'),
+    const Fill.choice('type', 'ws', 'WebSocket'),
+    const Fill.text('host', 'example.com'),
+    const Fill.text('path', '/ws'),
+    const Fill.flag('encryption'),
+    const Fill.text(ProfileBean.ssMethod, 'AES-256-GCM'),
+    const Fill.text(ProfileBean.ssPassword, 'test:password'),
+  ],
+  'Mieru': [
+    ..._top('Mieru test', '192.0.2.13', '2999'),
+    const Fill.text('username', 'user'),
+    const Fill.text('password', _password),
+    const Fill.choice('protocol', 'UDP', 'UDP'),
+    const Fill.number('mtu', '1380'),
+    const Fill.choice('multiplexing', 'high', 'высокое'),
+    const Fill.choice('handshakeMode', 'no_wait', 'без ожидания'),
+    const Fill.text('trafficPattern', 'AAAA'),
+  ],
+  'SSH': [
+    ..._top('SSH test', '192.0.2.14', '22'),
+    const Fill.text('username', 'user'),
+    const Fill.choice('authType', 2, 'Ключ'),
+    const Fill.text('privateKey', _key),
+    const Fill.text('privateKeyPassphrase', _password),
+    const Fill.text('publicKey', 'ssh-ed25519 $_key'),
   ],
   'AnyTLS': [..._top('AnyTLS test', '192.0.2.11', '443'), const Fill.text('password', _password), ..._tls()],
 };

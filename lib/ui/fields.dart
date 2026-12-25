@@ -396,14 +396,17 @@ class NikoChoiceRow<T> extends StatelessWidget {
             builder: (context, constraints) {
               // keep the title above the choices when the row is narrower than the segmented control
               if (constraints.maxWidth < segWidth + NikoSpace.s3 + 16) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    ExcludeSemantics(child: _RowTitle(title, null)),
-                    const SizedBox(height: NikoSpace.s2),
-                    SingleChildScrollView(scrollDirection: Axis.horizontal, child: segmented),
-                  ],
+                return SizedBox(
+                  width: double.infinity,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ExcludeSemantics(child: _RowTitle(title, null)),
+                      const SizedBox(height: NikoSpace.s2),
+                      SingleChildScrollView(scrollDirection: Axis.horizontal, child: segmented),
+                    ],
+                  ),
                 );
               }
               return Row(

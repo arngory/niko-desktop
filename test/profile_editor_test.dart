@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:grpc/grpc.dart' show GrpcError;
 import 'package:niko_desktop/app.dart';
 import 'package:niko_desktop/daemon/daemon.dart';
+import 'package:niko_desktop/ui/fields.dart';
 import 'package:niko_desktop/screens/profile_editor.dart';
 import 'package:niko_desktop/state/connection_controller.dart';
 import 'package:niko_desktop/ui/controls.dart';
@@ -206,7 +207,7 @@ void main() {
     daemon.groupRows = [const GroupRow(id: 1, name: '', ungrouped: true, profiles: 2)];
     daemon.profileRows = [
       const ProfileRow(id: 2, groupId: 1, order: 1, type: 'socks', name: 'Прокси', address: '192.0.2.30:1080'),
-      const ProfileRow(id: 3, groupId: 1, order: 2, type: 'mieru', name: 'Mieru', address: '192.0.2.31:2999'),
+      const ProfileRow(id: 3, groupId: 1, order: 2, type: 'hysteria', name: 'Hysteria 1', address: '192.0.2.31:2999'),
     ];
     const socks = {
       'name': 'Прокси',
@@ -217,7 +218,7 @@ void main() {
       'password': 'test-password',
     };
     daemon.profileBeans[2] = jsonEncode(socks);
-    daemon.profileBeans[3] = jsonEncode({'name': 'Mieru', 'serverAddress': '192.0.2.31', 'serverPort': 2999});
+    daemon.profileBeans[3] = jsonEncode({'name': 'Hysteria 1', 'serverAddress': '192.0.2.31', 'serverPorts': '2999', 'protocolVersion': 1});
     await nodes(tester);
 
     await press(tester, find.bySemanticsLabel('Изменить «Прокси»'));
@@ -241,17 +242,69 @@ void main() {
     await press(tester, find.text('Сохранить'));
     expect(bean(daemon.savedProfiles.single.beanJson), {...socks, 'serverPort': 1081, 'sUoT': true});
 
-    await press(tester, find.bySemanticsLabel('Изменить «Mieru»'));
+    await press(tester, find.bySemanticsLabel('Изменить «Hysteria 1»'));
     expect(find.text('Для этого типа в окне нет формы: его поля — в JSON'), findsOneWidget);
     expect(find.byKey(const ValueKey('field-json')), findsOneWidget);
-    await type(tester, 'json', jsonEncode({'name': 'Mieru', 'serverAddress': '192.0.2.31', 'serverPort': 3000}));
+    await type(tester, 'json', jsonEncode({'name': 'Hysteria 1', 'serverAddress': '192.0.2.31', 'serverPorts': '3000', 'protocolVersion': 1}));
     await press(tester, find.text('Сохранить'));
-    expect(daemon.savedProfiles.last.type, 'mieru');
+    expect(daemon.savedProfiles.last.type, 'hysteria');
     expect(bean(daemon.savedProfiles.last.beanJson), {
-      'name': 'Mieru',
+      'name': 'Hysteria 1',
       'serverAddress': '192.0.2.31',
-      'serverPort': 3000,
+      'serverPorts': '3000',
+      'protocolVersion': 1,
     });
+  });
+
+  testWidgets('the forms of Trojan-Go, Mieru and SSH read what a link or the phone wrote, and keep what they do not show', (
+    tester,
+  ) async {
+    await show(tester);
+    daemon.groupRows = [const GroupRow(id: 1, name: '', ungrouped: true, profiles: 3)];
+    daemon.profileRows = [
+      const ProfileRow(id: 1, groupId: 1, order: 1, type: 'trojan-go', name: 'Go', address: '192.0.2.40:443'),
+      const ProfileRow(id: 2, groupId: 1, order: 2, type: 'mieru', name: 'Mieru', address: '192.0.2.41:2999'),
+      const ProfileRow(id: 3, groupId: 1, order: 3, type: 'ssh', name: 'SSH-сервер', address: '192.0.2.42:22'),
+    ];
+    final go = {'name': 'Go', 'serverAddress': '192.0.2.40', 'type': 'original', 'encryption': 'ss;AES-256-GCM:a:b'};
+    final mieru = {
+      'name': 'Mieru',
+      'serverAddress': '192.0.2.41',
+      'mtu': 1400,
+      'multiplexing': 'MULTIPLEXING_HIGH',
+      'handshakeMode': 'HANDSHAKE_NO_WAIT',
+    };
+    final ssh = {'name': 'SSH-сервер', 'serverAddress': '192.0.2.42', 'authType': 2, 'password': 'test-password'};
+    daemon.profileBeans
+      ..[1] = jsonEncode(go)
+      ..[2] = jsonEncode(mieru)
+      ..[3] = jsonEncode(ssh);
+    await nodes(tester);
+
+    await press(tester, find.bySemanticsLabel('Изменить «Go»'));
+    expect(find.byKey(const ValueKey('field-path')), findsNothing, reason: 'original: no WebSocket');
+    expect((shown(tester, ProfileBean.ssMethod), shown(tester, ProfileBean.ssPassword)), ('AES-256-GCM', 'a:b'));
+    expect(tester.widget<EditableText>(editable(ProfileBean.ssPassword)).obscureText, isTrue);
+    await press(tester, find.text('Сохранить'));
+    expect(bean(daemon.savedProfiles.last.beanJson), go, reason: 'opened and saved: the bean as it was');
+    await press(tester, find.bySemanticsLabel('Изменить «Go»'));
+    await press(tester, find.text('Шифровать ещё и Shadowsocks'));
+    expect(find.byKey(const ValueKey('field-${ProfileBean.ssPassword}')), findsNothing);
+    await press(tester, find.text('Сохранить'));
+    expect(bean(daemon.savedProfiles.last.beanJson), {...go, 'encryption': 'none'});
+
+    await press(tester, find.bySemanticsLabel('Изменить «Mieru»'));
+    String segment(String key) => tester.widget<NikoChoiceRow<String>>(find.byKey(ValueKey('field-$key'))).value;
+    expect((segment('protocol'), segment('multiplexing'), segment('handshakeMode')), ('TCP', 'high', 'no_wait'));
+    expect(find.byKey(const ValueKey('field-mtu')), findsNothing, reason: 'of UDP alone');
+    await press(tester, find.text('Сохранить'));
+    expect(bean(daemon.savedProfiles.last.beanJson), mieru);
+
+    await press(tester, find.bySemanticsLabel('Изменить «SSH-сервер»'));
+    expect(find.byKey(const ValueKey('field-password')), findsNothing, reason: 'a key is used');
+    await type(tester, 'privateKeyPassphrase', 'test-password-2');
+    await press(tester, find.text('Сохранить'));
+    expect(bean(daemon.savedProfiles.last.beanJson), {...ssh, 'privateKeyPassphrase': 'test-password-2'});
   });
 
   testWidgets('a new profile: its type first, then its fields, into the group shown; none in a subscription\'s group', (
