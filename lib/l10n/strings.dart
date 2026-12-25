@@ -849,8 +849,8 @@ class NikoStrings {
   String get setMeshChrome => _ru ? 'TLS как у Chrome' : 'TLS as Chrome\'s';
   String get setMeshPorts => _ru ? 'Порты, открытые всей сети' : 'Ports open to the whole mesh';
   String get setMeshPortsHint => _ru
-      ? 'Например 22, 8000-8100; пусто — ни одного. На эти порты по адресу 127.0.0.1 попадёт любой участник сети Yggdrasil: открывайте только то, что само спрашивает вход.'
-      : 'For example 22, 8000-8100; empty: none. Anybody in the Yggdrasil mesh reaches these ports on 127.0.0.1: open only what asks for a login itself.';
+      ? 'Например 22, 8000-8100; пусто — ни одного. На эти порты по адресу 127.0.0.1 попадёт любой участник сети Yggdrasil: открывайте только то, что само спрашивает вход. Изменение, в том числе закрытие порта, подействует со следующего подключения.'
+      : 'For example 22, 8000-8100; empty: none. Anybody in the Yggdrasil mesh reaches these ports on 127.0.0.1: open only what asks for a login itself. A change, a port closed too, holds from the next connection.';
   String get setMeshNone => _ru ? 'нет' : 'none';
   String get setMeshAddress => _ru ? 'Адрес в сети' : 'Address in the mesh';
   // as the phone's DpiScreen (set_dpi_direct, dpi_*)
