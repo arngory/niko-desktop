@@ -48,7 +48,10 @@ List<Fill> _tls({bool fingerprint = true, bool reality = false}) => [
   const Fill.flag('allowInsecure'),
 ];
 
-/// Every field of the form of each kind that has one, by the kind's label, in the order the form shows them: a choice
+/// The kinds with a form of fields: a chain has a list of profiles instead.
+final filledKinds = ProfileKind.all.where((kind) => kind.form && kind.type != 'chain');
+
+/// Every field of the form of each of [filledKinds], by the kind's label, in the order the form shows them: a choice
 /// before the fields it opens. The editor's widget test fills the form with these and checks that the form has no
 /// field more; the test against the real daemon fills a bean with them and saves it.
 final formFills = <String, List<Fill>>{
@@ -166,6 +169,12 @@ final formFills = <String, List<Fill>>{
     const Fill.text('privateKey', _key),
     const Fill.text('privateKeyPassphrase', _password),
     const Fill.text('publicKey', 'ssh-ed25519 $_key'),
+  ],
+  'ShadowTLS': [
+    ..._top('ShadowTLS test', '192.0.2.15', '443'),
+    const Fill.text('password', _password),
+    const Fill.choice('version', 2, '2'),
+    ..._tls(),
   ],
   'AnyTLS': [..._top('AnyTLS test', '192.0.2.11', '443'), const Fill.text('password', _password), ..._tls()],
 };

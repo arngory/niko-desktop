@@ -165,6 +165,7 @@ class _GroupDialogState extends State<GroupDialog> {
             NikoSwitchRow(
               title: strings.groupBest,
               sub: strings.groupBestSub,
+              lines: 4,
               on: _best,
               onChanged: (v) => setState(() => _best = v),
             ),
