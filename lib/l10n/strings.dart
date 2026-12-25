@@ -103,6 +103,26 @@ class NikoStrings {
   String get groupBestSub => _ru
       ? 'Подключается вся группа, трафик идёт через профиль, который отвечает быстрее. Со следующего подключения'
       : 'The whole group connects, the traffic goes through the profile that answers soonest. From the next connection';
+  // the phone's «Front proxy» and «Landing proxy», said by what they do
+  String get groupFront => _ru ? 'Сначала через' : 'Through first';
+  String get groupFrontSub => _ru ? 'профиль перед серверами группы' : 'a profile before the group\'s servers';
+  String get groupLanding => _ru ? 'Выход через' : 'Out through';
+  String get groupLandingSub => _ru ? 'профиль после серверов группы' : 'a profile after the group\'s servers';
+  String get pickNone => _ru ? 'Нет' : 'None';
+  String get pickGone => _ru ? 'Профиль удалён' : 'The profile was deleted';
+  String get profileChain => _ru ? 'Цепочка' : 'Chain';
+  String get chainHops => _ru ? 'Звенья' : 'Links';
+  String get chainSub => _ru
+      ? 'Трафик идёт через профили сверху вниз: к первому подключается этот компьютер, из последнего он выходит в интернет'
+      : 'The traffic goes through the profiles from the top down: this computer connects to the first, it leaves to the internet from the last';
+  String get chainNeeds => _ru ? 'Нужно хотя бы два профиля' : 'Two profiles are needed at the least';
+  String get chainAdd => _ru ? 'Добавить профиль' : 'Add a profile';
+  String get chainPick => _ru ? 'Профиль в цепочку' : 'A profile for the chain';
+  String chainUp(String name) => _ru ? 'Поднять «$name» выше' : 'Move $name up';
+  String chainRemove(String name) => _ru ? 'Убрать «$name» из цепочки' : 'Remove $name from the chain';
+  String get profileShadowTlsSub => _ru
+      ? 'Работает как звено: ставится в цепочку перед профилем Shadowsocks'
+      : 'Works as a link: it stands in a chain before a Shadowsocks profile';
   String get groupAgent => _ru ? 'User-Agent, пусто — свой у Niko' : 'User-Agent, empty for Niko\'s own';
   String get groupDelete => _ru ? 'Удалить группу' : 'Delete the group';
   String get groupDeleteSure => _ru ? 'Да, удалить' : 'Yes, delete';

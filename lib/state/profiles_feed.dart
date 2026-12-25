@@ -478,11 +478,21 @@ class ProfilesFeed extends ChangeNotifier {
     _notice(failed.isEmpty ? TaskResult(line: done(count)) : TaskResult(code: 2, error: failed.join('; ')));
   }
 
-  /// The daemon's API that counts the profiles' traffic (Profile.up, ClearTraffic).
+  /// The daemon has chains and ShadowTLS, and a group's proxies before and after its own servers.
+  static const chainsApi = 24;
+  bool get chains => _link.nikoApi >= chainsApi;
+
+  /// The profiles by their groups, to pick one a chain or a group goes through; the daemon's refusal is thrown.
+  Future<List<(GroupRow, List<ProfileRow>)>> pickable() async {
+    final daemon = _link.daemon;
+    return daemon == null ? const [] : profilesByGroup(daemon);
+  }
+
   /// The daemon builds a profile's config to take elsewhere (NikoService.ExportConfig).
   static const exportApi = 23;
   bool get exportsConfig => _link.nikoApi >= exportApi;
 
+  /// The daemon's API that counts the profiles' traffic (Profile.up, ClearTraffic).
   static const trafficApi = 22;
   bool get countsTraffic => _link.nikoApi >= trafficApi;
 

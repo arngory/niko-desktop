@@ -128,10 +128,10 @@ class _CheckScreenState extends State<CheckScreen> {
     final group = widget.profiles.groups.where((g) => g.id == widget.profiles.selectedGroup).firstOrNull;
     final gName = group != null ? groupName(group, strings) : null;
     if (gName != null && profile != null && withType) {
-      return '$gName · ${typeLabel(profile.type)}';
+      return '$gName · ${typeLabel(profile.type, strings)}';
     }
     if (gName != null) return gName;
-    if (profile != null) return withType ? typeLabel(profile.type) : profile.name;
+    if (profile != null) return withType ? typeLabel(profile.type, strings) : profile.name;
     return null;
   }
 

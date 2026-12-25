@@ -77,6 +77,8 @@ class NodesScreen extends StatelessWidget {
       final movable = feed.movable;
       // before which one is told only in the group's own order, with all of them seen
       final ordered = movable && feed.sort == ProfileSort.own && feed.query.isEmpty;
+      // neither has a link: they are parts of this computer's own ways
+      bool hasLink(ProfileRow p) => p.type != 'chain' && p.type != 'shadowtls';
       Widget row(int i) {
         final p = listed[i];
         final row = _ProfileRow(
@@ -88,8 +90,8 @@ class NodesScreen extends StatelessWidget {
           divider: i > 0,
           onPressed: () => feed.select(p.id),
           onDelete: () => feed.delete(p),
-          onShare: share ? () => feed.share(p, copyText) : null,
-          onShareDialog: share ? () => feed.openShare(p) : null,
+          onShare: share && hasLink(p) ? () => feed.share(p, copyText) : null,
+          onShareDialog: share && hasLink(p) ? () => feed.openShare(p) : null,
           onEdit: share && onEdit != null ? () => onEdit!(p) : null,
         );
         if (!movable) return row;
@@ -679,18 +681,22 @@ class _GroupRow extends StatelessWidget {
 }
 
 /// The label of a bean's type in a row's tag: the app's names, VMess's bean holding VLESS too.
-String typeLabel(String type) => switch (type) {
+String typeLabel(String type, NikoStrings strings) => switch (type) {
       'vmess' => 'V2Ray',
       'ss' => 'Shadowsocks',
       'socks' => 'SOCKS',
       'hysteria' => 'Hysteria',
       'trojan' => 'Trojan',
-      'trojan_go' => 'Trojan-Go',
+      'trojan-go' => 'Trojan-Go',
       'naive' => 'naive',
       'tuic' => 'TUIC',
       'anytls' => 'AnyTLS',
       'mieru' => 'Mieru',
       'http' => 'HTTP',
+      'ssh' => 'SSH',
+      'wg' => 'WireGuard',
+      'shadowtls' => 'ShadowTLS',
+      'chain' => strings.profileChain,
       _ => type,
     };
 
@@ -740,8 +746,9 @@ class _ProfileRow extends StatelessWidget {
       checked: selected,
       label: [
         profile.name,
-        typeLabel(profile.type),
-        profile.address,
+        typeLabel(profile.type, strings),
+        // a chain has no server of its own
+        if (profile.address.isNotEmpty) profile.address,
         if (traffic.isNotEmpty) traffic,
         if (note.isNotEmpty) note,
       ].join(', '),
@@ -778,7 +785,7 @@ class _ProfileRow extends StatelessWidget {
                             Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                NikoTag(typeLabel(profile.type)),
+                                NikoTag(typeLabel(profile.type, strings)),
                                 const SizedBox(width: NikoSpace.s2),
                                 Flexible(
                                   child: Text(profile.address,

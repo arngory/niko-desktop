@@ -8,13 +8,12 @@ import '../state/rules_feed.dart';
 import '../theme/niko_theme.dart';
 import '../ui/banner.dart';
 import '../ui/controls.dart';
-import '../ui/dialog.dart';
 import '../ui/fields.dart';
 import '../ui/format.dart';
 import '../ui/icons.dart';
 import '../ui/list.dart';
 import '../ui/pressable.dart';
-import 'nodes_screen.dart' show groupName;
+import 'profile_picker.dart';
 import 'programs_picker.dart';
 
 /// Правила (D-RULES-01, -03, -05; the phone's ui/RouteFragment.kt): the route rules in the order the config takes
@@ -173,8 +172,8 @@ class _RulesScreenState extends State<RulesScreen> {
         ),
         if (picked != null)
           Positioned.fill(
-            child: _ExitDialog(
-              feed: feed,
+            child: ProfilePicker(
+              read: feed.exits,
               strings: strings,
               onClose: () => setState(() => _picked = null),
               onPick: (profile) {
@@ -184,93 +183,6 @@ class _RulesScreenState extends State<RulesScreen> {
             ),
           ),
       ],
-    );
-  }
-}
-
-/// The profile a rule goes through, picked from all of them, by their groups.
-class _ExitDialog extends StatefulWidget {
-  const _ExitDialog({required this.feed, required this.strings, required this.onClose, required this.onPick});
-
-  final RulesFeed feed;
-  final NikoStrings strings;
-  final VoidCallback onClose;
-  final ValueChanged<ProfileRow> onPick;
-
-  @override
-  State<_ExitDialog> createState() => _ExitDialogState();
-}
-
-class _ExitDialogState extends State<_ExitDialog> {
-  List<(GroupRow, List<ProfileRow>)>? _groups;
-  String _error = '';
-  String _query = '';
-
-  @override
-  void initState() {
-    super.initState();
-    unawaited(_read());
-  }
-
-  Future<void> _read() async {
-    try {
-      final groups = await widget.feed.exits();
-      if (mounted) setState(() => _groups = groups);
-    } catch (e) {
-      if (mounted) setState(() => _error = daemonError(e));
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = NikoTheme.of(context);
-    final strings = widget.strings;
-    final query = _query.trim().toLowerCase();
-    // a heading or a profile a row, built as they are scrolled to: there may be thousands
-    final rows = <Object>[
-      for (final (group, profiles) in _groups ?? const <(GroupRow, List<ProfileRow>)>[])
-        if (profiles
-                .where((p) => query.isEmpty || p.name.toLowerCase().contains(query) || p.address.toLowerCase().contains(query))
-                .toList()
-            case final shown when shown.isNotEmpty) ...[groupName(group, strings), ...shown],
-    ];
-    return NikoDialog(
-      title: strings.rulePickExit,
-      cancelLabel: strings.ruleCancel,
-      onClose: widget.onClose,
-      errorTitle: strings.rulePickUnread,
-      error: _error,
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          NikoSearchField(label: strings.profilesSearch, onChanged: (text) => setState(() => _query = text)),
-          const SizedBox(height: NikoSpace.s3),
-          if (_groups != null && rows.isEmpty) Text(strings.rulePickNone, style: NikoType.body.style(colors.ink2)),
-          if (rows.isNotEmpty)
-            SizedBox(
-              height: 320,
-              child: ListView.builder(
-                itemCount: rows.length,
-                itemBuilder: (context, i) => switch (rows[i]) {
-                  final ProfileRow p => NikoLinkRow(
-                      title: p.name.isEmpty ? p.address : p.name,
-                      sub: p.name.isEmpty ? null : p.address,
-                      divider: rows[i - 1] is ProfileRow,
-                      onPressed: () => widget.onPick(p),
-                    ),
-                  final heading => Padding(
-                      padding: const EdgeInsets.fromLTRB(NikoSpace.s4, NikoSpace.s3, NikoSpace.s4, NikoSpace.s1),
-                      child: Semantics(
-                        header: true,
-                        child: Text('$heading', style: NikoType.bodySm.style(colors.ink2)),
-                      ),
-                    ),
-                },
-              ),
-            ),
-        ],
-      ),
     );
   }
 }

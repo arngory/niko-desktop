@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
@@ -11,16 +12,23 @@ import '../ui/controls.dart';
 import '../ui/fields.dart';
 import '../ui/icons.dart';
 import '../ui/list.dart';
+import 'nodes_screen.dart' show typeLabel;
+import 'profile_picker.dart';
 
 /// A type of profile as the editor knows it: its name in the daemon's store (the app's TypeMap: VLESS is VMess's bean
 /// with alterId -1), its label, and whether the window has a form of its fields; the others are edited as JSON.
 class ProfileKind {
-  const ProfileKind(this.type, this.label, {this.vless = false, this.form = true});
+  const ProfileKind(this.type, this.label, {this.vless = false, this.form = true, this.chains = false});
 
   final String type;
   final String label;
   final bool vless;
   final bool form;
+
+  /// Of the daemons that have chains alone (ProfilesFeed.chainsApi).
+  final bool chains;
+
+  String title(NikoStrings strings) => type == 'chain' ? strings.profileChain : label;
 
   /// What a new profile's bean starts as: what makes it of this kind; the daemon gives the rest their defaults.
   Map<String, Object?> get seed => {if (vless) 'alterId': -1, if (type == 'hysteria') 'protocolVersion': 2};
@@ -46,6 +54,8 @@ class ProfileKind {
     ProfileKind('http', 'HTTP'),
     ProfileKind('naive', 'naive'),
     ProfileKind('anytls', 'AnyTLS'),
+    ProfileKind('shadowtls', 'ShadowTLS', chains: true),
+    ProfileKind('chain', 'Chain', chains: true),
     ProfileKind('trojan-go', 'Trojan-Go'),
     ProfileKind('mieru', 'Mieru'),
     ProfileKind('ssh', 'SSH'),
@@ -147,6 +157,15 @@ class ProfileBean {
   /// One of a choice's values (a string's or a number's).
   void choose(String key, Object value) => fields[key] = value;
 
+  /// A chain's profiles, by their ids: the one this computer connects to first.
+  List<int> get hops => [
+    if (fields['proxies'] case final List<Object?> ids)
+      for (final id in ids)
+        if (id is int) id,
+  ];
+
+  set hops(List<int> ids) => fields['proxies'] = ids;
+
   /// mieru's choice [key] as the form's: a link keeps "MULTIPLEXING_HIGH" where the form has "high"; empty: mieru's own.
   String mieru(String key) => text(key).trim().replaceFirst(RegExp('^(MULTIPLEXING|HANDSHAKE)_'), '').toLowerCase();
 }
@@ -170,9 +189,20 @@ class ProfileDraft {
 /// gives what is left out its defaults. Secrets are dots in the form. Nothing is written until Save, whose refusal is
 /// said in the window's words with the daemon's sentence under it; Cancel leaves the profile as it was.
 class ProfileEditor extends StatefulWidget {
-  const ProfileEditor({super.key, required this.draft, required this.onSave, required this.onDone});
+  const ProfileEditor({
+    super.key,
+    required this.draft,
+    required this.onSave,
+    required this.onDone,
+    this.chains = false,
+    this.profiles,
+  });
 
   final ProfileDraft draft;
+
+  /// The daemon has chains and ShadowTLS; [profiles] are then those a chain is made of.
+  final bool chains;
+  final Future<List<(GroupRow, List<ProfileRow>)>> Function()? profiles;
 
   /// Saves the bean, as JSON, of its type (NikoService.SaveProfile); throws the daemon's refusal.
   final Future<void> Function(String type, String beanJson) onSave;
@@ -194,6 +224,10 @@ class _ProfileEditorState extends State<ProfileEditor> {
 
   bool _saving = false;
 
+  /// The profiles by their ids, for a chain's links; null: not read.
+  Map<int, ProfileRow>? _known;
+  bool _picking = false;
+
   /// The last refusal of Save: its gRPC code (null: not the daemon's answer) and sentence; null: none.
   (int?, String)? _failure;
 
@@ -209,6 +243,77 @@ class _ProfileEditorState extends State<ProfileEditor> {
       _raw = true;
       _json = fields == null ? draft.beanJson : _bean.pretty;
     }
+    if (draft.type == 'chain') unawaited(_readKnown());
+  }
+
+  Future<void> _readKnown() async {
+    try {
+      final groups = await widget.profiles?.call();
+      if (mounted && groups != null) {
+        setState(() => _known = {for (final (_, rows) in groups) for (final p in rows) p.id: p});
+      }
+    } catch (_) {
+      // the links go without their names
+    }
+  }
+
+  static String _nameOf(ProfileRow p) => p.name.isEmpty ? p.address : p.name;
+
+  /// Why the chain cannot be saved; empty: it can.
+  String _chainProblem(NikoStrings s) => switch (_bean) {
+    ProfileBean(type: 'chain', :final hops) when hops.length < 2 => s.chainNeeds,
+    _ => '',
+  };
+
+  /// A chain's links in the order the traffic goes, each moved up or taken out, and one more added.
+  List<Widget> _chain(NikoStrings s, NikoColors colors) {
+    final hops = _bean.hops;
+    return [
+      ..._part(colors, null, [_field('name', s.profileName, mono: false)]),
+      ..._part(colors, s.chainHops, [
+        Text(s.chainSub, style: NikoType.bodySm.style(colors.ink2)),
+        NikoGroup(
+          rows: [
+            for (final (i, id) in hops.indexed) _hop(s, colors, hops, i, _known?[id]),
+            NikoLinkRow(title: s.chainAdd, divider: hops.isNotEmpty, onPressed: () => setState(() => _picking = true)),
+          ],
+        ),
+        if (_chainProblem(s) case final problem when problem.isNotEmpty)
+          Text(problem, style: NikoType.bodySm.style(colors.ink2)),
+      ]),
+    ];
+  }
+
+  Widget _hop(NikoStrings s, NikoColors colors, List<int> hops, int i, ProfileRow? row) {
+    final gone = _known != null && row == null;
+    final name = row != null ? _nameOf(row) : (gone ? s.pickGone : '#${hops[i]}');
+    return _HopRow(
+      key: ValueKey('hop-${hops[i]}'),
+      title: '${i + 1}. $name',
+      sub: row == null ? null : [typeLabel(row.type, s), if (row.address.isNotEmpty) row.address].join(' · '),
+      danger: gone,
+      divider: i > 0,
+      actions: [
+        if (i > 0)
+          RotatedBox(
+            quarterTurns: 3,
+            child: NikoIconButton(
+              icon: NikoIcons.chevronRight,
+              label: s.chainUp(name),
+              muted: true,
+              small: true,
+              onPressed: () => setState(() => _bean.hops = [...hops]..insert(i - 1, hops[i])..removeAt(i + 1)),
+            ),
+          ),
+        NikoIconButton(
+          icon: NikoIcons.close,
+          label: s.chainRemove(name),
+          muted: true,
+          small: true,
+          onPressed: () => setState(() => _bean.hops = [...hops]..removeAt(i)),
+        ),
+      ],
+    );
   }
 
   /// Why the JSON cannot be saved, in the window's words; empty: it can. The parser's words alone, never the text.
@@ -224,6 +329,7 @@ class _ProfileEditorState extends State<ProfileEditor> {
     _bean = ProfileBean.of(kind);
     _raw = !kind.form;
     _json = _bean.pretty;
+    if (kind.type == 'chain') unawaited(_readKnown());
   });
 
   // the form's fields as JSON, or the JSON read back into the form (where it reads, and the bean has a form)
@@ -345,6 +451,7 @@ class _ProfileEditorState extends State<ProfileEditor> {
   /// to the JSON.
   List<Widget> _form(NikoStrings s, NikoColors colors, ProfileKind kind) {
     final type = kind.type;
+    if (type == 'chain') return _chain(s, colors);
     final top = _part(colors, null, [
       _field('name', s.profileName, mono: false),
       NikoFieldsRow(
@@ -540,6 +647,15 @@ class _ProfileEditorState extends State<ProfileEditor> {
           ..._part(colors, null, [_field('password', s.profilePassword, secret: true)]),
           ...tls(alpn: true, fingerprint: true),
         ];
+      case 'shadowtls':
+        return [
+          ..._part(colors, null, [Text(s.profileShadowTlsSub, style: NikoType.bodySm.style(colors.ink2))]),
+          ...top,
+          ..._part(colors, null, [_field('password', s.profilePassword, secret: true)], [
+            _choice<int>('version', s.profileVersion, [(2, '2'), (3, '3')], 3, cell: 88),
+          ]),
+          ...tls(alpn: true, fingerprint: true),
+        ];
       case 'trojan-go':
         final ws = _text('type') == 'ws';
         return [
@@ -652,8 +768,9 @@ class _ProfileEditorState extends State<ProfileEditor> {
     final picking = _bean.type.isEmpty;
     final kind = _bean.kind;
     final problem = !picking && _raw ? _jsonProblem(s) : '';
+    final blocked = problem.isNotEmpty || !_raw && _chainProblem(s).isNotEmpty;
     final name = _text('name').trim();
-    return Align(
+    final page = Align(
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 616),
@@ -670,22 +787,22 @@ class _ProfileEditorState extends State<ProfileEditor> {
               Semantics(
                 header: true,
                 child: Text(
-                  picking ? s.profileTypeTitle : (name.isEmpty ? kind.label : name),
+                  picking ? s.profileTypeTitle : (name.isEmpty ? kind.title(s) : name),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: NikoType.title.style(colors.ink),
                 ),
               ),
               const SizedBox(height: NikoSpace.s1),
-              Text(picking ? s.profileTypeSub : kind.label, style: NikoType.bodySm.style(colors.ink2)),
+              Text(picking ? s.profileTypeSub : kind.title(s), style: NikoType.bodySm.style(colors.ink2)),
               if (picking) ...[
                 const SizedBox(height: NikoSpace.s6),
                 NikoSection(
                   overline: s.profileTypes,
                   rows: [
-                    for (final (i, kind) in ProfileKind.all.indexed)
+                    for (final (i, kind) in ProfileKind.all.where((kind) => widget.chains || !kind.chains).indexed)
                       NikoLinkRow(
-                        title: kind.label,
+                        title: kind.title(s),
                         value: kind.form ? null : 'JSON',
                         divider: i > 0,
                         onPressed: () => _pick(kind),
@@ -734,12 +851,98 @@ class _ProfileEditorState extends State<ProfileEditor> {
               Row(
                 children: [
                   if (!picking) ...[
-                    NikoPrimaryButton(label: s.save, onPressed: _saving || problem.isNotEmpty ? null : _save),
+                    NikoPrimaryButton(label: s.save, onPressed: _saving || blocked ? null : _save),
                     const SizedBox(width: NikoSpace.s3),
                   ],
                   NikoGhostButton(label: s.cancel, onPressed: widget.onDone),
                 ],
               ),
+            ],
+          ),
+        ),
+      ),
+    );
+    return Stack(
+      children: [
+        ExcludeSemantics(
+          excluding: _picking,
+          child: ExcludeFocus(excluding: _picking, child: page),
+        ),
+        if (_picking)
+          Positioned.fill(
+            child: ProfilePicker(
+              read: widget.profiles ?? () async => const [],
+              strings: s,
+              title: s.chainPick,
+              // no chain in a chain, and no profile twice
+              offers: (p) => p.type != 'chain' && !_bean.hops.contains(p.id),
+              onClose: () => setState(() => _picking = false),
+              onPick: (p) => setState(() {
+                _picking = false;
+                _known = {...?_known, p.id: p};
+                _bean.hops = [..._bean.hops, p.id];
+              }),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// A link of a chain: its place and name, its type and address under them, what can be done with it at the end.
+class _HopRow extends StatelessWidget {
+  const _HopRow({
+    super.key,
+    required this.title,
+    this.sub,
+    this.danger = false,
+    this.divider = false,
+    required this.actions,
+  });
+
+  final String title;
+  final String? sub;
+
+  /// The profile is no more.
+  final bool danger;
+  final bool divider;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = NikoTheme.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(border: divider ? Border(top: BorderSide(color: colors.line)) : null),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 56),
+        child: Padding(
+          padding: const EdgeInsets.only(left: NikoSpace.s4, right: NikoSpace.s1),
+          child: Row(
+            children: [
+              Expanded(
+                child: MergeSemantics(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: NikoType.body.style(danger ? colors.danger : colors.ink),
+                      ),
+                      if (sub case final sub?)
+                        Text(
+                          sub,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: NikoType.bodySm.style(colors.ink2),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              ...actions,
             ],
           ),
         ),

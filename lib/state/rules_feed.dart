@@ -183,12 +183,7 @@ class RulesFeed extends ChangeNotifier {
   /// The profiles a rule may go through, by their groups; the daemon's refusal is thrown.
   Future<List<(GroupRow, List<ProfileRow>)>> exits() async {
     final daemon = _link.daemon;
-    if (daemon == null) return const [];
-    final profiles = await daemon.profiles();
-    return [
-      for (final group in await daemon.groups())
-        if (profiles.where((p) => p.groupId == group.id).toList() case final own when own.isNotEmpty) (group, own),
-    ];
+    return daemon == null ? const [] : profilesByGroup(daemon);
   }
 
   /// The list of ads' domains, of the same source as the Russian preset's.

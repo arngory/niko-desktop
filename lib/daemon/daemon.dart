@@ -555,6 +555,14 @@ class StoreChange {
 }
 
 /// A group of profiles (NikoService.ListGroups).
+Future<List<(GroupRow, List<ProfileRow>)>> profilesByGroup(Daemon daemon) async {
+  final profiles = await daemon.profiles();
+  return [
+    for (final group in await daemon.groups())
+      if (profiles.where((p) => p.groupId == group.id).toList() case final own when own.isNotEmpty) (group, own),
+  ];
+}
+
 class GroupRow {
   const GroupRow({
     required this.id,
@@ -565,9 +573,16 @@ class GroupRow {
     this.info,
     this.nodeId = '',
     this.autoSelect,
+    this.frontProxy,
+    this.landingProxy,
   });
 
   final int id;
+
+  /// The profiles every connection of the group goes through, before its own server and after it: their ids, 0 for none;
+  /// null with a daemon before API 24, and where a save leaves them as they are.
+  final int? frontProxy;
+  final int? landingProxy;
 
   /// Connect takes the whole group, and the core the quickest of its profiles; null with a daemon before API 19, and
   /// where a save leaves it as it is.
@@ -2099,6 +2114,8 @@ class GrpcDaemon implements Daemon {
         profiles: g.profiles,
         nodeId: g.nodeId,
         autoSelect: g.hasAutoSelect() ? g.autoSelect : null,
+        frontProxy: g.hasFrontProxy() ? g.frontProxy.toInt() : null,
+        landingProxy: g.hasLandingProxy() ? g.landingProxy.toInt() : null,
         info: g.type != niko.Group_Type.SUBSCRIPTION
             ? null
             : SubscriptionInfo(
@@ -2134,6 +2151,8 @@ class GrpcDaemon implements Daemon {
           name: group.name,
           type: group.subscription ? niko.Group_Type.SUBSCRIPTION : niko.Group_Type.BASIC,
           autoSelect: group.autoSelect,
+          frontProxy: group.frontProxy == null ? null : Int64(group.frontProxy!),
+          landingProxy: group.landingProxy == null ? null : Int64(group.landingProxy!),
           subscription: !group.subscription || info == null
               ? null
               : niko.Subscription(

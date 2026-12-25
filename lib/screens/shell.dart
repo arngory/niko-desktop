@@ -539,6 +539,8 @@ class _NikoShellState extends State<NikoShell> {
                   final draft? => ProfileEditor(
                       key: ObjectKey(draft),
                       draft: draft,
+                      chains: _profiles.chains,
+                      profiles: _profiles.pickable,
                       onSave: (type, beanJson) =>
                           _profiles.save(id: draft.id, groupId: draft.groupId, type: type, beanJson: beanJson),
                       onDone: () => setState(() => _editing = null),
