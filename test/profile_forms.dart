@@ -4,7 +4,7 @@ import 'package:niko_desktop/screens/profile_editor.dart';
 enum FillInput { text, number, flag, choice }
 
 /// A field of the form filled as a user would: its bean key, what is typed or chosen (a choice's [label] is its
-/// segment's), what the bean then holds ([written]).
+/// segment's).
 class Fill {
   const Fill.text(this.key, String this.value) : input = FillInput.text, label = '';
   const Fill.number(this.key, String this.value) : input = FillInput.number, label = '';
@@ -15,8 +15,6 @@ class Fill {
   final String key;
   final Object value;
   final String label;
-
-  Object get written => input == FillInput.number ? int.parse(value as String) : value;
 
   /// Applies it as the form does, through the bean's own setters.
   void applyTo(ProfileBean bean) => switch (input) {
