@@ -53,6 +53,7 @@ void main() {
     ConfigBackup? backup,
     DesktopIntegration? pickers,
     LinkHandler? links,
+    bool mesh = false,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -72,6 +73,7 @@ void main() {
           backup: backup,
           pickers: pickers,
           links: links,
+          hasMesh: mesh,
         ),
       ),
     );
@@ -460,6 +462,42 @@ void main() {
     expect(find.text('Стратегия'), findsNothing);
     expect(find.text('Строка ByeDPI'), findsOneWidget);
     expect(find.text('не задана'), findsOneWidget);
+  });
+
+  testWidgets("the user's own mesh node: its rows with it on, its address copied", (tester) async {
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String?;
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    final values = defaults();
+    await show(tester, values);
+    expect(find.text('Свой узел Yggdrasil'), findsNothing, reason: 'a daemon before API 27');
+    await show(tester, values, mesh: true);
+    expect(find.text('Порты, открытые всей сети'), findsNothing);
+    await tester.ensureVisible(find.text('Свой узел Yggdrasil'));
+    await tester.pump();
+    await tester.tap(find.text('Свой узел Yggdrasil'));
+    await tester.pump();
+    expect(values.flag('yggdrasilEnabled'), isTrue);
+    expect(find.text('нет'), findsNWidgets(3), reason: 'no forwards, no peers and no port');
+    values
+      ..setText('yggdrasilPeers', 'tls://192.0.2.1:443\n# off\n\nquic://peer.example:443')
+      ..setText('yggdrasilInboundPorts', '22')
+      ..setText('yggdrasilAddress', '201:4444::4');
+    await tester.pump();
+    expect(find.text('строк: 2'), findsOneWidget);
+    expect(find.text('нет'), findsOneWidget);
+    await tester.ensureVisible(find.text('Адрес в сети'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('201:4444::4'));
+    await tester.pump();
+    expect(copied, '201:4444::4');
+    if (Platform.isLinux) {
+      await expectLater(find.byType(SettingsScreen), matchesGoldenFile('goldens/settings_mesh_light.png'));
+    }
+    await tester.pump(const Duration(seconds: 4));
   });
 
   testWidgets('narrow: no menu, nothing overflows; English', (tester) async {

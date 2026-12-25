@@ -286,6 +286,11 @@ class ProfilesFeed extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
+  /// The daemon's API with the settings of the user's own mesh node (yggdrasilEnabled and on).
+  static const meshApi = 27;
+
+  bool get hasMesh => _link.nikoApi >= meshApi;
+
   /// The id of the node whose network of the user's devices is open; null: none.
   String? lanNode;
 

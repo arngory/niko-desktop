@@ -53,6 +53,7 @@ class SettingsScreen extends StatefulWidget {
     this.honestOff,
     this.switchesWays = false,
     this.countsTraffic = false,
+    this.hasMesh = false,
     this.updates,
     this.openAbout = false,
   });
@@ -62,6 +63,9 @@ class SettingsScreen extends StatefulWidget {
 
   /// The daemon counts the profiles' traffic.
   final bool countsTraffic;
+
+  /// The daemon has the settings of the user's own mesh node (API 27).
+  final bool hasMesh;
 
   /// The window's own updates (О программе); null: this copy has none.
   final UpdateController? updates;
@@ -490,6 +494,46 @@ class _SettingsScreenState extends State<SettingsScreen> {
     });
   }
 
+  // the phone's Yggdrasil page: the user's own node in the mesh, its rows with it on. The ports stay closed until they
+  // are named, where the phone opens every one
+  List<Widget> _mesh() {
+    final address = _v.text('yggdrasilAddress');
+    final ports = _v.text('yggdrasilInboundPorts').trim();
+    final peers = _v
+        .text('yggdrasilPeers')
+        .split('\n')
+        .map((line) => line.trim())
+        .where((line) => line.isNotEmpty && !line.startsWith('#'))
+        .length;
+    return [
+      _switch('yggdrasilEnabled', _s.setMesh, sub: _s.setMeshSub),
+      if (_v.flag('yggdrasilEnabled')) ...[
+        _value(
+          _s.setMeshPeers,
+          peers == 0 ? _s.setMeshNone : _s.forwardsCount(peers),
+          _Dialog(_s.setMeshPeers, [('yggdrasilPeers', _s.setMeshPeers, FieldInput.lines)], hint: _s.setMeshPeersHint),
+          mono: false,
+        ),
+        _switch('yggdrasilPeersViaProxy', _s.setMeshViaProxy, sub: _s.setMeshViaProxySub),
+        _switch('yggdrasilTlsChrome', _s.setMeshChrome),
+        _value(
+          _s.setMeshPorts,
+          ports.isEmpty ? _s.setMeshNone : ports,
+          _Dialog(_s.setMeshPorts, [('yggdrasilInboundPorts', _s.setMeshPorts, FieldInput.text)],
+              hint: _s.setMeshPortsHint),
+          mono: ports.isNotEmpty,
+        ),
+        if (address.isNotEmpty)
+          _CopyRow(
+            title: _s.setMeshAddress,
+            value: _lanCopied == 'mesh' ? _s.copied : address,
+            copyLabel: _s.copy,
+            onPressed: () => _copyLan('mesh', address),
+          ),
+      ],
+    ];
+  }
+
   bool get _since18 => _v.text('connectionTestURL').isNotEmpty;
 
   Widget _switch(String key, String title, {String? sub, bool divider = true}) => NikoSwitchRow(
@@ -655,6 +699,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           if (_since18)
             _switch('honestConnect', _s.setHonest,
                 sub: _v.flag('honestConnect') ? _s.honestSub(widget.honestOff) : _s.setHonestSub),
+          if (widget.hasMesh) ..._mesh(),
         ]),
         // as the phone's DpiScreen: off, a ready-made strategy, or a ByeDPI string of the user's
         _section(_Section.dpi, _s.setDpiDirect, [

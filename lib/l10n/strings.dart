@@ -833,6 +833,26 @@ class NikoStrings {
   String get setIcmpNodeSub => _ru
       ? 'Где узел это умеет: ping и traceroute из VPN идут на узел'
       : 'Where the node can: the VPN\'s ping and traceroute go to the node';
+  // as the phone's Yggdrasil page (set_ygg_*)
+  String get setMesh => _ru ? 'Свой узел Yggdrasil' : 'A Yggdrasil node of your own';
+  String get setMeshSub => _ru
+      ? 'Адреса 200::/7 откроются через сеть Yggdrasil. Действует со следующего подключения'
+      : 'The addresses of 200::/7 open through the Yggdrasil mesh. It holds from the next connection';
+  String get setMeshPeers => _ru ? 'Пиры' : 'Peers';
+  String get setMeshPeersHint => _ru
+      ? 'По одному в строке: tls://host:port, tcp://, quic://, ws://, wss://. Каждый пир видит адрес этого компьютера. Публичные пиры: github.com/yggdrasil-network/public-peers'
+      : 'One per line: tls://host:port, tcp://, quic://, ws://, wss://. Each peer sees this computer\'s address. Public peers: github.com/yggdrasil-network/public-peers';
+  String get setMeshViaProxy => _ru ? 'Пиры через прокси' : 'Peers through the proxy';
+  String get setMeshViaProxySub => _ru
+      ? 'Пиры увидят адрес сервера, а не этого компьютера'
+      : 'The peers see the server\'s address, not this computer\'s';
+  String get setMeshChrome => _ru ? 'TLS как у Chrome' : 'TLS as Chrome\'s';
+  String get setMeshPorts => _ru ? 'Порты, открытые всей сети' : 'Ports open to the whole mesh';
+  String get setMeshPortsHint => _ru
+      ? 'Например 22, 8000-8100; пусто — ни одного. На эти порты по адресу 127.0.0.1 попадёт любой участник сети Yggdrasil: открывайте только то, что само спрашивает вход. Изменение, в том числе закрытие порта, подействует со следующего подключения.'
+      : 'For example 22, 8000-8100; empty: none. Anybody in the Yggdrasil mesh reaches these ports on 127.0.0.1: open only what asks for a login itself. A change, a port closed too, holds from the next connection.';
+  String get setMeshNone => _ru ? 'нет' : 'none';
+  String get setMeshAddress => _ru ? 'Адрес в сети' : 'Address in the mesh';
   // as the phone's DpiScreen (set_dpi_direct, dpi_*)
   String get setDpiDirect => _ru ? 'Обход DPI для прямых соединений' : 'DPI bypass for direct connections';
   String get setDpiAbout => _ru
