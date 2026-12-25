@@ -1383,6 +1383,9 @@ abstract interface class Daemon {
   /// The link to share a profile by, as the app writes it (NikoService.ShareProfile, D-PROFILE-07).
   Future<String> shareLink(int id);
 
+  /// The core's config of a profile, as JSON (NikoService.ExportConfig, API 23). It holds the profile's credentials.
+  Future<String> exportConfig(int id);
+
   /// Starts the core with a stored profile ([profileId] 0: the selected one) in a [mode] (null: the settings'), its
   /// config built by the daemon for this computer with its settings (NikoService.Connect, D-MAIN-04). Fails with the
   /// daemon's code: no profile selected, a plugin's profile, a service another user owns, a config the core refuses or
@@ -2224,6 +2227,10 @@ class GrpcDaemon implements Daemon {
   @override
   Future<void> deleteProfiles(List<int> ids) =>
       _niko.deleteProfiles(niko.ProfileIds(ids: ids.map(Int64.new)), options: _short);
+
+  @override
+  Future<String> exportConfig(int id) async =>
+      (await _niko.exportConfig(niko.ProfileId(id: Int64(id)), options: _short)).config;
 
   @override
   Future<String> shareLink(int id) async =>

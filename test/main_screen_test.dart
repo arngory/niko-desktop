@@ -305,6 +305,15 @@ class MemoryDaemon implements Daemon {
     return 'socks5://shared.example:1080/#$id';
   }
 
+  /// What ExportConfig answers with instead of a config.
+  Object? exportError;
+
+  @override
+  Future<String> exportConfig(int id) async {
+    if (exportError case final error?) throw error;
+    return '{"outbounds": [$id]}';
+  }
+
   /// A subscription's import makes a group of one profile, with what its provider said; the updates the window asked.
   final refreshed = <int>[];
   @override
@@ -2692,7 +2701,7 @@ void main() {
       return null;
     });
     addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
-    await show(tester, brightness: Brightness.light);
+    await show(tester, brightness: Brightness.light, api: 23);
     await core(tester, ServicePhase.idle);
     daemon.groupRows = [const GroupRow(id: 1, name: '', ungrouped: true, profiles: 1)];
     daemon.profileRows = [
@@ -2720,6 +2729,25 @@ void main() {
     await settle();
     expect(copied, 'socks5://shared.example:1080/#4');
     expect(find.text('Скопировано'), findsOneWidget);
+
+    // the config: said that its keys are in it, copied and never shown
+    expect(find.textContaining('В нём пароли и ключи профиля'), findsOneWidget);
+    await tester.tap(find.text('Скопировать конфиг'));
+    await settle();
+    expect(copied, '{"outbounds": [4]}');
+    expect(find.text('Конфиг скопирован'), findsOneWidget);
+    expect(find.text('Скопировано'), findsNothing);
+    expect(find.textContaining('outbounds'), findsNothing);
+    daemon.exportError = GrpcError.failedPrecondition('profile 9 is a raycontrol node\'s');
+    await tester.tap(find.text('Скопировать конфиг'));
+    await settle();
+    expect(find.textContaining('был бы профиль узла raycontrol'), findsOneWidget);
+    expect(find.text('Конфиг скопирован'), findsNothing);
+    await tester.ensureVisible(find.text('Копировать'));
+    await settle();
+    await tester.tap(find.text('Копировать'));
+    await settle();
+    expect(find.textContaining('был бы профиль узла raycontrol'), findsNothing);
     await tester.tap(find.text('Закрыть'));
     await settle();
     expect(find.byType(ShareDialog), findsNothing);
@@ -2746,6 +2774,7 @@ void main() {
     expect(find.text('Ссылку на этот профиль дать нельзя'), findsOneWidget);
     expect(find.text('profile 4\'s secrets cannot be opened here'), findsOneWidget);
     expect(find.text('Показать'), findsNothing);
+    expect(find.text('Скопировать конфиг'), findsNothing, reason: 'a daemon that builds none');
     await tester.tap(find.text('Закрыть'));
     await settle();
     expect(find.byType(ShareDialog), findsNothing);

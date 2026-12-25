@@ -160,6 +160,18 @@ class NikoServiceClient extends $grpc.Client {
     return $createUnaryCall(_$shareProfile, request, options: options);
   }
 
+  /// The core's config of a profile, for another sing-box or a look at it, as the app exports one: built with the
+  /// computer's settings and rules, the rule-sets by their addresses, the app's own secrets replaced by a word that says
+  /// so, the profile's credentials in it. It starts nothing. NOT_FOUND; FAILED_PRECONDITION as ShareProfile's, and
+  /// where an enabled rule sends traffic to a raycontrol node's profile; INVALID_ARGUMENT for a profile no config can be
+  /// built of; UNIMPLEMENTED for a plugin's (23).
+  $grpc.ResponseFuture<$0.ExportedConfig> exportConfig(
+    $0.ProfileId request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$exportConfig, request, options: options);
+  }
+
   /// Builds the config of a profile in the daemon, as the app builds it, for this computer (Windows or Linux) with the
   /// computer's settings (GetSettings) in the mode asked, else theirs, and starts the core with it (reloads the one
   /// running), as DesktopService.StartService starts a config with no options: the caller becomes the daemon's owner.
@@ -571,6 +583,11 @@ class NikoServiceClient extends $grpc.Client {
       '/niko.v1.NikoService/ShareProfile',
       ($0.ProfileId value) => value.writeToBuffer(),
       $0.ShareLink.fromBuffer);
+  static final _$exportConfig =
+      $grpc.ClientMethod<$0.ProfileId, $0.ExportedConfig>(
+          '/niko.v1.NikoService/ExportConfig',
+          ($0.ProfileId value) => value.writeToBuffer(),
+          $0.ExportedConfig.fromBuffer);
   static final _$connect = $grpc.ClientMethod<$0.ConnectRequest, $0.Empty>(
       '/niko.v1.NikoService/Connect',
       ($0.ConnectRequest value) => value.writeToBuffer(),
@@ -795,6 +812,13 @@ abstract class NikoServiceBase extends $grpc.Service {
         false,
         ($core.List<$core.int> value) => $0.ProfileId.fromBuffer(value),
         ($0.ShareLink value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.ProfileId, $0.ExportedConfig>(
+        'ExportConfig',
+        exportConfig_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) => $0.ProfileId.fromBuffer(value),
+        ($0.ExportedConfig value) => value.writeToBuffer()));
     $addMethod($grpc.ServiceMethod<$0.ConnectRequest, $0.Empty>(
         'Connect',
         connect_Pre,
@@ -1095,6 +1119,14 @@ abstract class NikoServiceBase extends $grpc.Service {
   }
 
   $async.Future<$0.ShareLink> shareProfile(
+      $grpc.ServiceCall call, $0.ProfileId request);
+
+  $async.Future<$0.ExportedConfig> exportConfig_Pre(
+      $grpc.ServiceCall $call, $async.Future<$0.ProfileId> $request) async {
+    return exportConfig($call, await $request);
+  }
+
+  $async.Future<$0.ExportedConfig> exportConfig(
       $grpc.ServiceCall call, $0.ProfileId request);
 
   $async.Future<$0.Empty> connect_Pre($grpc.ServiceCall $call,

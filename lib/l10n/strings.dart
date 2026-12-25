@@ -1113,6 +1113,22 @@ class NikoStrings {
   String get shareQrTooLong => _ru ? 'Ссылка слишком длинная для QR-кода: скопируйте её' : 'The link is too long for a QR code: copy it';
   String get shareCopyFailed => _ru ? 'Не скопировано' : 'Not copied';
 
+  String get shareConfig => _ru ? 'Скопировать конфиг' : 'Copy the config';
+  String get shareConfigSub => _ru
+      ? 'Конфиг sing-box с вашими правилами и настройками. В нём пароли и ключи профиля.'
+      : 'A sing-box config with your rules and settings. The profile\'s passwords and keys are in it.';
+  String get shareConfigCopied => _ru ? 'Конфиг скопирован' : 'The config is copied';
+
+  /// What the window says of an ExportConfig that failed, as [shareFailure].
+  String shareConfigFailure(int? code) => switch (code) {
+        StatusCode.failedPrecondition => _ru
+            ? 'Конфиг дать нельзя: в нём был бы профиль узла raycontrol с ключами этого компьютера'
+            : 'No config to give: a raycontrol node\'s profile with this computer\'s keys would be in it',
+        StatusCode.invalidArgument || StatusCode.unimplemented =>
+          _ru ? 'Из этого профиля конфиг не собрать' : 'No config can be built of this profile',
+        _ => shareFailure(code),
+      };
+
   /// What the window says of a ShareProfile that failed, by the code the daemon answered it with; its sentence stands
   /// under it.
   String shareFailure(int? code) => switch (code) {

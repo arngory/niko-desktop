@@ -19,6 +19,7 @@ class ShareDialog extends StatefulWidget {
     required this.name,
     required this.strings,
     required this.load,
+    this.loadConfig,
     required this.copy,
     required this.onClose,
   });
@@ -28,6 +29,10 @@ class ShareDialog extends StatefulWidget {
 
   /// Asks the daemon for the link (NikoService.ShareProfile).
   final Future<String> Function() load;
+
+  /// Asks the daemon for the core's config of the profile (NikoService.ExportConfig), copied and never shown; null: a
+  /// daemon that builds none.
+  final Future<String> Function()? loadConfig;
   final Future<void> Function(String link) copy;
   final VoidCallback onClose;
 
@@ -41,6 +46,8 @@ class _ShareDialogState extends State<ShareDialog> {
   String _error = '';
   bool _shown = false;
   bool _copied = false;
+  bool _configCopied = false;
+  bool _configFailed = false;
 
   @override
   void initState() {
@@ -62,16 +69,40 @@ class _ShareDialogState extends State<ShareDialog> {
     }
   }
 
+  // the last thing copied alone is said, and no failure before it
+  void _done({required bool config}) => setState(() {
+        _copied = !config;
+        _configCopied = config;
+        _error = '';
+      });
+
   Future<void> _copy() async {
     final link = _link;
     if (link == null) return;
     try {
       await widget.copy(link);
-      if (mounted) setState(() => _copied = true);
+      if (mounted) _done(config: false);
     } catch (e) {
       if (mounted) {
         setState(() {
           _code = null;
+          _configFailed = false;
+          _error = daemonError(e);
+        });
+      }
+    }
+  }
+
+  Future<void> _copyConfig() async {
+    try {
+      await widget.copy(await widget.loadConfig!());
+      if (mounted) _done(config: true);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _code = e is GrpcError ? e.code : null;
+          _configFailed = true;
+          _configCopied = false;
           _error = daemonError(e);
         });
       }
@@ -89,7 +120,13 @@ class _ShareDialogState extends State<ShareDialog> {
       maxWidth: 420,
       cancelLabel: s.close,
       saveLabel: s.copy,
-      errorTitle: _error.isEmpty ? '' : (_code == null ? s.shareCopyFailed : s.shareFailure(_code)),
+      errorTitle: _error.isEmpty
+          ? ''
+          : _code == null
+              ? s.shareCopyFailed
+              : _configFailed
+                  ? s.shareConfigFailure(_code)
+                  : s.shareFailure(_code),
       error: _error,
       onClose: widget.onClose,
       onSave: link == null ? null : _copy,
@@ -134,6 +171,19 @@ class _ShareDialogState extends State<ShareDialog> {
             const SizedBox(height: NikoSpace.s4),
           ] else if (_error.isEmpty)
             const SizedBox(height: NikoSpace.s4),
+          if (widget.loadConfig != null) ...[
+            Text(s.shareConfigSub, style: NikoType.bodySm.style(colors.ink2)),
+            const SizedBox(height: NikoSpace.s2),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: NikoTonalButton(label: s.shareConfig, onPressed: _copyConfig),
+            ),
+            if (_configCopied) ...[
+              const SizedBox(height: NikoSpace.s3),
+              Text(s.shareConfigCopied, style: NikoType.bodySm.style(colors.ink2)),
+            ],
+            const SizedBox(height: NikoSpace.s4),
+          ],
         ],
       ),
     );

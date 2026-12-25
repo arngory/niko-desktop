@@ -338,6 +338,7 @@ class NodesScreen extends StatelessWidget {
           name: sharing.name,
           strings: strings,
           load: () => feed.linkOf(sharing),
+          loadConfig: feed.exportsConfig ? () => feed.configOf(sharing) : null,
           copy: copyText,
           onClose: feed.closeShare,
         ),

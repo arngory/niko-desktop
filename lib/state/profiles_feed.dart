@@ -478,6 +478,10 @@ class ProfilesFeed extends ChangeNotifier {
   }
 
   /// The daemon's API that counts the profiles' traffic (Profile.up, ClearTraffic).
+  /// The daemon builds a profile's config to take elsewhere (NikoService.ExportConfig).
+  static const exportApi = 23;
+  bool get exportsConfig => _link.nikoApi >= exportApi;
+
   static const trafficApi = 22;
   bool get countsTraffic => _link.nikoApi >= trafficApi;
 
@@ -823,6 +827,13 @@ class ProfilesFeed extends ChangeNotifier {
     final daemon = _link.daemon;
     if (daemon == null) return Future.error(StateError('no daemon'));
     return daemon.shareLink(row.id);
+  }
+
+  /// A profile's config for another sing-box; as [linkOf] otherwise.
+  Future<String> configOf(ProfileRow row) {
+    final daemon = _link.daemon;
+    if (daemon == null) return Future.error(StateError('no daemon'));
+    return daemon.exportConfig(row.id);
   }
 
   /// Puts the profile deleted last back where it was, selected again if it was.

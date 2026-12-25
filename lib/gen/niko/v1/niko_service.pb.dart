@@ -609,7 +609,8 @@ class Info extends $pb.GeneratedMessage {
   /// settings connection_test_url, honest_connect and the tunnels' resolvers, Connection.honest_off; 19: the choice of
   /// a group's best profile (Group.auto_select, Connection.auto_select), the setting raycontrol_auto_switch; 20:
   /// the window's updates (CheckUpdate, FetchUpdate); 21: the check of a node's channel (CheckNode); 22: the profiles'
-  /// traffic (Profile.up and down, ClearTraffic), the setting profile_traffic_statistics
+  /// traffic (Profile.up and down, ClearTraffic), the setting profile_traffic_statistics; 23: a profile's config as a
+  /// file (ExportConfig)
   @$pb.TagNumber(4)
   $core.int get api => $_getIZ(3);
   @$pb.TagNumber(4)
@@ -4436,6 +4437,64 @@ class ShareLink extends $pb.GeneratedMessage {
   $core.bool hasLink() => $_has(0);
   @$pb.TagNumber(1)
   void clearLink() => $_clearField(1);
+}
+
+class ExportedConfig extends $pb.GeneratedMessage {
+  factory ExportedConfig({
+    $core.String? config,
+  }) {
+    final result = ExportedConfig._();
+    if (config != null) result.config = config;
+    return result;
+  }
+
+  ExportedConfig._();
+
+  factory ExportedConfig.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ExportedConfig()..mergeFromBuffer(data, registry);
+  factory ExportedConfig.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ExportedConfig()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ExportedConfig',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'niko.v1'),
+      createEmptyInstance: ExportedConfig.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'config')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ExportedConfig clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ExportedConfig copyWith(void Function(ExportedConfig) updates) =>
+      super.copyWith((message) => updates(message as ExportedConfig))
+          as ExportedConfig;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use ExportedConfig() / ExportedConfig.new instead')
+  static ExportedConfig create() => ExportedConfig._();
+  static $pb.GeneratedMessage $_createMessage() => ExportedConfig._();
+  @$core.override
+  ExportedConfig createEmptyInstance() => ExportedConfig._();
+  @$core.pragma('dart2js:noInline')
+  static ExportedConfig getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<ExportedConfig>(
+          ExportedConfig.$_createMessage);
+  static ExportedConfig? _defaultInstance;
+
+  /// JSON, indented
+  @$pb.TagNumber(1)
+  $core.String get config => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set config($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasConfig() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearConfig() => $_clearField(1);
 }
 
 class ConnectRequest extends $pb.GeneratedMessage {

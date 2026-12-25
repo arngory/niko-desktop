@@ -227,6 +227,9 @@ class TracedDaemon implements Daemon {
   Future<void> deleteProfiles(List<int> ids) => _inner.deleteProfiles(ids);
   @override
   Future<String> shareLink(int id) => _inner.shareLink(id);
+
+  @override
+  Future<String> exportConfig(int id) => _inner.exportConfig(id);
   @override
   Future<void> connect(int profileId, {ConnectMode? mode}) {
     note('connect $profileId');
