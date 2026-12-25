@@ -235,9 +235,11 @@ class MemoryDaemon implements Daemon {
     yield* storeEvents.stream;
   }
 
+  bool profilesUnread = false;
   @override
-  Future<List<ProfileRow>> profiles({int groupId = 0}) async =>
-      [for (final p in profileRows) if (groupId == 0 || p.groupId == groupId) p];
+  Future<List<ProfileRow>> profiles({int groupId = 0}) async => profilesUnread
+      ? throw GrpcError.internal('the store is busy')
+      : [for (final p in profileRows) if (groupId == 0 || p.groupId == groupId) p];
   int _nextId = 100;
   void _changed(StoreKind kind, List<int> ids) => storeEvents.add(StoreChange(revision: ++_revision, kind: kind, ids: ids));
 
@@ -2184,6 +2186,12 @@ void main() {
     daemon.storeEvents.add(const StoreChange(revision: 102, kind: StoreKind.groups, ids: [1]));
     await settle();
     expect(find.text('Профили не прочитаны'), findsNothing);
+    // one read of the traffic failed: the next is in seconds, and nothing is said of it
+    daemon.profilesUnread = true;
+    daemon.storeEvents.add(const StoreChange(revision: 103, kind: StoreKind.traffic, ids: [4]));
+    await settle();
+    expect(find.text('Профили не прочитаны'), findsNothing);
+    daemon.profilesUnread = false;
     await tester.tap(find.text('Сбросить'));
     await settle();
     expect(daemon.trafficCleared, [1]);
