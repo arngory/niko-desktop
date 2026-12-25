@@ -5,6 +5,7 @@ import 'package:grpc/grpc.dart' show StatusCode;
 import '../daemon/daemon.dart' show EchoOutcome, NatBehaviour, TraceEnd, TraceNode;
 import '../platform/config_backup.dart' show BackupItem, BackupProblem;
 import '../platform/links.dart' show LinksFileProblem;
+import '../state/updates.dart' show UpdateProblem;
 
 /// The window's words, in Russian and English. A stopgap: the texts move to the shared layer with Android's
 /// (docs/ui/platforms.md, one file a language), and this file is then generated from it.
@@ -721,6 +722,62 @@ class NikoStrings {
   String get setAbout => _ru ? 'О программе и обновления' : 'About and updates';
   String get setAboutMenu => _ru ? 'О программе' : 'About';
   String get setUpdateKey => _ru ? 'Подпись обновлений' : 'Update signing key';
+
+  // the window's own updates (Настройки → О программе, the main screen's note)
+  String get updateCheck => _ru ? 'Проверить обновления' : 'Check for updates';
+  String get updateChecking => _ru ? 'Проверяем…' : 'Checking…';
+  String get updateNone => _ru ? 'У вас последняя версия' : 'You have the latest version';
+  String get updateNoLink => _ru ? 'Нет связи со службой Niko' : 'No link to the Niko service';
+  String get updateAuto => _ru ? 'Проверять обновления автоматически' : 'Check for updates automatically';
+  String get updateAutoSub => _ru ? 'Раз в день и только при включённом соединении' : 'Once a day, only while connected';
+  String updateNews(String version) => _ru ? 'Вышла версия $version' : 'Version $version is out';
+  String get updateNewsText =>
+      _ru ? 'Скачать её можно в настройках' : 'Download it in the settings';
+  String get updateMore => _ru ? 'Открыть' : 'Open';
+  String updateFetch(String version) => _ru ? 'Скачать версию $version' : 'Download version $version';
+  String updateFetching(String version) => _ru ? 'Скачиваем версию $version' : 'Downloading version $version';
+  String updateFetchingSub(String done, String size) =>
+      _ru ? '$done из $size. Нажмите, чтобы отменить' : '$done of $size. Press to cancel';
+  String updateInstall(String version) => _ru ? 'Установить версию $version' : 'Install version $version';
+  String get updateInstallSub => _ru
+      ? 'Соединение прервётся, окно закроется. Через минуту откройте Niko снова'
+      : 'The connection will drop and the window will close. Open Niko again in a minute';
+  String get updateInstalling => _ru ? 'Устанавливаем…' : 'Installing…';
+  String get updateInstallingSub =>
+      _ru ? 'Окно сейчас закроется. Через минуту откройте Niko снова' : 'The window is about to close. Open Niko again in a minute';
+  String updateSaved(String version) => _ru ? 'Версия $version скачана' : 'Version $version is downloaded';
+  String updateSavedSetup(String path) =>
+      _ru ? 'Закройте Niko и запустите файл $path' : 'Close Niko and run $path';
+  String updateSavedPortable(String path) => _ru
+      ? 'Закройте Niko, распакуйте $path в новую папку и откройте niko.exe оттуда. Профили и настройки останутся'
+      : 'Close Niko, unpack $path into a new folder and open niko.exe there. Your profiles and settings stay';
+  String updateSavedDeb(String command) =>
+      _ru ? 'Нажмите, чтобы скопировать команду для терминала: $command' : 'Press to copy the command for a terminal: $command';
+  String get updateCopied => _ru ? 'Команда скопирована' : 'The command is copied';
+  String updatePage(String version) => _ru ? 'Что нового в версии $version' : 'What is new in version $version';
+  String get updatePageSub => _ru ? 'Страница на GitHub, откроется в браузере' : 'A page on GitHub, opens in the browser';
+  String updatePageFailed(Uri page) => _ru ? 'Браузер не открылся. Страница: $page' : 'No browser opened. The page: $page';
+  String updateProblem(UpdateProblem problem, String detail) => switch (problem) {
+        UpdateProblem.unreached => _ru
+            ? 'GitHub не ответил. Подключитесь и попробуйте ещё раз'
+            : 'GitHub did not answer. Connect and try again',
+        UpdateProblem.signature => _ru
+            ? 'Подпись не совпала, обновление не принято'
+            : 'The signature does not match, the update was refused',
+        UpdateProblem.anotherUser => _ru
+            ? 'Сейчас Niko подключён у другого пользователя этого компьютера'
+            : 'Niko is connected by another user of this computer now',
+        UpdateProblem.busy => _ru
+            ? 'Обновление уже скачивается, или вышла версия новее. Проверьте ещё раз'
+            : 'The update is being downloaded already, or a newer one came out. Check again',
+        UpdateProblem.limited => _ru
+            ? 'GitHub временно не отвечает на запросы с этого адреса. Попробуйте через час'
+            : 'GitHub takes no more requests from this address for now. Try again in an hour',
+        UpdateProblem.noFolder => _ru ? 'Не нашлась папка, куда сохранить файл' : 'There is no folder to save the file into',
+        UpdateProblem.notWritten => _ru ? 'Файл не записался. Проверьте место на диске' : 'The file was not written. Check the free space',
+        UpdateProblem.notInstalled => _ru ? 'Обновление не установилось' : 'The update was not installed',
+        UpdateProblem.other => detail,
+      };
 
   // the configuration's backup (Настройки → Резервная копия)
   String get backupSection => _ru ? 'Резервная копия' : 'Backup';

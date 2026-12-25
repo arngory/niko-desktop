@@ -496,6 +496,15 @@ class _DelayedSaveSettings extends ChangeNotifier implements WindowSettings {
   bool withoutService = false;
 
   @override
+  bool checkUpdates = true;
+
+  @override
+  DateTime? updateChecked;
+
+  @override
+  String updateSeen = '';
+
+  @override
   bool rulesRead(String nodeId, int noteId) => false;
 
   @override

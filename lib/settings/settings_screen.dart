@@ -12,6 +12,7 @@ import '../platform/autostart.dart';
 import '../platform/config_backup.dart';
 import '../platform/desktop_integration.dart';
 import '../platform/link_handler.dart';
+import '../state/updates.dart';
 import '../state/window_settings.dart';
 import '../theme/niko_theme.dart';
 import '../ui/banner.dart';
@@ -24,6 +25,7 @@ import '../ui/pressable.dart';
 import '../screens/programs_picker.dart';
 import 'lan_password.dart';
 import 'setting_values.dart';
+import 'updates_rows.dart';
 
 /// Настройки (B-Settings), made by hand on the settings components: the window's own choices (theme, language —
 /// always available) and the computer's settings the daemon's build takes (NikoService.GetSettings), each kept as it is
@@ -50,10 +52,18 @@ class SettingsScreen extends StatefulWidget {
     this.trayAvailable,
     this.honestOff,
     this.switchesWays = false,
+    this.updates,
+    this.openAbout = false,
   });
 
   /// The daemon moves from a node's profile that stopped working to another of it (API 19).
   final bool switchesWays;
+
+  /// The window's own updates (О программе); null: this copy has none.
+  final UpdateController? updates;
+
+  /// The screen opens at О программе (the main screen's note of a new version).
+  final bool openAbout;
 
   /// Honest connect in the config that runs (Connected.honestOff).
   final String? honestOff;
@@ -135,6 +145,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   WindowSettings? _ownedWindow;
   FocusNode? _returnFocus;
   _Section _current = _Section.general;
+  // once the daemon's sections are there: they stand above it
+  late bool _toAbout = widget.openAbout;
   _Dialog? _dialog;
 
   // «Пускать из локальной сети» (D-SET-27): the port open beyond 127.0.0.1 always asks for a login, and with no
@@ -826,6 +838,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
         ),
+        if (widget.updates case final updates?) UpdateRows(updates: updates, settings: _window, strings: _s),
         CustomPaint(
           foregroundPainter: _AboutHairline(colors.line),
           child: NikoInfoRow(title: _s.setUpdateKey, value: updateSigningKey),
@@ -847,6 +860,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
         builder: (context, _) {
           // after each change of the values: the access on with no password has one made (D-SET-27)
           if (hasDaemon) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _ensureLanPassword() : null);
+          if (hasDaemon && _toAbout) {
+            _toAbout = false;
+            WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _jump(_Section.about) : null);
+          }
           return Stack(
           children: [
             ExcludeSemantics(

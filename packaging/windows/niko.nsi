@@ -39,8 +39,8 @@ InstallDir "$PROGRAMFILES64\Niko"
 ShowInstDetails nevershow
 ShowUninstDetails nevershow
 
-; the daemon's InstallUpdate asks for the product "Niko" and a version of three numbers. It takes no installer of ours
-; yet: it compares that version with the core's, not with the window's (experimental/boxdd/update_windows.go)
+; the daemon's InstallUpdate asks for the product "Niko" and a version of three numbers over the
+; installed window's (experimental/boxdd/update_windows.go)
 VIProductVersion "${VERSION}.0"
 VIAddVersionKey "ProductName" "Niko"
 VIAddVersionKey "ProductVersion" "${VERSION}"

@@ -141,6 +141,25 @@ Future<int> checkDaemon(Daemon? daemon, IOSink out, IOSink err) async {
   }
 }
 
+/// `--install-update`: the service asked to install the window's update at [path]; 0 once it began. The daemon's checks
+/// are the ones the settings' button gets: the publisher's certificate, the product, a version over this one's.
+Future<int> installUpdate(Daemon? daemon, String path, IOSink out, IOSink err) async {
+  if (daemon == null) {
+    err.writeln('no way to the daemon on this system');
+    return 1;
+  }
+  try {
+    final outcome = await daemon.installUpdate(path);
+    out.writeln('the update: ${outcome.name}');
+    return outcome == InstallOutcome.started ? 0 : 1;
+  } catch (error) {
+    err.writeln('the update was not installed: ${daemonError(error)}');
+    return 1;
+  } finally {
+    await daemon.close().timeout(const Duration(seconds: 5), onTimeout: () {});
+  }
+}
+
 const _secretSize = 32;
 const _nonceSize = 32;
 const _macSize = 32;
