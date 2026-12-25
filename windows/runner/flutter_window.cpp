@@ -129,8 +129,8 @@ bool MapInt(const flutter::EncodableMap& map, const char* key, int64_t* out) {
   const auto it = map.find(flutter::EncodableValue(key));
   if (it == map.end()) return false;
   // the codec sends a small number as 32 bits
-  if (const auto* small = std::get_if<int32_t>(&it->second)) {
-    *out = *small;
+  if (const auto* narrow = std::get_if<int32_t>(&it->second)) {
+    *out = *narrow;
     return true;
   }
   const auto* value = std::get_if<int64_t>(&it->second);
