@@ -55,6 +55,7 @@ class WindowSettings extends ChangeNotifier {
     this._checkUpdates = true,
     this.updateChecked,
     this.updateSeen = '',
+    this.updateTried = '',
     Map<String, int> rulesSeen = const {},
     Map<String, Object?> extra = const {},
   })  : _rulesSeen = Map<String, int>.of(rulesSeen),
@@ -81,6 +82,9 @@ class WindowSettings extends ChangeNotifier {
   /// updates.dart); written with the next [save].
   DateTime? updateChecked;
   String updateSeen;
+
+  /// The version the service was asked to install; the window it opens after that tells by it what came of it.
+  String updateTried;
   final Map<String, int> _rulesSeen;
 
   /// The view Расширенный.
@@ -241,6 +245,7 @@ class WindowSettings extends ChangeNotifier {
             _ => null,
           },
           updateSeen: switch (extra['updateSeen']) { final String seen => seen, _ => '' },
+          updateTried: switch (extra['updateTried']) { final String tried => tried, _ => '' },
           rulesSeen: _parseRulesSeen(extra['nodeRulesRead']),
           extra: extra,
         );
@@ -278,6 +283,7 @@ class WindowSettings extends ChangeNotifier {
         'checkUpdates': _checkUpdates,
         if (updateChecked case final at?) 'updateChecked': at.millisecondsSinceEpoch,
         if (updateSeen.isNotEmpty) 'updateSeen': updateSeen,
+        'updateTried': updateTried,
         if (_rulesSeen.isNotEmpty) 'nodeRulesRead': _rulesSeen,
         if (_recentChecks.isNotEmpty)
           'recentChecks': [for (final item in _recentChecks) item.toJson()]

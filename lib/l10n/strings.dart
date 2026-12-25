@@ -958,14 +958,23 @@ class NikoStrings {
       _ru ? '$done из $size. Нажмите, чтобы отменить' : '$done of $size. Press to cancel';
   String updateInstall(String version) => _ru ? 'Установить версию $version' : 'Install version $version';
   String get updateInstallSub => _ru
-      ? 'Соединение прервётся, окно закроется. Через минуту откройте Niko снова'
-      : 'The connection will drop and the window will close. Open Niko again in a minute';
+      ? 'Соединение прервётся, окно закроется и через минуту откроется снова'
+      : 'The connection will drop, the window will close and open again in a minute';
   String get updateInstalling => _ru ? 'Устанавливаем…' : 'Installing…';
   String get updateInstallingSub =>
-      _ru ? 'Окно сейчас закроется. Через минуту откройте Niko снова' : 'The window is about to close. Open Niko again in a minute';
+      _ru ? 'Окно сейчас закроется и через минуту откроется снова' : 'The window is about to close and will open again in a minute';
+  String updateOutcome(String version, bool installed) => installed
+      ? (_ru ? 'Установлена версия $version' : 'Version $version is installed')
+      : (_ru ? 'Версия $version не установилась' : 'Version $version was not installed');
+  String get updateOutcomeRead => _ru ? 'Понятно' : 'Got it';
+  String updateOutcomeText(bool installed, String why) => installed
+      ? (_ru ? 'Профили и настройки на месте' : 'Your profiles and settings are in place')
+      : why.isNotEmpty
+          ? why
+          : (_ru ? 'Работает прежняя версия. Попробуйте ещё раз в настройках' : 'The version before runs. Try again in the settings');
   String updateSaved(String version) => _ru ? 'Версия $version скачана' : 'Version $version is downloaded';
   String updateSavedSetup(String path) =>
-      _ru ? 'Закройте Niko и запустите файл $path' : 'Close Niko and run $path';
+      _ru ? 'Запустите файл $path: он сам закроет Niko' : 'Run $path: it closes Niko by itself';
   String updateSavedPortable(String path) => _ru
       ? 'Закройте Niko, распакуйте $path в новую папку и откройте niko.exe оттуда. Профили и настройки останутся'
       : 'Close Niko, unpack $path into a new folder and open niko.exe there. Your profiles and settings stay';

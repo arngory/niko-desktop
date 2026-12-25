@@ -363,6 +363,15 @@ class _NikoShellState extends State<NikoShell> {
   // a newer version of the window, until its row in the settings was opened
   Widget? _updateNote(NikoStrings strings) {
     final updates = _updates, news = updates?.news;
+    if (updates?.outcome case final outcome?) {
+      return NikoBanner(
+        icon: NikoIcons.export,
+        title: strings.updateOutcome(outcome.version, outcome.installed),
+        text: strings.updateOutcomeText(outcome.installed, updates!.detail),
+        action: strings.updateOutcomeRead,
+        onAction: updates.outcomeRead,
+      );
+    }
     if (updates == null || news == null) return null;
     return NikoBanner(
       icon: NikoIcons.export,

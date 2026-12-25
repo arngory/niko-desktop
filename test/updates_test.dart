@@ -96,6 +96,29 @@ void main() {
       expect(daemon.updateChecks, 3);
     });
 
+    test('the window the installer opens tells once what came of the update', () async {
+      final updates = await make(UpdateKind.setup, running: true);
+      await updates.check();
+      await updates.fetch();
+      unawaited(updates.install());
+      await pumpEventQueue();
+      expect((updates.phase, settings.updateTried), (UpdatePhase.installing, '0.2.0'));
+
+      // closed by the installer; the next window is of the new version, or of the old one
+      for (final now in ['0.2.0', '0.1.0']) {
+        settings.updateTried = '0.2.0';
+        final next = UpdateController(link, settings,
+            kind: UpdateKind.setup, installed: now, temporary: folder, installerSaid: () async => 'a file is in use');
+        addTearDown(next.dispose);
+        await pumpEventQueue();
+        expect(next.outcome, (version: '0.2.0', installed: now == '0.2.0'));
+        expect((next.problem, next.detail), now == '0.2.0' ? (null, '') : (UpdateProblem.notInstalled, 'a file is in use'));
+        expect(settings.updateTried, '');
+        next.outcomeRead();
+        expect(next.outcome, isNull);
+      }
+    });
+
     test('a daemon that has no updates is not asked', () async {
       final updates = await make(UpdateKind.deb, api: 19, running: true);
       await updates.check();
