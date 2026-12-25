@@ -367,9 +367,9 @@ class _NikoShellState extends State<NikoShell> {
       return NikoBanner(
         icon: NikoIcons.export,
         title: strings.updateOutcome(outcome.version, outcome.installed),
-        text: strings.updateOutcomeText(outcome.installed, updates!.detail),
+        text: strings.updateOutcomeText(outcome.installed, outcome.why),
         action: strings.updateOutcomeRead,
-        onAction: updates.outcomeRead,
+        onAction: updates!.outcomeRead,
       );
     }
     if (updates == null || news == null) return null;

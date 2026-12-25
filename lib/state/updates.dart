@@ -95,8 +95,8 @@ class UpdateController extends ChangeNotifier {
   /// Why the installer did not install, in its own words; empty where it left none.
   final Future<String> Function() installerSaid;
 
-  /// What came of the installation the window before this one asked for: the version, and whether it is this one.
-  ({String version, bool installed})? outcome;
+  /// What came of the installation the window before this one asked for: the version, whether it is this one, and why not.
+  ({String version, bool installed, String why})? outcome;
 
   UpdatePhase phase = UpdatePhase.idle;
   UpdateFound? found;
@@ -138,10 +138,9 @@ class UpdateController extends ChangeNotifier {
     if (tried.isEmpty) return;
     _settings.updateTried = '';
     unawaited(_settings.save());
-    if (tried != installed) detail = await installerSaid();
+    final why = tried == installed ? '' : await installerSaid();
     if (_disposed) return;
-    outcome = (version: tried, installed: tried == installed);
-    if (tried != installed) problem = UpdateProblem.notInstalled;
+    outcome = (version: tried, installed: tried == installed, why: why);
     _changed();
   }
 

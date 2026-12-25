@@ -111,8 +111,7 @@ void main() {
             kind: UpdateKind.setup, installed: now, temporary: folder, installerSaid: () async => 'a file is in use');
         addTearDown(next.dispose);
         await pumpEventQueue();
-        expect(next.outcome, (version: '0.2.0', installed: now == '0.2.0'));
-        expect((next.problem, next.detail), now == '0.2.0' ? (null, '') : (UpdateProblem.notInstalled, 'a file is in use'));
+        expect(next.outcome, (version: '0.2.0', installed: now == '0.2.0', why: now == '0.2.0' ? '' : 'a file is in use'));
         expect(settings.updateTried, '');
         next.outcomeRead();
         expect(next.outcome, isNull);
