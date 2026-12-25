@@ -109,7 +109,7 @@ void main() {
       await updates.check();
       await updates.fetch();
       expect((updates.phase, updates.problem), (UpdatePhase.saved, null));
-      expect(updates.file!.path, '${folder.path}/niko_0.2.0_amd64 (2).deb');
+      expect(updates.file!.path, '${folder.path}${Platform.pathSeparator}niko_0.2.0_amd64 (2).deb');
       expect(updates.file!.readAsBytesSync(), [1, 2, 3, 4, 5]);
       expect(folder.listSync(), hasLength(2), reason: 'no piece left');
       await updates.install();
@@ -194,7 +194,7 @@ void main() {
       final updates = await make(UpdateKind.setup);
       await updates.check();
       await updates.fetch();
-      expect(folder.listSync().map((e) => e.path.split('/').last).where((n) => n != 'another'), hasLength(1));
+      expect(folder.listSync().map((e) => e.path.split(Platform.pathSeparator).last).where((n) => n != 'another'), hasLength(1));
       await updates.install();
       expect(daemon.installedUpdates, [updates.file!.path]);
       expect(updates.phase, UpdatePhase.installing);
