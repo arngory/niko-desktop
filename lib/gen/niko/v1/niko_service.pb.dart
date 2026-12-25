@@ -610,7 +610,7 @@ class Info extends $pb.GeneratedMessage {
   /// a group's best profile (Group.auto_select, Connection.auto_select), the setting raycontrol_auto_switch; 20:
   /// the window's updates (CheckUpdate, FetchUpdate); 21: the check of a node's channel (CheckNode); 22: the profiles'
   /// traffic (Profile.up and down, ClearTraffic), the setting profile_traffic_statistics; 23: a profile's config as a
-  /// file (ExportConfig)
+  /// file (ExportConfig); 24: chains and ShadowTLS (Profile.type), Group.front_proxy and landing_proxy
   @$pb.TagNumber(4)
   $core.int get api => $_getIZ(3);
   @$pb.TagNumber(4)
@@ -3304,6 +3304,8 @@ class Group extends $pb.GeneratedMessage {
     Subscription? subscription,
     $core.String? nodeId,
     $core.bool? autoSelect,
+    $fixnum.Int64? frontProxy,
+    $fixnum.Int64? landingProxy,
   }) {
     final result = Group._();
     if (id != null) result.id = id;
@@ -3315,6 +3317,8 @@ class Group extends $pb.GeneratedMessage {
     if (subscription != null) result.subscription = subscription;
     if (nodeId != null) result.nodeId = nodeId;
     if (autoSelect != null) result.autoSelect = autoSelect;
+    if (frontProxy != null) result.frontProxy = frontProxy;
+    if (landingProxy != null) result.landingProxy = landingProxy;
     return result;
   }
 
@@ -3342,6 +3346,8 @@ class Group extends $pb.GeneratedMessage {
         subBuilder: Subscription.$_createMessage)
     ..aOS(8, _omitFieldNames ? '' : 'nodeId')
     ..aOB(9, _omitFieldNames ? '' : 'autoSelect')
+    ..aInt64(10, _omitFieldNames ? '' : 'frontProxy')
+    ..aInt64(11, _omitFieldNames ? '' : 'landingProxy')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -3453,6 +3459,28 @@ class Group extends $pb.GeneratedMessage {
   $core.bool hasAutoSelect() => $_has(8);
   @$pb.TagNumber(9)
   void clearAutoSelect() => $_clearField(9);
+
+  /// profiles every connection of the group goes through (24): one before its own server, which this computer then dials
+  /// in its place, and one after it, which the traffic leaves from; 0 for none. A single server each, no chain and no
+  /// whole config (INVALID_ARGUMENT). One deleted since stays named, and Connect is refused until another is chosen. Taken
+  /// by the next Connect. SaveGroup with one absent leaves it
+  @$pb.TagNumber(10)
+  $fixnum.Int64 get frontProxy => $_getI64(9);
+  @$pb.TagNumber(10)
+  set frontProxy($fixnum.Int64 value) => $_setInt64(9, value);
+  @$pb.TagNumber(10)
+  $core.bool hasFrontProxy() => $_has(9);
+  @$pb.TagNumber(10)
+  void clearFrontProxy() => $_clearField(10);
+
+  @$pb.TagNumber(11)
+  $fixnum.Int64 get landingProxy => $_getI64(10);
+  @$pb.TagNumber(11)
+  set landingProxy($fixnum.Int64 value) => $_setInt64(10, value);
+  @$pb.TagNumber(11)
+  $core.bool hasLandingProxy() => $_has(10);
+  @$pb.TagNumber(11)
+  void clearLandingProxy() => $_clearField(11);
 }
 
 /// A group's subscription (the app's SubscriptionBean). The settings are the user's; what an update says is read only.
@@ -4007,7 +4035,10 @@ class Profile extends $pb.GeneratedMessage {
   @$pb.TagNumber(3)
   void clearOrder() => $_clearField(3);
 
-  /// the bean's type, as the app's TypeMap names it: naive, hysteria, vmess (VLESS too), socks...
+  /// the bean's type, as the app's TypeMap names it: naive, hysteria, vmess (VLESS too), socks... Beside them (24)
+  /// shadowtls, and chain: its bean's proxies are profiles' ids, the one this computer dials first, the one the traffic
+  /// leaves from last. Two at the least, each there and once (INVALID_ARGUMENT); a chain with one deleted since does not
+  /// connect (FAILED_PRECONDITION). No link shares either
   @$pb.TagNumber(4)
   $core.String get type => $_getSZ(3);
   @$pb.TagNumber(4)
