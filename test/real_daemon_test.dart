@@ -728,8 +728,8 @@ void main() {
         expect(saved.row.name, bean.text('name'), reason: kind.label);
         final read = ProfileBean.decode(saved.beanJson)!;
         expect(ProfileKind.of(saved.row.type, read).label, kind.label);
-        for (final fill in formFills[kind.label]!) {
-          expect(read[fill.key], fill.written, reason: '${kind.label}: ${fill.key}');
+        for (final MapEntry(:key, :value) in bean.fields.entries) {
+          expect(read[key], value, reason: '${kind.label}: $key');
         }
         stored[kind.label] = id;
       }
