@@ -187,6 +187,12 @@ void main() {
       expect(daemon.selectedId, 5);
       expect(daemon.connected, hasLength(1));
 
+      // selected in another window, and the menu has not read it yet: the choice holds all the same
+      daemon.selectedId = 9;
+      await runner.send('trayProfile', 5);
+      await settle();
+      expect(daemon.selectedId, 5);
+
       // one the menu does not have, or no id at all
       await runner.send('trayProfile', 12);
       await runner.send('trayProfile', 'x');

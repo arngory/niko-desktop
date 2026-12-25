@@ -219,8 +219,9 @@ class ProfilesFeed extends ChangeNotifier {
         }
       }
       loaded = true;
-      // rules that were not read are said, not taken for none
-      error = _rulesUnread;
+      // rules that were not read are said, not taken for none; the traffic, told every few seconds, says nothing of an
+      // error shown
+      if (change.kind != StoreKind.traffic || all) error = _rulesUnread;
     } catch (e) {
       error = '$e';
     }

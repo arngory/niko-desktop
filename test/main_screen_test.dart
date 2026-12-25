@@ -566,7 +566,8 @@ class MemoryDaemon implements Daemon {
   }
 
   @override
-  Future<List<GroupRow>> groups() async => groupRows;
+  Future<List<GroupRow>> groups() async => groupsUnread ? throw GrpcError.internal('the store is busy') : groupRows;
+  bool groupsUnread = false;
 
   /// A group the window saved (NikoService.SaveGroup): a new one gets the next id, one of its id is changed where it
   /// is; a subscription's address that is no http(s) URL is refused, as the daemon refuses it.
@@ -2149,6 +2150,31 @@ void main() {
     expect(find.textContaining('↑'), findsNWidgets(3), reason: 'nothing of a profile that carried nothing');
     expect(find.text('Трафик группы: ↓ 5.3 GB ↑ 12 MB'), findsOneWidget);
     await picture('profiles_traffic_light');
+    // a narrow window: the traffic goes under the address, nothing overflows
+    final size = tester.view.physicalSize;
+    for (final width in [420.0, 480.0, 560.0]) {
+      tester.view.physicalSize = Size(width, 720);
+      await settle();
+      expect(tester.takeException(), isNull, reason: 'at $width');
+      expect(find.text('↓ 340 MB ↑ 12 MB'), findsOneWidget);
+    }
+    tester.view.physicalSize = const Size(480, 720);
+    await settle();
+    await picture('profiles_traffic_narrow');
+    tester.view.physicalSize = size;
+    await settle();
+    // what was not read stays said while the traffic goes on, until it is read
+    daemon.groupsUnread = true;
+    daemon.storeEvents.add(const StoreChange(revision: 100, kind: StoreKind.groups, ids: [1]));
+    await settle();
+    expect(find.text('Профили не прочитаны'), findsOneWidget);
+    daemon.groupsUnread = false;
+    daemon.storeEvents.add(const StoreChange(revision: 101, kind: StoreKind.traffic, ids: [4]));
+    await settle();
+    expect(find.text('Профили не прочитаны'), findsOneWidget);
+    daemon.storeEvents.add(const StoreChange(revision: 102, kind: StoreKind.groups, ids: [1]));
+    await settle();
+    expect(find.text('Профили не прочитаны'), findsNothing);
     await tester.tap(find.text('Сбросить'));
     await settle();
     expect(daemon.trafficCleared, [1]);
