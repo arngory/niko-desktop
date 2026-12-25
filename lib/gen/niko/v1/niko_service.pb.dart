@@ -21,6 +21,412 @@ export 'package:protobuf/protobuf.dart' show GeneratedMessageGenericExtensions;
 
 export 'niko_service.pbenum.dart';
 
+enum NodeCheck_Step { way, channel, notSet }
+
+/// A step of CheckNode.
+class NodeCheck extends $pb.GeneratedMessage {
+  factory NodeCheck({
+    NodeWay? way,
+    NodeChannel? channel,
+  }) {
+    final result = NodeCheck._();
+    if (way != null) result.way = way;
+    if (channel != null) result.channel = channel;
+    return result;
+  }
+
+  NodeCheck._();
+
+  factory NodeCheck.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      NodeCheck()..mergeFromBuffer(data, registry);
+  factory NodeCheck.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      NodeCheck()..mergeFromJson(json, registry);
+
+  static const $core.Map<$core.int, NodeCheck_Step> _NodeCheck_StepByTag = {
+    1: NodeCheck_Step.way,
+    2: NodeCheck_Step.channel,
+    0: NodeCheck_Step.notSet
+  };
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'NodeCheck',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'niko.v1'),
+      createEmptyInstance: NodeCheck.$_createMessage)
+    ..oo(0, [1, 2])
+    ..aOM<NodeWay>(1, _omitFieldNames ? '' : 'way',
+        subBuilder: NodeWay.$_createMessage)
+    ..aOM<NodeChannel>(2, _omitFieldNames ? '' : 'channel',
+        subBuilder: NodeChannel.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  NodeCheck clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  NodeCheck copyWith(void Function(NodeCheck) updates) =>
+      super.copyWith((message) => updates(message as NodeCheck)) as NodeCheck;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use NodeCheck() / NodeCheck.new instead')
+  static NodeCheck create() => NodeCheck._();
+  static $pb.GeneratedMessage $_createMessage() => NodeCheck._();
+  @$core.override
+  NodeCheck createEmptyInstance() => NodeCheck._();
+  @$core.pragma('dart2js:noInline')
+  static NodeCheck getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<NodeCheck>(NodeCheck.$_createMessage);
+  static NodeCheck? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  @$pb.TagNumber(2)
+  NodeCheck_Step whichStep() => _NodeCheck_StepByTag[$_whichOneof(0)]!;
+  @$pb.TagNumber(1)
+  @$pb.TagNumber(2)
+  void clearStep() => $_clearField($_whichOneof(0));
+
+  /// the way to the node; not sent for a node that answers no probes
+  @$pb.TagNumber(1)
+  NodeWay get way => $_getN(0);
+  @$pb.TagNumber(1)
+  set way(NodeWay value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasWay() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearWay() => $_clearField(1);
+  @$pb.TagNumber(1)
+  NodeWay ensureWay() => $_ensure(0);
+
+  @$pb.TagNumber(2)
+  NodeChannel get channel => $_getN(1);
+  @$pb.TagNumber(2)
+  set channel(NodeChannel value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasChannel() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearChannel() => $_clearField(2);
+  @$pb.TagNumber(2)
+  NodeChannel ensureChannel() => $_ensure(1);
+}
+
+class NodeWay extends $pb.GeneratedMessage {
+  factory NodeWay({
+    $core.String? carrier,
+    $core.bool? udp,
+    $core.int? udpMtu,
+    NodeWay_UdpMiss? udpMiss,
+    $core.String? error,
+  }) {
+    final result = NodeWay._();
+    if (carrier != null) result.carrier = carrier;
+    if (udp != null) result.udp = udp;
+    if (udpMtu != null) result.udpMtu = udpMtu;
+    if (udpMiss != null) result.udpMiss = udpMiss;
+    if (error != null) result.error = error;
+    return result;
+  }
+
+  NodeWay._();
+
+  factory NodeWay.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      NodeWay()..mergeFromBuffer(data, registry);
+  factory NodeWay.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      NodeWay()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'NodeWay',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'niko.v1'),
+      createEmptyInstance: NodeWay.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'carrier')
+    ..aOB(2, _omitFieldNames ? '' : 'udp')
+    ..aI(3, _omitFieldNames ? '' : 'udpMtu')
+    ..aE<NodeWay_UdpMiss>(4, _omitFieldNames ? '' : 'udpMiss',
+        enumValues: NodeWay_UdpMiss.values)
+    ..aOS(5, _omitFieldNames ? '' : 'error')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  NodeWay clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  NodeWay copyWith(void Function(NodeWay) updates) =>
+      super.copyWith((message) => updates(message as NodeWay)) as NodeWay;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use NodeWay() / NodeWay.new instead')
+  static NodeWay create() => NodeWay._();
+  static $pb.GeneratedMessage $_createMessage() => NodeWay._();
+  @$core.override
+  NodeWay createEmptyInstance() => NodeWay._();
+  @$core.pragma('dart2js:noInline')
+  static NodeWay getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<NodeWay>(NodeWay.$_createMessage);
+  static NodeWay? _defaultInstance;
+
+  /// the SPA carrier that opened the node's port: "udp" or "tcp"; "": no answer came over either
+  @$pb.TagNumber(1)
+  $core.String get carrier => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set carrier($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasCarrier() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearCarrier() => $_clearField(1);
+
+  /// the node echoes datagrams, so their size was asked for
+  @$pb.TagNumber(2)
+  $core.bool get udp => $_getBF(1);
+  @$pb.TagNumber(2)
+  set udp($core.bool value) => $_setBool(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasUdp() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearUdp() => $_clearField(2);
+
+  /// the largest UDP payload that came back, 0: none did. QUIC needs 1200
+  @$pb.TagNumber(3)
+  $core.int get udpMtu => $_getIZ(2);
+  @$pb.TagNumber(3)
+  set udpMtu($core.int value) => $_setSignedInt32(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasUdpMtu() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearUdpMtu() => $_clearField(3);
+
+  /// the size was not measured, and why: another probe of the device runs (BUSY), the day's volume is spent (SPENT)
+  @$pb.TagNumber(4)
+  NodeWay_UdpMiss get udpMiss => $_getN(3);
+  @$pb.TagNumber(4)
+  set udpMiss(NodeWay_UdpMiss value) => $_setField(4, value);
+  @$pb.TagNumber(4)
+  $core.bool hasUdpMiss() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearUdpMiss() => $_clearField(4);
+
+  /// the node was not asked, and why: its name was not found, no network. This and the channels' errors name no address
+  @$pb.TagNumber(5)
+  $core.String get error => $_getSZ(4);
+  @$pb.TagNumber(5)
+  set error($core.String value) => $_setString(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasError() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearError() => $_clearField(5);
+}
+
+class NodeChannel extends $pb.GeneratedMessage {
+  factory NodeChannel({
+    $fixnum.Int64? profileId,
+    NodeChannel_Skip? skipped,
+    $core.bool? atNode,
+    $core.bool? tcpOk,
+    $fixnum.Int64? kbps,
+    $core.int? firstByteMs,
+    $fixnum.Int64? stalledAt,
+    $core.String? error,
+    $core.bool? udp,
+    $core.bool? udpOk,
+    $core.double? udpLossPct,
+    $core.double? udpRttMs,
+    $core.String? udpError,
+  }) {
+    final result = NodeChannel._();
+    if (profileId != null) result.profileId = profileId;
+    if (skipped != null) result.skipped = skipped;
+    if (atNode != null) result.atNode = atNode;
+    if (tcpOk != null) result.tcpOk = tcpOk;
+    if (kbps != null) result.kbps = kbps;
+    if (firstByteMs != null) result.firstByteMs = firstByteMs;
+    if (stalledAt != null) result.stalledAt = stalledAt;
+    if (error != null) result.error = error;
+    if (udp != null) result.udp = udp;
+    if (udpOk != null) result.udpOk = udpOk;
+    if (udpLossPct != null) result.udpLossPct = udpLossPct;
+    if (udpRttMs != null) result.udpRttMs = udpRttMs;
+    if (udpError != null) result.udpError = udpError;
+    return result;
+  }
+
+  NodeChannel._();
+
+  factory NodeChannel.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      NodeChannel()..mergeFromBuffer(data, registry);
+  factory NodeChannel.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      NodeChannel()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'NodeChannel',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'niko.v1'),
+      createEmptyInstance: NodeChannel.$_createMessage)
+    ..aInt64(1, _omitFieldNames ? '' : 'profileId')
+    ..aE<NodeChannel_Skip>(2, _omitFieldNames ? '' : 'skipped',
+        enumValues: NodeChannel_Skip.values)
+    ..aOB(3, _omitFieldNames ? '' : 'atNode')
+    ..aOB(4, _omitFieldNames ? '' : 'tcpOk')
+    ..aInt64(5, _omitFieldNames ? '' : 'kbps')
+    ..aI(6, _omitFieldNames ? '' : 'firstByteMs')
+    ..aInt64(7, _omitFieldNames ? '' : 'stalledAt')
+    ..aOS(8, _omitFieldNames ? '' : 'error')
+    ..aOB(9, _omitFieldNames ? '' : 'udp')
+    ..aOB(10, _omitFieldNames ? '' : 'udpOk')
+    ..aD(11, _omitFieldNames ? '' : 'udpLossPct')
+    ..aD(12, _omitFieldNames ? '' : 'udpRttMs')
+    ..aOS(13, _omitFieldNames ? '' : 'udpError')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  NodeChannel clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  NodeChannel copyWith(void Function(NodeChannel) updates) =>
+      super.copyWith((message) => updates(message as NodeChannel))
+          as NodeChannel;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use NodeChannel() / NodeChannel.new instead')
+  static NodeChannel create() => NodeChannel._();
+  static $pb.GeneratedMessage $_createMessage() => NodeChannel._();
+  @$core.override
+  NodeChannel createEmptyInstance() => NodeChannel._();
+  @$core.pragma('dart2js:noInline')
+  static NodeChannel getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<NodeChannel>(
+          NodeChannel.$_createMessage);
+  static NodeChannel? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $fixnum.Int64 get profileId => $_getI64(0);
+  @$pb.TagNumber(1)
+  set profileId($fixnum.Int64 value) => $_setInt64(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasProfileId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearProfileId() => $_clearField(1);
+
+  /// not measured, and why
+  @$pb.TagNumber(2)
+  NodeChannel_Skip get skipped => $_getN(1);
+  @$pb.TagNumber(2)
+  set skipped(NodeChannel_Skip value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasSkipped() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearSkipped() => $_clearField(2);
+
+  /// measured at the node itself, not at the services outside
+  @$pb.TagNumber(3)
+  $core.bool get atNode => $_getBF(2);
+  @$pb.TagNumber(3)
+  set atNode($core.bool value) => $_setBool(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasAtNode() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearAtNode() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.bool get tcpOk => $_getBF(3);
+  @$pb.TagNumber(4)
+  set tcpOk($core.bool value) => $_setBool(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasTcpOk() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearTcpOk() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $fixnum.Int64 get kbps => $_getI64(4);
+  @$pb.TagNumber(5)
+  set kbps($fixnum.Int64 value) => $_setInt64(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasKbps() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearKbps() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.int get firstByteMs => $_getIZ(5);
+  @$pb.TagNumber(6)
+  set firstByteMs($core.int value) => $_setSignedInt32(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasFirstByteMs() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearFirstByteMs() => $_clearField(6);
+
+  /// the bytes after which the download stalled; -1: it did not
+  @$pb.TagNumber(7)
+  $fixnum.Int64 get stalledAt => $_getI64(6);
+  @$pb.TagNumber(7)
+  set stalledAt($fixnum.Int64 value) => $_setInt64(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasStalledAt() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearStalledAt() => $_clearField(7);
+
+  /// why the download, or the profile itself, did not work
+  @$pb.TagNumber(8)
+  $core.String get error => $_getSZ(7);
+  @$pb.TagNumber(8)
+  set error($core.String value) => $_setString(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasError() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearError() => $_clearField(8);
+
+  /// UDP was asked for through the profile
+  @$pb.TagNumber(9)
+  $core.bool get udp => $_getBF(8);
+  @$pb.TagNumber(9)
+  set udp($core.bool value) => $_setBool(8, value);
+  @$pb.TagNumber(9)
+  $core.bool hasUdp() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearUdp() => $_clearField(9);
+
+  @$pb.TagNumber(10)
+  $core.bool get udpOk => $_getBF(9);
+  @$pb.TagNumber(10)
+  set udpOk($core.bool value) => $_setBool(9, value);
+  @$pb.TagNumber(10)
+  $core.bool hasUdpOk() => $_has(9);
+  @$pb.TagNumber(10)
+  void clearUdpOk() => $_clearField(10);
+
+  @$pb.TagNumber(11)
+  $core.double get udpLossPct => $_getN(10);
+  @$pb.TagNumber(11)
+  set udpLossPct($core.double value) => $_setDouble(10, value);
+  @$pb.TagNumber(11)
+  $core.bool hasUdpLossPct() => $_has(10);
+  @$pb.TagNumber(11)
+  void clearUdpLossPct() => $_clearField(11);
+
+  @$pb.TagNumber(12)
+  $core.double get udpRttMs => $_getN(11);
+  @$pb.TagNumber(12)
+  set udpRttMs($core.double value) => $_setDouble(11, value);
+  @$pb.TagNumber(12)
+  $core.bool hasUdpRttMs() => $_has(11);
+  @$pb.TagNumber(12)
+  void clearUdpRttMs() => $_clearField(12);
+
+  @$pb.TagNumber(13)
+  $core.String get udpError => $_getSZ(12);
+  @$pb.TagNumber(13)
+  set udpError($core.String value) => $_setString(12, value);
+  @$pb.TagNumber(13)
+  $core.bool hasUdpError() => $_has(12);
+  @$pb.TagNumber(13)
+  void clearUdpError() => $_clearField(13);
+}
+
 class Empty extends $pb.GeneratedMessage {
   factory Empty() => Empty._();
 
@@ -202,7 +608,9 @@ class Info extends $pb.GeneratedMessage {
   /// subscription enforces (GetNodeRules, CheckNodeRules), the node's remote API for its admin (NodeAdminCall); 18: the
   /// settings connection_test_url, honest_connect and the tunnels' resolvers, Connection.honest_off; 19: the choice of
   /// a group's best profile (Group.auto_select, Connection.auto_select), the setting raycontrol_auto_switch; 20:
-  /// the window's updates (CheckUpdate, FetchUpdate)
+  /// the window's updates (CheckUpdate, FetchUpdate); 21: the check of a node's channel (CheckNode); 22: the profiles'
+  /// traffic (Profile.up and down, ClearTraffic), the setting profile_traffic_statistics; 23: a profile's config as a
+  /// file (ExportConfig)
   @$pb.TagNumber(4)
   $core.int get api => $_getIZ(3);
   @$pb.TagNumber(4)
@@ -3507,6 +3915,8 @@ class Profile extends $pb.GeneratedMessage {
     $core.String? beanJson,
     $core.String? nodeId,
     ProfileTest? test,
+    $fixnum.Int64? up,
+    $fixnum.Int64? down,
   }) {
     final result = Profile._();
     if (id != null) result.id = id;
@@ -3518,6 +3928,8 @@ class Profile extends $pb.GeneratedMessage {
     if (beanJson != null) result.beanJson = beanJson;
     if (nodeId != null) result.nodeId = nodeId;
     if (test != null) result.test = test;
+    if (up != null) result.up = up;
+    if (down != null) result.down = down;
     return result;
   }
 
@@ -3544,6 +3956,8 @@ class Profile extends $pb.GeneratedMessage {
     ..aOS(9, _omitFieldNames ? '' : 'nodeId')
     ..aOM<ProfileTest>(10, _omitFieldNames ? '' : 'test',
         subBuilder: ProfileTest.$_createMessage)
+    ..aInt64(11, _omitFieldNames ? '' : 'up')
+    ..aInt64(12, _omitFieldNames ? '' : 'down')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -3653,6 +4067,26 @@ class Profile extends $pb.GeneratedMessage {
   void clearTest() => $_clearField(10);
   @$pb.TagNumber(10)
   ProfileTest ensureTest() => $_ensure(8);
+
+  /// the bytes that went through the core to its outbound and back since it is here, until ClearTraffic: as the core
+  /// hands them over, without the protocol's own. In a group's choice each profile has its own (22)
+  @$pb.TagNumber(11)
+  $fixnum.Int64 get up => $_getI64(9);
+  @$pb.TagNumber(11)
+  set up($fixnum.Int64 value) => $_setInt64(9, value);
+  @$pb.TagNumber(11)
+  $core.bool hasUp() => $_has(9);
+  @$pb.TagNumber(11)
+  void clearUp() => $_clearField(11);
+
+  @$pb.TagNumber(12)
+  $fixnum.Int64 get down => $_getI64(10);
+  @$pb.TagNumber(12)
+  set down($fixnum.Int64 value) => $_setInt64(10, value);
+  @$pb.TagNumber(12)
+  $core.bool hasDown() => $_has(10);
+  @$pb.TagNumber(12)
+  void clearDown() => $_clearField(12);
 }
 
 class TestRequest extends $pb.GeneratedMessage {
@@ -4005,6 +4439,64 @@ class ShareLink extends $pb.GeneratedMessage {
   void clearLink() => $_clearField(1);
 }
 
+class ExportedConfig extends $pb.GeneratedMessage {
+  factory ExportedConfig({
+    $core.String? config,
+  }) {
+    final result = ExportedConfig._();
+    if (config != null) result.config = config;
+    return result;
+  }
+
+  ExportedConfig._();
+
+  factory ExportedConfig.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ExportedConfig()..mergeFromBuffer(data, registry);
+  factory ExportedConfig.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ExportedConfig()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ExportedConfig',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'niko.v1'),
+      createEmptyInstance: ExportedConfig.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'config')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ExportedConfig clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ExportedConfig copyWith(void Function(ExportedConfig) updates) =>
+      super.copyWith((message) => updates(message as ExportedConfig))
+          as ExportedConfig;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use ExportedConfig() / ExportedConfig.new instead')
+  static ExportedConfig create() => ExportedConfig._();
+  static $pb.GeneratedMessage $_createMessage() => ExportedConfig._();
+  @$core.override
+  ExportedConfig createEmptyInstance() => ExportedConfig._();
+  @$core.pragma('dart2js:noInline')
+  static ExportedConfig getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<ExportedConfig>(
+          ExportedConfig.$_createMessage);
+  static ExportedConfig? _defaultInstance;
+
+  /// JSON, indented
+  @$pb.TagNumber(1)
+  $core.String get config => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set config($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasConfig() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearConfig() => $_clearField(1);
+}
+
 class ConnectRequest extends $pb.GeneratedMessage {
   factory ConnectRequest({
     $fixnum.Int64? profileId,
@@ -4118,6 +4610,7 @@ class Settings extends $pb.GeneratedMessage {
     $core.String? raycontrolDnsttResolver,
     $core.String? raycontrolMasterDnsResolvers,
     $core.bool? raycontrolAutoSwitch,
+    $core.bool? profileTrafficStatistics,
   }) {
     final result = Settings._();
     if (serviceMode != null) result.serviceMode = serviceMode;
@@ -4168,6 +4661,8 @@ class Settings extends $pb.GeneratedMessage {
       result.raycontrolMasterDnsResolvers = raycontrolMasterDnsResolvers;
     if (raycontrolAutoSwitch != null)
       result.raycontrolAutoSwitch = raycontrolAutoSwitch;
+    if (profileTrafficStatistics != null)
+      result.profileTrafficStatistics = profileTrafficStatistics;
     return result;
   }
 
@@ -4222,6 +4717,7 @@ class Settings extends $pb.GeneratedMessage {
     ..aOS(35, _omitFieldNames ? '' : 'raycontrolDnsttResolver')
     ..aOS(36, _omitFieldNames ? '' : 'raycontrolMasterDnsResolvers')
     ..aOB(37, _omitFieldNames ? '' : 'raycontrolAutoSwitch')
+    ..aOB(38, _omitFieldNames ? '' : 'profileTrafficStatistics')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -4639,6 +5135,16 @@ class Settings extends $pb.GeneratedMessage {
   $core.bool hasRaycontrolAutoSwitch() => $_has(36);
   @$pb.TagNumber(37)
   void clearRaycontrolAutoSwitch() => $_clearField(37);
+
+  /// the traffic of each profile is counted (Profile.up). On by default
+  @$pb.TagNumber(38)
+  $core.bool get profileTrafficStatistics => $_getBF(37);
+  @$pb.TagNumber(38)
+  set profileTrafficStatistics($core.bool value) => $_setBool(37, value);
+  @$pb.TagNumber(38)
+  $core.bool hasProfileTrafficStatistics() => $_has(37);
+  @$pb.TagNumber(38)
+  void clearProfileTrafficStatistics() => $_clearField(38);
 }
 
 class SettingsUpdate extends $pb.GeneratedMessage {
