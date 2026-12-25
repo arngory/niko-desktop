@@ -95,7 +95,8 @@ class TrayProfiles extends ChangeNotifier {
     final daemon = _daemon;
     if (daemon == null || !rows.any((p) => p.id == id)) return;
     try {
-      if (id != selected) await daemon.select(id);
+      // asked always: another window may have selected since the menu was read
+      await daemon.select(id);
     } catch (_) {
       // gone meanwhile: the menu is read again with the change that says so
       return;

@@ -769,18 +769,30 @@ class _ProfileRow extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             style: NikoType.body.style(colors.ink, weight: selected ? FontWeight.w600 : null)),
                         const SizedBox(height: 2),
-                        Row(
+                        // the traffic goes under the address where the two do not fit in a line
+                        Wrap(
+                          spacing: NikoSpace.s3,
+                          runSpacing: 2,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            NikoTag(typeLabel(profile.type)),
-                            const SizedBox(width: NikoSpace.s2),
-                            Flexible(
-                              child: Text(profile.address,
-                                  maxLines: 1, overflow: TextOverflow.ellipsis, style: NikoType.code.style(colors.ink2)),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                NikoTag(typeLabel(profile.type)),
+                                const SizedBox(width: NikoSpace.s2),
+                                Flexible(
+                                  child: Text(profile.address,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: NikoType.code.style(colors.ink2)),
+                                ),
+                              ],
                             ),
-                            if (traffic.isNotEmpty) ...[
-                              const SizedBox(width: NikoSpace.s3),
-                              Text(traffic, maxLines: 1, style: NikoType.bodySm.style(colors.ink2)),
-                            ],
+                            if (traffic.isNotEmpty)
+                              Text(traffic,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: NikoType.bodySm.style(colors.ink2)),
                           ],
                         ),
                         if (note.isNotEmpty) ...[
