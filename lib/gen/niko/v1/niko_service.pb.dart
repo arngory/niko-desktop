@@ -611,7 +611,8 @@ class Info extends $pb.GeneratedMessage {
   /// the window's updates (CheckUpdate, FetchUpdate); 21: the check of a node's channel (CheckNode); 22: the profiles'
   /// traffic (Profile.up and down, ClearTraffic), the setting profile_traffic_statistics; 23: a profile's config as a
   /// file (ExportConfig); 24: chains and ShadowTLS (Profile.type), Group.front_proxy and landing_proxy;
-  /// 25: the relay of a node's rule (NodeRule.relay_way, relay_country)
+  /// 25: the relay of a node's rule (NodeRule.relay_way, relay_country); 26: the user's devices on a node's LAN
+  /// (Node.lan, ShowOnNodeLan), the setting lan_inbound_ports
   @$pb.TagNumber(4)
   $core.int get api => $_getIZ(3);
   @$pb.TagNumber(4)
@@ -4643,6 +4644,7 @@ class Settings extends $pb.GeneratedMessage {
     $core.String? raycontrolMasterDnsResolvers,
     $core.bool? raycontrolAutoSwitch,
     $core.bool? profileTrafficStatistics,
+    $core.String? lanInboundPorts,
   }) {
     final result = Settings._();
     if (serviceMode != null) result.serviceMode = serviceMode;
@@ -4695,6 +4697,7 @@ class Settings extends $pb.GeneratedMessage {
       result.raycontrolAutoSwitch = raycontrolAutoSwitch;
     if (profileTrafficStatistics != null)
       result.profileTrafficStatistics = profileTrafficStatistics;
+    if (lanInboundPorts != null) result.lanInboundPorts = lanInboundPorts;
     return result;
   }
 
@@ -4750,6 +4753,7 @@ class Settings extends $pb.GeneratedMessage {
     ..aOS(36, _omitFieldNames ? '' : 'raycontrolMasterDnsResolvers')
     ..aOB(37, _omitFieldNames ? '' : 'raycontrolAutoSwitch')
     ..aOB(38, _omitFieldNames ? '' : 'profileTrafficStatistics')
+    ..aOS(39, _omitFieldNames ? '' : 'lanInboundPorts')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -5177,6 +5181,17 @@ class Settings extends $pb.GeneratedMessage {
   $core.bool hasProfileTrafficStatistics() => $_has(37);
   @$pb.TagNumber(38)
   void clearProfileTrafficStatistics() => $_clearField(38);
+
+  /// the ports of this computer the user's other devices reach over the nodes' LANs (lan-v1), on 127.0.0.1: single ports
+  /// and ranges ("22, 8000-8080"), empty for none; never Niko's own listeners. A running core takes a change at once
+  @$pb.TagNumber(39)
+  $core.String get lanInboundPorts => $_getSZ(38);
+  @$pb.TagNumber(39)
+  set lanInboundPorts($core.String value) => $_setString(38, value);
+  @$pb.TagNumber(39)
+  $core.bool hasLanInboundPorts() => $_has(38);
+  @$pb.TagNumber(39)
+  void clearLanInboundPorts() => $_clearField(39);
 }
 
 class SettingsUpdate extends $pb.GeneratedMessage {
@@ -5821,6 +5836,7 @@ class Node extends $pb.GeneratedMessage {
     $core.bool? updating,
     $core.bool? unreadable,
     $core.bool? provenOnly,
+    NodeLan? lan,
   }) {
     final result = Node._();
     if (id != null) result.id = id;
@@ -5845,6 +5861,7 @@ class Node extends $pb.GeneratedMessage {
     if (updating != null) result.updating = updating;
     if (unreadable != null) result.unreadable = unreadable;
     if (provenOnly != null) result.provenOnly = provenOnly;
+    if (lan != null) result.lan = lan;
     return result;
   }
 
@@ -5884,6 +5901,8 @@ class Node extends $pb.GeneratedMessage {
     ..aOB(20, _omitFieldNames ? '' : 'updating')
     ..aOB(21, _omitFieldNames ? '' : 'unreadable')
     ..aOB(22, _omitFieldNames ? '' : 'provenOnly')
+    ..aOM<NodeLan>(23, _omitFieldNames ? '' : 'lan',
+        subBuilder: NodeLan.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -6123,6 +6142,299 @@ class Node extends $pb.GeneratedMessage {
   $core.bool hasProvenOnly() => $_has(21);
   @$pb.TagNumber(22)
   void clearProvenOnly() => $_clearField(22);
+
+  /// the user's devices on the node (lan-v1); absent where the node does not offer it and the user never chose
+  @$pb.TagNumber(23)
+  NodeLan get lan => $_getN(22);
+  @$pb.TagNumber(23)
+  set lan(NodeLan value) => $_setField(23, value);
+  @$pb.TagNumber(23)
+  $core.bool hasLan() => $_has(22);
+  @$pb.TagNumber(23)
+  void clearLan() => $_clearField(23);
+  @$pb.TagNumber(23)
+  NodeLan ensureLan() => $_ensure(22);
+}
+
+class NodeLanRequest extends $pb.GeneratedMessage {
+  factory NodeLanRequest({
+    $core.String? nodeId,
+    $core.bool? show,
+  }) {
+    final result = NodeLanRequest._();
+    if (nodeId != null) result.nodeId = nodeId;
+    if (show != null) result.show = show;
+    return result;
+  }
+
+  NodeLanRequest._();
+
+  factory NodeLanRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      NodeLanRequest()..mergeFromBuffer(data, registry);
+  factory NodeLanRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      NodeLanRequest()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'NodeLanRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'niko.v1'),
+      createEmptyInstance: NodeLanRequest.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'nodeId')
+    ..aOB(2, _omitFieldNames ? '' : 'show')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  NodeLanRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  NodeLanRequest copyWith(void Function(NodeLanRequest) updates) =>
+      super.copyWith((message) => updates(message as NodeLanRequest))
+          as NodeLanRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use NodeLanRequest() / NodeLanRequest.new instead')
+  static NodeLanRequest create() => NodeLanRequest._();
+  static $pb.GeneratedMessage $_createMessage() => NodeLanRequest._();
+  @$core.override
+  NodeLanRequest createEmptyInstance() => NodeLanRequest._();
+  @$core.pragma('dart2js:noInline')
+  static NodeLanRequest getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<NodeLanRequest>(
+          NodeLanRequest.$_createMessage);
+  static NodeLanRequest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get nodeId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set nodeId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasNodeId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearNodeId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.bool get show => $_getBF(1);
+  @$pb.TagNumber(2)
+  set show($core.bool value) => $_setBool(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasShow() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearShow() => $_clearField(2);
+}
+
+class NodeLan extends $pb.GeneratedMessage {
+  factory NodeLan({
+    $core.bool? offered,
+    $core.bool? show,
+    $core.bool? listed,
+    $core.bool? ready,
+    $core.int? relayMbps,
+    $core.Iterable<NodeLanDevice>? devices,
+    $core.bool? restartNeeded,
+  }) {
+    final result = NodeLan._();
+    if (offered != null) result.offered = offered;
+    if (show != null) result.show = show;
+    if (listed != null) result.listed = listed;
+    if (ready != null) result.ready = ready;
+    if (relayMbps != null) result.relayMbps = relayMbps;
+    if (devices != null) result.devices.addAll(devices);
+    if (restartNeeded != null) result.restartNeeded = restartNeeded;
+    return result;
+  }
+
+  NodeLan._();
+
+  factory NodeLan.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      NodeLan()..mergeFromBuffer(data, registry);
+  factory NodeLan.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      NodeLan()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'NodeLan',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'niko.v1'),
+      createEmptyInstance: NodeLan.$_createMessage)
+    ..aOB(1, _omitFieldNames ? '' : 'offered')
+    ..aOB(2, _omitFieldNames ? '' : 'show')
+    ..aOB(3, _omitFieldNames ? '' : 'listed')
+    ..aOB(4, _omitFieldNames ? '' : 'ready')
+    ..aI(5, _omitFieldNames ? '' : 'relayMbps')
+    ..pPM<NodeLanDevice>(6, _omitFieldNames ? '' : 'devices',
+        subBuilder: NodeLanDevice.$_createMessage)
+    ..aOB(7, _omitFieldNames ? '' : 'restartNeeded')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  NodeLan clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  NodeLan copyWith(void Function(NodeLan) updates) =>
+      super.copyWith((message) => updates(message as NodeLan)) as NodeLan;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use NodeLan() / NodeLan.new instead')
+  static NodeLan create() => NodeLan._();
+  static $pb.GeneratedMessage $_createMessage() => NodeLan._();
+  @$core.override
+  NodeLan createEmptyInstance() => NodeLan._();
+  @$core.pragma('dart2js:noInline')
+  static NodeLan getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<NodeLan>(NodeLan.$_createMessage);
+  static NodeLan? _defaultInstance;
+
+  /// the last subscription has it: the node's administrator allows it for the user
+  @$pb.TagNumber(1)
+  $core.bool get offered => $_getBF(0);
+  @$pb.TagNumber(1)
+  set offered($core.bool value) => $_setBool(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasOffered() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearOffered() => $_clearField(1);
+
+  /// the user shows this computer
+  @$pb.TagNumber(2)
+  $core.bool get show => $_getBF(1);
+  @$pb.TagNumber(2)
+  set show($core.bool value) => $_setBool(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasShow() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearShow() => $_clearField(2);
+
+  /// the node has put this computer on the list; until then a shown one waits (the node takes one change a minute)
+  @$pb.TagNumber(3)
+  $core.bool get listed => $_getBF(2);
+  @$pb.TagNumber(3)
+  set listed($core.bool value) => $_setBool(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasListed() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearListed() => $_clearField(3);
+
+  /// the profile the network runs on is there; without it there is none
+  @$pb.TagNumber(4)
+  $core.bool get ready => $_getBF(3);
+  @$pb.TagNumber(4)
+  set ready($core.bool value) => $_setBool(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasReady() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearReady() => $_clearField(4);
+
+  /// the ceiling of what the devices send each other through the node, Mbit/s for the user; 0: not through the node
+  @$pb.TagNumber(5)
+  $core.int get relayMbps => $_getIZ(4);
+  @$pb.TagNumber(5)
+  set relayMbps($core.int value) => $_setSignedInt32(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasRelayMbps() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearRelayMbps() => $_clearField(5);
+
+  /// the user's other devices, once this one is listed
+  @$pb.TagNumber(6)
+  $pb.PbList<NodeLanDevice> get devices => $_getList(5);
+
+  /// the running core still has the nodes' networks as they were before the last change: the daemon starts it again by
+  /// itself, and tries again where it could not; a Connect takes them too
+  @$pb.TagNumber(7)
+  $core.bool get restartNeeded => $_getBF(6);
+  @$pb.TagNumber(7)
+  set restartNeeded($core.bool value) => $_setBool(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasRestartNeeded() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearRestartNeeded() => $_clearField(7);
+}
+
+class NodeLanDevice extends $pb.GeneratedMessage {
+  factory NodeLanDevice({
+    $core.String? name,
+    $core.String? host,
+    $core.String? address,
+  }) {
+    final result = NodeLanDevice._();
+    if (name != null) result.name = name;
+    if (host != null) result.host = host;
+    if (address != null) result.address = address;
+    return result;
+  }
+
+  NodeLanDevice._();
+
+  factory NodeLanDevice.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      NodeLanDevice()..mergeFromBuffer(data, registry);
+  factory NodeLanDevice.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      NodeLanDevice()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'NodeLanDevice',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'niko.v1'),
+      createEmptyInstance: NodeLanDevice.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'name')
+    ..aOS(2, _omitFieldNames ? '' : 'host')
+    ..aOS(3, _omitFieldNames ? '' : 'address')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  NodeLanDevice clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  NodeLanDevice copyWith(void Function(NodeLanDevice) updates) =>
+      super.copyWith((message) => updates(message as NodeLanDevice))
+          as NodeLanDevice;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use NodeLanDevice() / NodeLanDevice.new instead')
+  static NodeLanDevice create() => NodeLanDevice._();
+  static $pb.GeneratedMessage $_createMessage() => NodeLanDevice._();
+  @$core.override
+  NodeLanDevice createEmptyInstance() => NodeLanDevice._();
+  @$core.pragma('dart2js:noInline')
+  static NodeLanDevice getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<NodeLanDevice>(
+          NodeLanDevice.$_createMessage);
+  static NodeLanDevice? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get name => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set name($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasName() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearName() => $_clearField(1);
+
+  /// where it answers: laptop.ams.niko.internal, and its address
+  @$pb.TagNumber(2)
+  $core.String get host => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set host($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasHost() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearHost() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get address => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set address($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasAddress() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearAddress() => $_clearField(3);
 }
 
 class NodeTraffic extends $pb.GeneratedMessage {
