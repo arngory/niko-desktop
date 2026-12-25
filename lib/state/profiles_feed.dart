@@ -133,6 +133,7 @@ class ProfilesFeed extends ChangeNotifier {
     sharing = null;
     groupForm = null;
     checkedNode = null;
+    lanNode = null;
     openedRule = null;
     listsOpen = false;
     _link.removeListener(_sync);
@@ -287,6 +288,12 @@ class ProfilesFeed extends ChangeNotifier {
 
   /// The id of the node whose network of the user's devices is open; null: none.
   String? lanNode;
+
+  /// A core runs or starts: only then may one keep the nodes' networks as they were.
+  bool get coreRuns => switch (_link.service.phase) {
+        ServicePhase.starting || ServicePhase.started => true,
+        _ => false,
+      };
 
   void openLan(String? id) {
     lanNode = id;

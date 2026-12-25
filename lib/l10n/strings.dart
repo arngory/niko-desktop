@@ -262,8 +262,8 @@ class NikoStrings {
       ? 'Трафик на узле исчерпан: локальная сеть вернётся вместе с ним.'
       : 'The traffic on the node is used up: the local network comes back with it.';
   String get lanRestart => _ru
-      ? 'Изменение ещё не действует в текущем подключении: Niko не смог его перезапустить и повторит. Чтобы не ждать, подключитесь заново.'
-      : 'The change does not hold in the running connection yet: Niko could not start it again and will retry. To not wait, connect again.';
+      ? 'Изменение ещё не действует в текущем подключении: Niko не смог его перезапустить. Чтобы оно подействовало сразу, подключитесь заново.'
+      : 'The change does not hold in the running connection yet: Niko could not start it again. Connect again for it to hold at once.';
   String lanNodeError(String error) =>
       _ru ? 'Последнее обращение к узлу не удалось: $error' : 'The last request to the node failed: $error';
   String get lanNoProfile => _ru
