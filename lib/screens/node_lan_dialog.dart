@@ -74,6 +74,13 @@ class _NodeLanDialogState extends State<NodeLanDialog> {
     unawaited(_read());
   }
 
+  @override
+  void didUpdateWidget(NodeLanDialog old) {
+    super.didUpdateWidget(old);
+    // a name typed for the network before is not this one's
+    if (old.home?.key != widget.home?.key) _name = null;
+  }
+
   Future<void> _read() async {
     try {
       final ports = await widget.ports();
@@ -164,7 +171,7 @@ class _NodeLanDialogState extends State<NodeLanDialog> {
         else if (home.key.isEmpty)
           _note(strings.lanUnknownNetwork)
         else if (trusted)
-          _note(home.active ? strings.lanDirectActive : strings.lanDirectIdle)
+          _note(home.active && widget.running ? strings.lanDirectActive : strings.lanDirectIdle)
         else ...[
           _note(strings.lanNetworkNow(home.router)),
           NikoField(label: strings.lanNetworkName, value: name, onChanged: (value) => setState(() => _name = value)),

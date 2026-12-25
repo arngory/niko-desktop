@@ -2387,6 +2387,9 @@ void main() {
     await tap('Доверять этой сети');
     expect(daemon.home.trusted.single.name, 'Квартира');
     expect(find.text('Доверять этой сети'), findsNothing);
+    expect(find.textContaining('Поиск начнётся'), findsOneWidget, reason: 'no core runs');
+    await core(tester, ServicePhase.started);
+    await settle();
     expect(find.textContaining('Niko ищет'), findsOneWidget);
     await picture('node_lan_trusted_light');
 
