@@ -399,6 +399,11 @@ class _MainScreenState extends State<MainScreen> {
                     ),
                   ],
                 ],
+                // nothing runs: the profile the button connects
+                if (through == null && widget.selectedName.isNotEmpty && const {ServicePhase.idle, ServicePhase.fatal}.contains(state.service.phase)) ...[
+                  const SizedBox(height: NikoSpace.s6),
+                  NikoSection(overline: strings.mainSelected, rows: [NikoInfoRow(title: widget.selectedName, value: '')]),
+                ],
                 // D-MAIN-13: the node of the profile traffic goes through, its term and traffic, when it was updated
                 if (widget.node case final node? when ready) ...[
                   const SizedBox(height: NikoSpace.s6),

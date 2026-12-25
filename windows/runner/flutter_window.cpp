@@ -571,6 +571,15 @@ std::optional<std::string> FlutterWindow::PickPath(
       dialog->SetFolder(start.Get());
     }
   }
+  // where a browser puts a file; after the first time the dialog opens where it was left
+  if (!folder) {
+    Microsoft::WRL::ComPtr<IShellItem> downloads;
+    if (SUCCEEDED(::SHGetKnownFolderItem(FOLDERID_Downloads, KF_FLAG_DEFAULT,
+                                         nullptr,
+                                         IID_PPV_ARGS(downloads.GetAddressOf())))) {
+      dialog->SetDefaultFolder(downloads.Get());
+    }
+  }
   // the filter's strings and specs stay alive while the dialog is shown
   std::wstring patterns;
   std::vector<COMDLG_FILTERSPEC> specs;

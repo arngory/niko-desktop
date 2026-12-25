@@ -157,6 +157,7 @@ class RulesFeed extends ChangeNotifier {
     if (daemon == null) return false;
     try {
       await call(daemon);
+      _link.configChanged();
       error = '';
       if (!_disposed) notifyListeners();
       return true;
@@ -174,6 +175,7 @@ class RulesFeed extends ChangeNotifier {
     if (daemon == null) return 'no daemon';
     try {
       await daemon.saveRule(rule);
+      _link.configChanged();
       return null;
     } catch (e) {
       return daemonError(e);

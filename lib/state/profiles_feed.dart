@@ -214,6 +214,11 @@ class ProfilesFeed extends ChangeNotifier {
             final row = (await daemon.profile(selected)).row;
             selectedProfile = row;
             selectedGroup = row.groupId;
+            // the first read: the list opens at the group of the profile in use, not at the first one, often empty
+            if (!loaded && groupId != row.groupId && groups.any((g) => g.id == row.groupId)) {
+              groupId = row.groupId;
+              profiles = await daemon.profiles(groupId: groupId);
+            }
           } catch (_) {
             // its secrets sealed elsewhere: no node to show of it
           }

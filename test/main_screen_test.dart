@@ -17,6 +17,8 @@ import 'package:niko_desktop/screens/profile_picker.dart';
 import 'package:niko_desktop/screens/share_dialog.dart';
 import 'package:niko_desktop/settings/settings_screen.dart';
 import 'package:niko_desktop/state/connection_controller.dart';
+import 'package:niko_desktop/state/rules_feed.dart';
+import 'package:niko_desktop/state/settings_feed.dart';
 import 'package:niko_desktop/state/profiles_feed.dart';
 import 'package:niko_desktop/state/window_settings.dart';
 import 'package:niko_desktop/ui/connect_button.dart';
@@ -1138,6 +1140,62 @@ void main() {
     await settle();
     await controller.switchProfile(2);
     expect(daemon.connected, hasLength(3));
+  });
+
+  testWidgets('a setting or a rule changed while connected: in force at once, one start for several changes', (tester) async {
+    await show(tester, brightness: Brightness.light, withConfig: false, api: 17);
+    Future<void> settle() async {
+      for (var i = 0; i < 6; i++) {
+        await tester.pump();
+      }
+    }
+
+    final settings = SettingsFeed(controller);
+    addTearDown(settings.dispose);
+    final rules = RulesFeed(controller);
+    addTearDown(rules.dispose);
+
+    // off: kept for the next press
+    daemon.connection = const Connected(running: false);
+    await core(tester, ServicePhase.idle);
+    await settle();
+    await settings.save(flags: {'systemProxy': false});
+    await tester.pump(ConnectionController.settle * 2);
+    expect(daemon.connected, isEmpty);
+
+    // connected: two changes, one start, in the mode it runs in
+    daemon.connection = const Connected(running: true, profileId: 1, name: 'p1', mode: 'vpn');
+    await core(tester, ServicePhase.started);
+    await settle();
+    await settings.save(texts: {'programs': 'firefox.exe'});
+    await tester.pump(ConnectionController.settle ~/ 2);
+    await settings.save(flags: {'systemProxy': true});
+    await tester.pump(ConnectionController.settle ~/ 2);
+    expect(daemon.connected, isEmpty);
+    await tester.pump(ConnectionController.settle);
+    await settle();
+    expect(daemon.connected, [0]);
+    expect(daemon.connectModes, [ConnectMode.vpn]);
+
+    // what the core does not hold, and what the daemon refused: nothing
+    await settings.save(flags: {'profileTrafficStatistics': true});
+    daemon.refused.add('mixedPort');
+    expect(await settings.save(texts: {'mixedPort': '1'}), isNotNull);
+    await tester.pump(ConnectionController.settle * 2);
+    expect(daemon.connected, hasLength(1));
+
+    expect(await rules.save(const RuleRow(name: 'r', domains: 'example.com')), isNull);
+    await tester.pump(ConnectionController.settle * 2);
+    await settle();
+    expect(daemon.connected, hasLength(2));
+
+    // disconnected before the time has passed: it stays off
+    await settings.save(flags: {'systemProxy': false});
+    daemon.connection = const Connected(running: false);
+    await core(tester, ServicePhase.idle);
+    await settle();
+    await tester.pump(ConnectionController.settle * 2);
+    expect(daemon.connected, hasLength(2));
   });
 
   group('the connection check and the exit address (API 16)', () {

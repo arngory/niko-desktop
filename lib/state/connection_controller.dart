@@ -456,6 +456,29 @@ class ConnectionController extends ChangeNotifier {
   // the profile selected while a Connect was on its way
   int? _next;
 
+  /// The settings or the rules the core was started with have changed: the core reads them when it starts alone, so the
+  /// user's running connection is started again with them, in its mode, once [settle] has passed without another change.
+  /// Nothing where none runs: the next press takes them.
+  void configChanged() {
+    _applyTimer?.cancel();
+    _applyTimer = null;
+    if (_disposed || !connectsProfile) return;
+    final now = connection;
+    if (!_connecting && (now == null || !now.named)) return;
+    _applyTimer = Timer(settle, () {
+      _applyTimer = null;
+      // a Connect or a stop on its way: after it, if a connection still runs
+      if (busy) return configChanged();
+      final now = connection;
+      if (now == null || !now.named) return;
+      unawaited(_act(() => _connectProfile(now.connectMode)));
+    });
+  }
+
+  /// How long [configChanged] waits for the next change: several switches pressed in a row are one start.
+  static const settle = Duration(milliseconds: 1200);
+  Timer? _applyTimer;
+
   Future<void> _act(Future<void> Function() action) async {
     final daemon = _daemon;
     if (daemon == null || link != LinkPhase.ready || busy) return;
@@ -494,6 +517,7 @@ class ConnectionController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _retryTimer?.cancel();
+    _applyTimer?.cancel();
     unawaited(_statusSubscription?.cancel());
     unawaited(_trafficSubscription?.cancel());
     // the link is this controller's: its channel goes with it

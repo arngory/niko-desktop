@@ -10,12 +10,15 @@ Future<List<String>> runningPrograms() async {
   final seen = <String>{};
   return [
     for (final path in paths)
-      if (path != own && seen.add(Platform.isWindows ? path.toLowerCase() : path)) path,
+      if (path != own && !_service(path) && seen.add(Platform.isWindows ? path.toLowerCase() : path)) path,
   ]..sort((a, b) {
       final byName = programName(a).toLowerCase().compareTo(programName(b).toLowerCase());
       return byName != 0 ? byName : a.compareTo(b);
     });
 }
+
+// Niko's own daemon: its connections are the core's, which no rule may send back into the core
+bool _service(String path) => const {'niko-daemon.exe', 'nikod'}.contains(programName(path).toLowerCase());
 
 /// A program's name as the core holds it against a process: its path's last part.
 String programName(String path) => path.substring(path.lastIndexOf(RegExp(r'[/\\]')) + 1);

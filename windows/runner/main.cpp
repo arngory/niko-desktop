@@ -91,6 +91,16 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     return EXIT_SUCCESS;
   }
 
+  // the menu's shortcut starts the window in the installation's folder, and what the window starts (a browser with the
+  // update's page) would stand there too: Windows renames no folder a program stands in, and the installer that came
+  // to update Niko found its files "in use"
+  wchar_t system_directory[MAX_PATH];
+  const UINT system_length =
+      answers_itself ? 0 : ::GetSystemDirectoryW(system_directory, MAX_PATH);
+  if (system_length > 0 && system_length < MAX_PATH) {
+    ::SetCurrentDirectoryW(system_directory);
+  }
+
   // Initialize COM, so that it is available for use in the library and/or
   // plugins.
   ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
