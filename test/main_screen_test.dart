@@ -2265,7 +2265,12 @@ void main() {
     await says(const NodeLan(offered: true, ready: true, relayMbps: 20, show: true, restartNeeded: true), error: 'no answer');
     expect(find.textContaining('в течение минуты'), findsNothing);
     expect(find.textContaining('no answer'), findsWidgets);
+    expect(find.textContaining('подключитесь заново'), findsNothing, reason: 'no core runs');
+    await core(tester, ServicePhase.started);
+    await settle();
     expect(find.textContaining('подключитесь заново'), findsOneWidget);
+    await core(tester, ServicePhase.idle);
+    await settle();
     await says(const NodeLan(offered: true, ready: true, relayMbps: 20, show: true, listed: true, devices: [
       LanDevice(name: 'Телефон', host: 'phone.ams.niko.internal', address: '201:4444::4'),
       LanDevice(name: 'nas', address: '202:5555::5'),

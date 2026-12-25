@@ -23,9 +23,13 @@ class NodeLanDialog extends StatefulWidget {
     required this.savePorts,
     required this.copy,
     required this.onClose,
+    this.running = false,
   });
 
   final NodeRow node;
+
+  /// A core runs: what it keeps of the network before is said.
+  final bool running;
   final NikoStrings strings;
 
   /// Shows this computer or hides it: null once the daemon has the choice, else its reason.
@@ -102,7 +106,7 @@ class _NodeLanDialogState extends State<NodeLanDialog> {
     final kept = _kept;
     final notes = [
       strings.lanHelp,
-      if (lan.restartNeeded) strings.lanRestart,
+      if (lan.restartNeeded && widget.running) strings.lanRestart,
       // the node's last word, or why it gave none
       if (widget.node.error.isNotEmpty) strings.lanNodeError(widget.node.error),
       if (!lan.offered)

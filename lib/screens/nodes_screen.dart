@@ -340,6 +340,7 @@ class NodesScreen extends StatelessWidget {
             key: ValueKey('lan-${node.id}'),
             node: node,
             strings: strings,
+            running: feed.coreRuns,
             onShow: (show) => feed.showOnLan(node.id, show: show),
             ports: feed.lanPorts,
             savePorts: feed.openLanPorts,
