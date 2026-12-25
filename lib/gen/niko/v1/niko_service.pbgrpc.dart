@@ -273,6 +273,16 @@ class NikoServiceClient extends $grpc.Client {
     return $createUnaryCall(_$deleteNode, request, options: options);
   }
 
+  /// This computer is shown to the user's other devices on the node (raycontrol lan-v1), or hidden: the choice goes to the
+  /// node with an update that starts at once, whose end is told as Refresh's (Change NODES, Node.lan). Hidden, a running
+  /// core drops the network without waiting for the node. FAILED_PRECONDITION where the node gives no subscription.
+  $grpc.ResponseFuture<$0.Empty> showOnNodeLan(
+    $0.NodeLanRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$showOnNodeLan, request, options: options);
+  }
+
   /// The rules a node's subscription enforces (raycontrol's rules-v1, 17): what its administrator set above the user's
   /// own rules, each with what it does on this computer now, and the lists they stand on (RuleLists, one state for all
   /// of the caller's nodes). On a computer a rule matches by its set's names and subnets, never by a program
@@ -623,6 +633,11 @@ class NikoServiceClient extends $grpc.Client {
       '/niko.v1.NikoService/DeleteNode',
       ($0.NodeId value) => value.writeToBuffer(),
       $0.Empty.fromBuffer);
+  static final _$showOnNodeLan =
+      $grpc.ClientMethod<$0.NodeLanRequest, $0.Empty>(
+          '/niko.v1.NikoService/ShowOnNodeLan',
+          ($0.NodeLanRequest value) => value.writeToBuffer(),
+          $0.Empty.fromBuffer);
   static final _$getNodeRules = $grpc.ClientMethod<$0.NodeId, $0.NodeRules>(
       '/niko.v1.NikoService/GetNodeRules',
       ($0.NodeId value) => value.writeToBuffer(),
@@ -874,6 +889,13 @@ abstract class NikoServiceBase extends $grpc.Service {
         false,
         false,
         ($core.List<$core.int> value) => $0.NodeId.fromBuffer(value),
+        ($0.Empty value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.NodeLanRequest, $0.Empty>(
+        'ShowOnNodeLan',
+        showOnNodeLan_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) => $0.NodeLanRequest.fromBuffer(value),
         ($0.Empty value) => value.writeToBuffer()));
     $addMethod($grpc.ServiceMethod<$0.NodeId, $0.NodeRules>(
         'GetNodeRules',
@@ -1191,6 +1213,14 @@ abstract class NikoServiceBase extends $grpc.Service {
   }
 
   $async.Future<$0.Empty> deleteNode($grpc.ServiceCall call, $0.NodeId request);
+
+  $async.Future<$0.Empty> showOnNodeLan_Pre($grpc.ServiceCall $call,
+      $async.Future<$0.NodeLanRequest> $request) async {
+    return showOnNodeLan($call, await $request);
+  }
+
+  $async.Future<$0.Empty> showOnNodeLan(
+      $grpc.ServiceCall call, $0.NodeLanRequest request);
 
   $async.Future<$0.NodeRules> getNodeRules_Pre(
       $grpc.ServiceCall $call, $async.Future<$0.NodeId> $request) async {
