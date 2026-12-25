@@ -371,4 +371,14 @@ void main() {
     await press(tester, find.text('Отмена'));
     expect(daemon.savedProfiles, hasLength(2));
   });
+
+  test('Trojan-Go\'s layer turned off and on again is as it was; mieru\'s choices as a link has them', () {
+    final bean = ProfileBean('trojan-go', {'encryption': 'ss;AES-256-GCM:se:cret'})
+      ..setShadowsocks(false);
+    expect(bean.fields['encryption'], 'none');
+    bean.setShadowsocks(true);
+    expect(bean.fields['encryption'], 'ss;AES-256-GCM:se:cret');
+    final mieru = ProfileBean('mieru', {'multiplexing': 'MULTIPLEXING_DEFAULT', 'handshakeMode': 'no-wait'});
+    expect((mieru.mieru('multiplexing'), mieru.mieru('handshakeMode')), ('', 'no_wait'));
+  });
 }
