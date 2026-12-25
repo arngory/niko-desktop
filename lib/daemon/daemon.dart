@@ -2014,60 +2014,67 @@ class GrpcDaemon implements Daemon {
         url: t.mode == niko.TestRequest_Mode.URL_TEST,
       );
 
+  // no async* below: its subscription's cancel waits for the next step, and the daemon would go on with this one
+
   @override
-  Stream<ProfileTest> testProfiles({int groupId = 0, List<int> ids = const [], bool url = false}) async* {
+  Stream<ProfileTest> testProfiles({int groupId = 0, List<int> ids = const [], bool url = false}) {
     final request = niko.TestRequest(
       mode: url ? niko.TestRequest_Mode.URL_TEST : niko.TestRequest_Mode.TCP_PING,
       groupId: Int64(groupId),
       ids: ids.map(Int64.new),
     );
     // each profile's result as it comes, then the task's: a failed one is the stream's error
-    await for (final progress in _niko.testProfiles(request, options: _tests)) {
-      if (progress.hasTest()) yield _test(progress.test);
-      if (progress.done && progress.code != StatusCode.ok) throw GrpcError.custom(progress.code, progress.error);
-    }
+    return _niko.testProfiles(request, options: _tests).transform(
+          StreamTransformer.fromHandlers(
+            handleData: (progress, sink) {
+              if (progress.hasTest()) sink.add(_test(progress.test));
+              if (progress.done && progress.code != StatusCode.ok) {
+                sink
+                  ..addError(GrpcError.custom(progress.code, progress.error))
+                  ..close();
+              }
+            },
+          ),
+        );
   }
 
   @override
-  Stream<NodeCheckStep> checkNode(String id) async* {
-    await for (final step in _niko.checkNode(niko.NodeId(id: id), options: _checks)) {
-      if (step.hasWay()) {
-        final way = step.way;
-        yield NodeWay(
-          carrier: way.carrier,
-          udp: way.udp,
-          udpMtu: way.udpMtu,
-          udpMiss: switch (way.udpMiss) {
-            niko.NodeWay_UdpMiss.NOT_OPENED => UdpMiss.notOpened,
-            niko.NodeWay_UdpMiss.BUSY => UdpMiss.busy,
-            niko.NodeWay_UdpMiss.SPENT => UdpMiss.spent,
-            _ => UdpMiss.measured,
-          },
-          error: way.error,
-        );
-      } else if (step.hasChannel()) {
-        final c = step.channel;
-        yield NodeChannel(
-          profileId: c.profileId.toInt(),
-          skipped: switch (c.skipped) {
-            niko.NodeChannel_Skip.KEY_IN_USE => ChannelSkip.keyInUse,
-            niko.NodeChannel_Skip.NODE_BUSY => ChannelSkip.nodeBusy,
-            _ => ChannelSkip.none,
-          },
-          atNode: c.atNode,
-          tcpOk: c.tcpOk,
-          kbps: c.kbps.toInt(),
-          firstByteMs: c.firstByteMs,
-          stalledAt: c.stalledAt.toInt(),
-          error: c.error,
-          udp: c.udp,
-          udpOk: c.udpOk,
-          udpLossPct: c.udpLossPct,
-          udpRttMs: c.udpRttMs,
-        );
-      }
-    }
-  }
+  Stream<NodeCheckStep> checkNode(String id) => _niko
+      .checkNode(niko.NodeId(id: id), options: _checks)
+      .where((step) => step.hasWay() || step.hasChannel())
+      .map((step) => step.hasWay() ? _nodeWay(step.way) : _nodeChannel(step.channel));
+
+  static NodeWay _nodeWay(niko.NodeWay way) => NodeWay(
+        carrier: way.carrier,
+        udp: way.udp,
+        udpMtu: way.udpMtu,
+        udpMiss: switch (way.udpMiss) {
+          niko.NodeWay_UdpMiss.NOT_OPENED => UdpMiss.notOpened,
+          niko.NodeWay_UdpMiss.BUSY => UdpMiss.busy,
+          niko.NodeWay_UdpMiss.SPENT => UdpMiss.spent,
+          _ => UdpMiss.measured,
+        },
+        error: way.error,
+      );
+
+  static NodeChannel _nodeChannel(niko.NodeChannel c) => NodeChannel(
+        profileId: c.profileId.toInt(),
+        skipped: switch (c.skipped) {
+          niko.NodeChannel_Skip.KEY_IN_USE => ChannelSkip.keyInUse,
+          niko.NodeChannel_Skip.NODE_BUSY => ChannelSkip.nodeBusy,
+          _ => ChannelSkip.none,
+        },
+        atNode: c.atNode,
+        tcpOk: c.tcpOk,
+        kbps: c.kbps.toInt(),
+        firstByteMs: c.firstByteMs,
+        stalledAt: c.stalledAt.toInt(),
+        error: c.error,
+        udp: c.udp,
+        udpOk: c.udpOk,
+        udpLossPct: c.udpLossPct,
+        udpRttMs: c.udpRttMs,
+      );
 
   static GroupRow _group(niko.Group g) => GroupRow(
         id: g.id.toInt(),

@@ -209,7 +209,7 @@ class NodeWay extends $pb.GeneratedMessage {
   @$pb.TagNumber(4)
   void clearUdpMiss() => $_clearField(4);
 
-  /// nothing was sent: the node's name was not found, no network
+  /// the node was not asked, and why: its name was not found, no network. This and the channels' errors name no address
   @$pb.TagNumber(5)
   $core.String get error => $_getSZ(4);
   @$pb.TagNumber(5)
@@ -608,7 +608,7 @@ class Info extends $pb.GeneratedMessage {
   /// subscription enforces (GetNodeRules, CheckNodeRules), the node's remote API for its admin (NodeAdminCall); 18: the
   /// settings connection_test_url, honest_connect and the tunnels' resolvers, Connection.honest_off; 19: the choice of
   /// a group's best profile (Group.auto_select, Connection.auto_select), the setting raycontrol_auto_switch; 20:
-  /// the window's updates (CheckUpdate, FetchUpdate)
+  /// the window's updates (CheckUpdate, FetchUpdate); 21: the check of a node's channel (CheckNode)
   @$pb.TagNumber(4)
   $core.int get api => $_getIZ(3);
   @$pb.TagNumber(4)

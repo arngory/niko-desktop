@@ -231,11 +231,11 @@ class NikoStrings {
   String nodeCheckTitle(String name) => _ru ? 'Канал до узла «$name»' : 'The channel to “$name”';
   String get nodeCheckAbout => _ru
       ? 'Niko проверит из этой сети, отвечает ли узел, и измерит скорость и потери через каждый профиль. '
-          'На профиль уйдёт до 20 секунд и до 8 МБ трафика.\n\n'
+          'На профиль уйдёт до 30 секунд и до 8 МБ трафика.\n\n'
           'Если узел не умеет отвечать на такие проверки, данные скачиваются через него с speed.cloudflare.com, а запросы '
           'DNS идут на 1.1.1.1. Эти сервисы увидят адрес узла.'
       : 'Niko checks from this network whether the node answers, and measures the speed and the loss through each '
-          'profile. A profile takes up to 20 seconds and 8 MB of traffic.\n\n'
+          'profile. A profile takes up to 30 seconds and 8 MB of traffic.\n\n'
           'Where the node cannot answer such checks itself, the data comes through it from speed.cloudflare.com, and DNS '
           'queries go to 1.1.1.1. These services see the node\'s address.';
   String get nodeCheckStart => _ru ? 'Проверить' : 'Check';
@@ -283,18 +283,19 @@ class NikoStrings {
         break;
       case ChannelSkip.keyInUse:
         return _ru
-            ? 'Не проверялся: его ключ Yggdrasil занят текущим подключением'
-            : 'Not checked: the connection uses its Yggdrasil key now';
+            ? 'Не проверялся: профиль с Yggdrasil нельзя проверить, пока Niko подключён'
+            : 'Not checked: a profile with Yggdrasil cannot be checked while Niko is connected';
       case ChannelSkip.nodeBusy:
         return _ru
             ? 'Не проверялся: узел занят другим замером этого устройства, или суточный объём замеров исчерпан'
             : 'Not checked: the node measures for another request of this device, or the day\'s volume is spent';
     }
     final speed = (c.kbps / 1000).toStringAsFixed(1);
-    final tcp = !c.tcpOk
-        ? (_ru ? 'TCP не работает: ${c.error}' : 'TCP does not work: ${c.error}')
-        : c.stalledAt >= 0
-            ? (_ru ? 'TCP встаёт после ${c.stalledAt ~/ 1024} КБ' : 'TCP stalls after ${c.stalledAt ~/ 1024} KB')
+    // a stall first: the download that stalled did not work either, and where it did is what tells a DPI
+    final tcp = c.stalledAt >= 0
+        ? (_ru ? 'TCP встаёт после ${c.stalledAt ~/ 1024} КБ' : 'TCP stalls after ${c.stalledAt ~/ 1024} KB')
+        : !c.tcpOk
+            ? (_ru ? 'TCP не работает: ${c.error}' : 'TCP does not work: ${c.error}')
             : (_ru
                 ? 'TCP $speed Мбит/с, первый байт за ${c.firstByteMs} мс'
                 : 'TCP $speed Mbit/s, the first byte in ${c.firstByteMs} ms');

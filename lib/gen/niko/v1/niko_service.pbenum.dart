@@ -43,7 +43,7 @@ class NodeChannel_Skip extends $pb.ProtobufEnum {
   static const NodeChannel_Skip NOT_SKIPPED =
       NodeChannel_Skip._(0, _omitEnumNames ? '' : 'NOT_SKIPPED');
 
-  /// the connection uses the profile's Yggdrasil key: a second core would take it away
+  /// a core runs, and may hold the profile's Yggdrasil key: a second core would take it away
   static const NodeChannel_Skip KEY_IN_USE =
       NodeChannel_Skip._(1, _omitEnumNames ? '' : 'KEY_IN_USE');
 
