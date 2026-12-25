@@ -2240,6 +2240,25 @@ void main() {
     await settle();
     expect(daemon.nodeCheck.hasListener, isFalse);
     expect(find.textContaining('Канал до'), findsNothing);
+
+    // a node without a name is called by its address, which the copied result does not hold; and a stall says where
+    daemon.nodeRows = const [
+      NodeRow(id: 'n1', host: '203.0.113.7', name: 'raycontrol · 203.0.113.7', groupId: 5, profiles: 3, subscription: true, updated: 1790000000),
+    ];
+    daemon.storeEvents.add(const StoreChange(revision: 100, reset: true));
+    await settle();
+    daemon.nodeCheck = StreamController();
+    await tester.tap(find.text('Проверить канал'));
+    await settle();
+    await tester.tap(find.text('Проверить'));
+    await settle();
+    daemon.nodeCheck.add(const NodeChannel(profileId: 8, stalledAt: 20480, error: 'stalled'));
+    unawaited(daemon.nodeCheck.close());
+    await settle();
+    expect(find.text('TCP встаёт после 20 КБ'), findsOneWidget);
+    await tester.tap(find.text('Скопировать результат'));
+    await settle();
+    expect(copied, 'Канал до узла «raycontrol · …»\nHysteria2: TCP встаёт после 20 КБ');
   });
 
   testWidgets('Узлы: the admin panel of a node this computer is an admin of (P-Admin)', (tester) async {

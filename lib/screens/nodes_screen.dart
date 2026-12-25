@@ -318,6 +318,7 @@ class NodesScreen extends StatelessWidget {
           NodeCheckDialog(
             key: ValueKey('check-${node.id}'),
             name: node.name,
+            host: node.host,
             profiles: {for (final p in feed.profiles) p.id: p.name},
             strings: strings,
             check: () => feed.checkNode(node),

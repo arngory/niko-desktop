@@ -209,7 +209,7 @@ class NodeWay extends $pb.GeneratedMessage {
   @$pb.TagNumber(4)
   void clearUdpMiss() => $_clearField(4);
 
-  /// nothing was sent: the node's name was not found, no network
+  /// the node was not asked, and why: its name was not found, no network. This and the channels' errors name no address
   @$pb.TagNumber(5)
   $core.String get error => $_getSZ(4);
   @$pb.TagNumber(5)

@@ -17,6 +17,7 @@ class NodeCheckDialog extends StatefulWidget {
   const NodeCheckDialog({
     super.key,
     required this.name,
+    required this.host,
     required this.profiles,
     required this.strings,
     required this.check,
@@ -25,6 +26,9 @@ class NodeCheckDialog extends StatefulWidget {
   });
 
   final String name;
+
+  /// The node's address, which a node without a name is called by: not for the copied result.
+  final String host;
 
   /// The names of the node's profiles, by their ids.
   final Map<int, String> profiles;
@@ -83,11 +87,14 @@ class _NodeCheckDialogState extends State<NodeCheckDialog> {
     };
   }
 
-  // without the marks of the names' direction
-  String get _report => [
-        widget.strings.nodeCheckTitle(widget.name),
-        for (final (title, text, _) in _steps.map(_words)) '$title: $text',
-      ].join('\n').replaceAll(RegExp('[\u2068\u2069]'), '');
+  // without the marks of the names' direction and the node's address, which its name and its profiles' may hold
+  String get _report {
+    final text = [
+      widget.strings.nodeCheckTitle(widget.name),
+      for (final (title, text, _) in _steps.map(_words)) '$title: $text',
+    ].join('\n').replaceAll(RegExp('[\u2068\u2069]'), '');
+    return widget.host.isEmpty ? text : text.replaceAll(widget.host, '…');
+  }
 
   Future<void> _copy() async {
     await widget.copy(_report);
