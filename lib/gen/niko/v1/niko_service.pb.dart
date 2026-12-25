@@ -4645,6 +4645,12 @@ class Settings extends $pb.GeneratedMessage {
     $core.bool? raycontrolAutoSwitch,
     $core.bool? profileTrafficStatistics,
     $core.String? lanInboundPorts,
+    $core.bool? yggdrasilEnabled,
+    $core.String? yggdrasilPeers,
+    $core.bool? yggdrasilPeersViaProxy,
+    $core.bool? yggdrasilTlsChrome,
+    $core.String? yggdrasilInboundPorts,
+    $core.String? yggdrasilAddress,
   }) {
     final result = Settings._();
     if (serviceMode != null) result.serviceMode = serviceMode;
@@ -4698,6 +4704,15 @@ class Settings extends $pb.GeneratedMessage {
     if (profileTrafficStatistics != null)
       result.profileTrafficStatistics = profileTrafficStatistics;
     if (lanInboundPorts != null) result.lanInboundPorts = lanInboundPorts;
+    if (yggdrasilEnabled != null) result.yggdrasilEnabled = yggdrasilEnabled;
+    if (yggdrasilPeers != null) result.yggdrasilPeers = yggdrasilPeers;
+    if (yggdrasilPeersViaProxy != null)
+      result.yggdrasilPeersViaProxy = yggdrasilPeersViaProxy;
+    if (yggdrasilTlsChrome != null)
+      result.yggdrasilTlsChrome = yggdrasilTlsChrome;
+    if (yggdrasilInboundPorts != null)
+      result.yggdrasilInboundPorts = yggdrasilInboundPorts;
+    if (yggdrasilAddress != null) result.yggdrasilAddress = yggdrasilAddress;
     return result;
   }
 
@@ -4754,6 +4769,12 @@ class Settings extends $pb.GeneratedMessage {
     ..aOB(37, _omitFieldNames ? '' : 'raycontrolAutoSwitch')
     ..aOB(38, _omitFieldNames ? '' : 'profileTrafficStatistics')
     ..aOS(39, _omitFieldNames ? '' : 'lanInboundPorts')
+    ..aOB(40, _omitFieldNames ? '' : 'yggdrasilEnabled')
+    ..aOS(41, _omitFieldNames ? '' : 'yggdrasilPeers')
+    ..aOB(42, _omitFieldNames ? '' : 'yggdrasilPeersViaProxy')
+    ..aOB(43, _omitFieldNames ? '' : 'yggdrasilTlsChrome')
+    ..aOS(44, _omitFieldNames ? '' : 'yggdrasilInboundPorts')
+    ..aOS(45, _omitFieldNames ? '' : 'yggdrasilAddress')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -5192,6 +5213,69 @@ class Settings extends $pb.GeneratedMessage {
   $core.bool hasLanInboundPorts() => $_has(38);
   @$pb.TagNumber(39)
   void clearLanInboundPorts() => $_clearField(39);
+
+  /// a node of the user's own in the Yggdrasil mesh (experimental): its addresses, 200::/7, go there from the programs, in
+  /// VPN mode and through the local proxy. Off by default; its key is made by the daemon when it is first on, and stays
+  @$pb.TagNumber(40)
+  $core.bool get yggdrasilEnabled => $_getBF(39);
+  @$pb.TagNumber(40)
+  set yggdrasilEnabled($core.bool value) => $_setBool(39, value);
+  @$pb.TagNumber(40)
+  $core.bool hasYggdrasilEnabled() => $_has(39);
+  @$pb.TagNumber(40)
+  void clearYggdrasilEnabled() => $_clearField(40);
+
+  /// the peers it links with, a line each: tls://host:port, tcp://, quic://, ws://, wss://; empty lines and those that
+  /// begin with # are none. In proxy mode a quic:// peer by its name is left out
+  @$pb.TagNumber(41)
+  $core.String get yggdrasilPeers => $_getSZ(40);
+  @$pb.TagNumber(41)
+  set yggdrasilPeers($core.String value) => $_setString(40, value);
+  @$pb.TagNumber(41)
+  $core.bool hasYggdrasilPeers() => $_has(40);
+  @$pb.TagNumber(41)
+  void clearYggdrasilPeers() => $_clearField(41);
+
+  /// the links go through the connected profile
+  @$pb.TagNumber(42)
+  $core.bool get yggdrasilPeersViaProxy => $_getBF(41);
+  @$pb.TagNumber(42)
+  set yggdrasilPeersViaProxy($core.bool value) => $_setBool(41, value);
+  @$pb.TagNumber(42)
+  $core.bool hasYggdrasilPeersViaProxy() => $_has(41);
+  @$pb.TagNumber(42)
+  void clearYggdrasilPeersViaProxy() => $_clearField(42);
+
+  /// the tls:// links look like Chrome's. On by default
+  @$pb.TagNumber(43)
+  $core.bool get yggdrasilTlsChrome => $_getBF(42);
+  @$pb.TagNumber(43)
+  set yggdrasilTlsChrome($core.bool value) => $_setBool(42, value);
+  @$pb.TagNumber(43)
+  $core.bool hasYggdrasilTlsChrome() => $_has(42);
+  @$pb.TagNumber(43)
+  void clearYggdrasilTlsChrome() => $_clearField(43);
+
+  /// the ports of this computer anybody in the mesh reaches, on 127.0.0.1: single ports and ranges, empty for none; never
+  /// Niko's own listeners
+  @$pb.TagNumber(44)
+  $core.String get yggdrasilInboundPorts => $_getSZ(43);
+  @$pb.TagNumber(44)
+  set yggdrasilInboundPorts($core.String value) => $_setString(43, value);
+  @$pb.TagNumber(44)
+  $core.bool hasYggdrasilInboundPorts() => $_has(43);
+  @$pb.TagNumber(44)
+  void clearYggdrasilInboundPorts() => $_clearField(44);
+
+  /// this computer's address in the mesh; empty with the node off. Read alone: UpdateSettings refuses it
+  @$pb.TagNumber(45)
+  $core.String get yggdrasilAddress => $_getSZ(44);
+  @$pb.TagNumber(45)
+  set yggdrasilAddress($core.String value) => $_setString(44, value);
+  @$pb.TagNumber(45)
+  $core.bool hasYggdrasilAddress() => $_has(44);
+  @$pb.TagNumber(45)
+  void clearYggdrasilAddress() => $_clearField(45);
 }
 
 class SettingsUpdate extends $pb.GeneratedMessage {
