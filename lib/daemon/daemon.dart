@@ -819,6 +819,31 @@ class NodeLan {
   final bool restartNeeded;
 }
 
+/// A network the user trusts, by the key the daemon knows it by (NikoService's HomeNetwork, API 28).
+class HomeNetwork {
+  const HomeNetwork({required this.key, required this.name});
+
+  final String key;
+  final String name;
+}
+
+/// The networks where the user's devices link to each other directly, and the one this computer is in.
+class HomeNetworks {
+  const HomeNetworks({this.trusted = const [], this.interface = '', this.router = '', this.key = '', this.active = false});
+
+  final List<HomeNetwork> trusted;
+
+  /// The network now: its interface, empty for none, and its router's address.
+  final String interface;
+  final String router;
+
+  /// Its key; empty where it cannot be told from another and so not trusted.
+  final String key;
+
+  /// The running core looks for the user's devices there.
+  final bool active;
+}
+
 class LanDevice {
   const LanDevice({required this.name, this.host = '', this.address = ''});
 
@@ -1518,6 +1543,12 @@ abstract interface class Daemon {
 
   /// Shows this computer to the user's other devices on a node, or hides it (NikoService.ShowOnNodeLan, API 26).
   Future<void> showOnNodeLan(String id, {required bool show});
+
+  /// The trusted networks and the one now (NikoService.GetHomeNetworks, API 28); [trustNetwork] takes the one this
+  /// computer is in or gives a trusted one another name.
+  Future<HomeNetworks> homeNetworks();
+  Future<void> trustNetwork(HomeNetwork network);
+  Future<void> forgetNetwork(String key);
 
   /// The rules a node's subscription enforces here (NikoService.GetNodeRules, API 17).
   Future<NodeRulesInfo> nodeRules(String id);
@@ -2473,6 +2504,25 @@ class GrpcDaemon implements Daemon {
   @override
   Future<void> showOnNodeLan(String id, {required bool show}) =>
       _niko.showOnNodeLan(niko.NodeLanRequest(nodeId: id, show: show), options: _short);
+
+  @override
+  Future<HomeNetworks> homeNetworks() async {
+    final got = await _niko.getHomeNetworks(niko.Empty(), options: _short);
+    return HomeNetworks(
+      trusted: [for (final n in got.networks) HomeNetwork(key: n.key, name: n.name)],
+      interface: got.interface,
+      router: got.router,
+      key: got.key,
+      active: got.active,
+    );
+  }
+
+  @override
+  Future<void> trustNetwork(HomeNetwork network) =>
+      _niko.trustHomeNetwork(niko.HomeNetwork(key: network.key, name: network.name), options: _short);
+
+  @override
+  Future<void> forgetNetwork(String key) => _niko.forgetHomeNetwork(niko.HomeNetworkKey(key: key), options: _short);
 
   @override
   Future<NodeRulesInfo> nodeRules(String id) async {

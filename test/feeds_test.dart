@@ -181,6 +181,12 @@ class TracedDaemon implements Daemon {
   @override
   Future<void> showOnNodeLan(String id, {required bool show}) => _inner.showOnNodeLan(id, show: show);
   @override
+  Future<HomeNetworks> homeNetworks() => _inner.homeNetworks();
+  @override
+  Future<void> trustNetwork(HomeNetwork network) => _inner.trustNetwork(network);
+  @override
+  Future<void> forgetNetwork(String key) => _inner.forgetNetwork(key);
+  @override
   Stream<NodeCheckStep> checkNode(String id) => _inner.checkNode(id);
   @override
   Future<NodeRulesInfo> nodeRules(String id) => _inner.nodeRules(id);

@@ -250,6 +250,12 @@ Function StartWindow
   Exec '"$WINDIR\explorer.exe" "$INSTDIR\niko.exe"'
 FunctionEnd
 
+!define FIREWALL_RULE "Niko: devices in a home network"
+!macro RemoveFirewallRule
+  nsExec::ExecToLog '"$WINDIR\Sysnative\netsh.exe" advfirewall firewall delete rule name="${FIREWALL_RULE}"'
+  Pop $0
+!macroend
+
 Section "Niko"
   Call StopNiko
   ; nothing of the version before stays: the directory is administrators' alone, and all of it is Niko's
@@ -295,6 +301,12 @@ Section "Niko"
     Call PutBack
     !insertmacro Fail "$(NoService)$\r$\n$R3"
   ${EndIf}
+  ; the user's devices in a trusted home network link to the service directly (the setting lan_direct, off by default),
+  ; over IPv6 link-local addresses alone: Windows asks nobody about a service and drops what comes in. Without the rule
+  ; the devices still meet through the node, so an installation does not fail for it
+  !insertmacro RemoveFirewallRule
+  nsExec::ExecToLog '"$WINDIR\Sysnative\netsh.exe" advfirewall firewall add rule name="${FIREWALL_RULE}" dir=in action=allow profile=any remoteip=fe80::/10 program="$INSTDIR\resources\daemon\niko-daemon.exe"'
+  Pop $0
   RMDir /r "$INSTDIR.old"
 SectionEnd
 
@@ -318,6 +330,7 @@ Section "un.$(UnProgram)" UnProgramSection
   ${If} $0 != 1
     !insertmacro Fail "$(InUse)"
   ${EndIf}
+  !insertmacro RemoveFirewallRule
   RMDir /r "$INSTDIR"
   RMDir /r "$INSTDIR.old"
   Delete "${UNFINISHED}"
