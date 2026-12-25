@@ -266,6 +266,16 @@ void main() {
     expect(WindowsWorker.installed(r'C:\Niko\niko.exe', const {}), isNull);
   });
 
+  test('nobody listens at the worker\'s socket: it is started anew for the next connection', () async {
+    final path = '${folder.path}/left.sock';
+    final listener = await ServerSocket.bind(InternetAddress(path, type: InternetAddressType.unix), 0);
+    await listener.close();
+    var restarts = 0;
+    final connector = WorkerConnector(() async => RunningWorker(path, _bytes(32)), refused: () => restarts++);
+    await expectLater(connector.connect(), throwsA(isA<SocketException>()));
+    expect(restarts, 1);
+  });
+
   test('the worker is started with the secret on stdin, says where it listens, and again once gone', () async {
     // a worker played by a shell script: it reads the secret, says READY, and keeps stdin open as the real one does
     final script = File('${folder.path}/worker.sh')
@@ -275,13 +285,19 @@ void main() {
     await Process.run('chmod', ['+x', script.path]);
     final worker = WindowsWorker(script.path, folder.path);
     final first = await worker.ensure();
-    expect(first.path, endsWith('$pid-0.sock.bound'));
+    final numbers = RegExp('$pid-(\\d+)\\.sock\\.bound\$');
+    final number = int.parse(numbers.firstMatch(first.path)![1]!);
     expect(File('${script.path}.secret').readAsBytesSync(), first.secret);
     expect(identical(await worker.ensure(), first), isTrue);
     worker.stop();
     final second = await worker.ensure();
-    expect(second.path, endsWith('$pid-1.sock.bound'));
+    expect(second.path, endsWith('$pid-${number + 1}.sock.bound'));
     expect(second.secret, isNot(first.secret));
+    // the window's own daemon beside it: never the same socket, which the later one would take from the first
+    final other = PrivateDaemon(script.path, folder.path, folder.path, windows: false);
+    final third = await other.ensure();
+    expect(third.path, endsWith('$pid-${number + 2}.sock.bound'));
+    other.stop();
     worker.stop();
   }, skip: Platform.isWindows ? 'a shell script plays the worker' : false);
 }

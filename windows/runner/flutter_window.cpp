@@ -36,7 +36,7 @@ constexpr size_t kMaxText = 1024;
 constexpr size_t kMaxPath = 32768;
 
 // A file dialog's extensions: a few, of letters and digits.
-constexpr size_t kMaxExtensions = 8;
+constexpr size_t kMaxExtensions = 32;
 constexpr size_t kMaxExtension = 16;
 
 // WM_COPYDATA of a second launch (main.cpp): a link of its command line, UTF-8,

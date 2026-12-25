@@ -63,7 +63,7 @@ ReleaseLink? releaseLink({bool withoutService = false, bool portable = false}) {
 }
 
 api.ClientChannel _workerChannel(WindowsWorker worker) => ClientTransportConnectorChannel(
-  WorkerConnector(worker.ensure),
+  WorkerConnector(worker.ensure, refused: worker.stop),
   options: const ChannelOptions(credentials: ChannelCredentials.insecure(), connectTimeout: Duration(seconds: 10)),
 );
 
@@ -221,7 +221,9 @@ class WindowsWorker {
 
   Future<RunningWorker>? _running;
   Process? _process;
-  var _started = 0;
+  // of every worker and daemon this window starts, each with a socket of its own: one started later in another's place
+  // would remove the socket of the first, which runs on and is never reached again
+  static var _started = 0;
 
   String get separator => '\\';
 
@@ -358,10 +360,13 @@ class PrivateDaemon extends WindowsWorker {
 /// the window's nonce; the worker's nonce and MAC; the window's MAC. Both MACs are HMAC-SHA256 of the secret over
 /// both nonces, each side's with a domain of its own.
 class WorkerConnector implements ClientTransportConnector {
-  WorkerConnector(this.worker, {this.handshakeTimeout = const Duration(seconds: 5)});
+  WorkerConnector(this.worker, {this.refused, this.handshakeTimeout = const Duration(seconds: 5)});
 
   /// The worker to reach: [WindowsWorker.ensure].
   final Future<RunningWorker> Function() worker;
+
+  /// Nobody listens where the worker said it does: [WindowsWorker.stop], so the next connection starts another.
+  final void Function()? refused;
   final Duration handshakeTimeout;
 
   // the latest connection's: package:grpc opens a new connection while an old one lives on (its idle and connection
@@ -381,11 +386,19 @@ class WorkerConnector implements ClientTransportConnector {
   Future<http2.ClientTransportConnection> connect() async {
     final done = _done = Completer<void>();
     final running = await worker();
-    return _handshake(
-      await Socket.connect(InternetAddress(running.path, type: InternetAddressType.unix), 0, timeout: handshakeTimeout),
-      running.secret,
-      done,
-    );
+    final Socket socket;
+    try {
+      socket = await Socket.connect(
+        InternetAddress(running.path, type: InternetAddressType.unix),
+        0,
+        timeout: handshakeTimeout,
+      );
+    } on SocketException catch (error) {
+      // the system's answer; a timeout has none
+      if (error.osError != null) refused?.call();
+      rethrow;
+    }
+    return _handshake(socket, running.secret, done);
   }
 
   // the handshake on socket, then HTTP/2 over it
