@@ -201,7 +201,8 @@ class Info extends $pb.GeneratedMessage {
   /// ttl; 15: the local forwards (the setting forwards); 16: TestConnection and ExitAddress; 17: the rules a node's
   /// subscription enforces (GetNodeRules, CheckNodeRules), the node's remote API for its admin (NodeAdminCall); 18: the
   /// settings connection_test_url, honest_connect and the tunnels' resolvers, Connection.honest_off; 19: the choice of
-  /// a group's best profile (Group.auto_select, Connection.auto_select), the setting raycontrol_auto_switch
+  /// a group's best profile (Group.auto_select, Connection.auto_select), the setting raycontrol_auto_switch; 20:
+  /// the window's updates (CheckUpdate, FetchUpdate)
   @$pb.TagNumber(4)
   $core.int get api => $_getIZ(3);
   @$pb.TagNumber(4)
@@ -375,6 +376,293 @@ class Connection extends $pb.GeneratedMessage {
   $core.bool hasThroughId() => $_has(6);
   @$pb.TagNumber(7)
   void clearThroughId() => $_clearField(7);
+}
+
+class UpdateRequest extends $pb.GeneratedMessage {
+  factory UpdateRequest({
+    UpdateRequest_Kind? kind,
+    $core.String? installed,
+    $core.String? version,
+    $core.bool? throughCore,
+  }) {
+    final result = UpdateRequest._();
+    if (kind != null) result.kind = kind;
+    if (installed != null) result.installed = installed;
+    if (version != null) result.version = version;
+    if (throughCore != null) result.throughCore = throughCore;
+    return result;
+  }
+
+  UpdateRequest._();
+
+  factory UpdateRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      UpdateRequest()..mergeFromBuffer(data, registry);
+  factory UpdateRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      UpdateRequest()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'UpdateRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'niko.v1'),
+      createEmptyInstance: UpdateRequest.$_createMessage)
+    ..aE<UpdateRequest_Kind>(1, _omitFieldNames ? '' : 'kind',
+        enumValues: UpdateRequest_Kind.values)
+    ..aOS(2, _omitFieldNames ? '' : 'installed')
+    ..aOS(3, _omitFieldNames ? '' : 'version')
+    ..aOB(4, _omitFieldNames ? '' : 'throughCore')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  UpdateRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  UpdateRequest copyWith(void Function(UpdateRequest) updates) =>
+      super.copyWith((message) => updates(message as UpdateRequest))
+          as UpdateRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use UpdateRequest() / UpdateRequest.new instead')
+  static UpdateRequest create() => UpdateRequest._();
+  static $pb.GeneratedMessage $_createMessage() => UpdateRequest._();
+  @$core.override
+  UpdateRequest createEmptyInstance() => UpdateRequest._();
+  @$core.pragma('dart2js:noInline')
+  static UpdateRequest getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<UpdateRequest>(
+          UpdateRequest.$_createMessage);
+  static UpdateRequest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  UpdateRequest_Kind get kind => $_getN(0);
+  @$pb.TagNumber(1)
+  set kind(UpdateRequest_Kind value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasKind() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearKind() => $_clearField(1);
+
+  /// the window's version, X.Y.Z
+  @$pb.TagNumber(2)
+  $core.String get installed => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set installed($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasInstalled() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearInstalled() => $_clearField(2);
+
+  /// FetchUpdate: the version CheckUpdate named
+  @$pb.TagNumber(3)
+  $core.String get version => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set version($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasVersion() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearVersion() => $_clearField(3);
+
+  /// only through the caller's running core, never from this computer's own address: FAILED_PRECONDITION with none
+  @$pb.TagNumber(4)
+  $core.bool get throughCore => $_getBF(3);
+  @$pb.TagNumber(4)
+  set throughCore($core.bool value) => $_setBool(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasThroughCore() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearThroughCore() => $_clearField(4);
+}
+
+class Update extends $pb.GeneratedMessage {
+  factory Update({
+    $core.String? version,
+    $core.String? notes,
+    $core.String? page,
+    $core.String? file,
+    $fixnum.Int64? size,
+  }) {
+    final result = Update._();
+    if (version != null) result.version = version;
+    if (notes != null) result.notes = notes;
+    if (page != null) result.page = page;
+    if (file != null) result.file = file;
+    if (size != null) result.size = size;
+    return result;
+  }
+
+  Update._();
+
+  factory Update.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      Update()..mergeFromBuffer(data, registry);
+  factory Update.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      Update()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'Update',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'niko.v1'),
+      createEmptyInstance: Update.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'version')
+    ..aOS(2, _omitFieldNames ? '' : 'notes')
+    ..aOS(3, _omitFieldNames ? '' : 'page')
+    ..aOS(4, _omitFieldNames ? '' : 'file')
+    ..aInt64(5, _omitFieldNames ? '' : 'size')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  Update clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  Update copyWith(void Function(Update) updates) =>
+      super.copyWith((message) => updates(message as Update)) as Update;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use Update() / Update.new instead')
+  static Update create() => Update._();
+  static $pb.GeneratedMessage $_createMessage() => Update._();
+  @$core.override
+  Update createEmptyInstance() => Update._();
+  @$core.pragma('dart2js:noInline')
+  static Update getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<Update>(Update.$_createMessage);
+  static Update? _defaultInstance;
+
+  /// empty: none newer
+  @$pb.TagNumber(1)
+  $core.String get version => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set version($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasVersion() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearVersion() => $_clearField(1);
+
+  /// GitHub's text of the release (Markdown), which no signature covers, and its page there
+  @$pb.TagNumber(2)
+  $core.String get notes => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set notes($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasNotes() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearNotes() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get page => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set page($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasPage() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearPage() => $_clearField(3);
+
+  /// the file for this copy and its size
+  @$pb.TagNumber(4)
+  $core.String get file => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set file($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasFile() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearFile() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $fixnum.Int64 get size => $_getI64(4);
+  @$pb.TagNumber(5)
+  set size($fixnum.Int64 value) => $_setInt64(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasSize() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearSize() => $_clearField(5);
+}
+
+class UpdateChunk extends $pb.GeneratedMessage {
+  factory UpdateChunk({
+    $fixnum.Int64? done,
+    $fixnum.Int64? size,
+    $core.List<$core.int>? data,
+  }) {
+    final result = UpdateChunk._();
+    if (done != null) result.done = done;
+    if (size != null) result.size = size;
+    if (data != null) result.data = data;
+    return result;
+  }
+
+  UpdateChunk._();
+
+  factory UpdateChunk.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      UpdateChunk()..mergeFromBuffer(data, registry);
+  factory UpdateChunk.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      UpdateChunk()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'UpdateChunk',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'niko.v1'),
+      createEmptyInstance: UpdateChunk.$_createMessage)
+    ..aInt64(1, _omitFieldNames ? '' : 'done')
+    ..aInt64(2, _omitFieldNames ? '' : 'size')
+    ..a<$core.List<$core.int>>(
+        3, _omitFieldNames ? '' : 'data', $pb.PbFieldType.OY)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  UpdateChunk clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  UpdateChunk copyWith(void Function(UpdateChunk) updates) =>
+      super.copyWith((message) => updates(message as UpdateChunk))
+          as UpdateChunk;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use UpdateChunk() / UpdateChunk.new instead')
+  static UpdateChunk create() => UpdateChunk._();
+  static $pb.GeneratedMessage $_createMessage() => UpdateChunk._();
+  @$core.override
+  UpdateChunk createEmptyInstance() => UpdateChunk._();
+  @$core.pragma('dart2js:noInline')
+  static UpdateChunk getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<UpdateChunk>(
+          UpdateChunk.$_createMessage);
+  static UpdateChunk? _defaultInstance;
+
+  /// while it is downloaded: the bytes that have come
+  @$pb.TagNumber(1)
+  $fixnum.Int64 get done => $_getI64(0);
+  @$pb.TagNumber(1)
+  set done($fixnum.Int64 value) => $_setInt64(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasDone() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearDone() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $fixnum.Int64 get size => $_getI64(1);
+  @$pb.TagNumber(2)
+  set size($fixnum.Int64 value) => $_setInt64(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasSize() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearSize() => $_clearField(2);
+
+  /// once it is checked: the file's next bytes
+  @$pb.TagNumber(3)
+  $core.List<$core.int> get data => $_getN(2);
+  @$pb.TagNumber(3)
+  set data($core.List<$core.int> value) => $_setBytes(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasData() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearData() => $_clearField(3);
 }
 
 class PingRequest extends $pb.GeneratedMessage {

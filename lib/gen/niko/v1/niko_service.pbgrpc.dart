@@ -297,6 +297,31 @@ class NikoServiceClient extends $grpc.Client {
     return $createUnaryCall(_$nodeAdminCall, request, options: options);
   }
 
+  /// The window's own newer release (arngory/niko-desktop, vX.Y.Z), its list of files checked against the keys the daemon
+  /// has (nikoupdater); empty for none. Asked of GitHub through the caller's running core, with none running from this
+  /// computer's own address. INVALID_ARGUMENT for a version that is no release's; FAILED_PRECONDITION while another
+  /// user's core runs; DATA_LOSS for a release that is not signed as it must be; UNAVAILABLE where GitHub did not answer,
+  /// RESOURCE_EXHAUSTED where it takes no more questions from the address for now; PERMISSION_DENIED where its name leads
+  /// another user than the daemon's owner to an address in this network.
+  $grpc.ResponseFuture<$0.Update> checkUpdate(
+    $0.UpdateRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$checkUpdate, request, options: options);
+  }
+
+  /// Its file for this copy of the window: how much has come, then, once it is whole and the one of the signed list, its
+  /// bytes in order. Nothing is installed. One at a time for each user (ABORTED); ABORTED too where the newest release is
+  /// not the version asked for any more; INTERNAL where the file could not be written; else as CheckUpdate.
+  $grpc.ResponseStream<$0.UpdateChunk> fetchUpdate(
+    $0.UpdateRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createStreamingCall(
+        _$fetchUpdate, $async.Stream.fromIterable([request]),
+        options: options);
+  }
+
   /// The route rules (D-RULES-01), in the order the build takes them: what Connect builds the config with, the
   /// enabled ones. Watch says RULES.
   $grpc.ResponseFuture<$0.RuleList> listRules(
@@ -569,6 +594,15 @@ class NikoServiceClient extends $grpc.Client {
           '/niko.v1.NikoService/NodeAdminCall',
           ($0.NodeAdminRequest value) => value.writeToBuffer(),
           $0.NodeAdminReply.fromBuffer);
+  static final _$checkUpdate = $grpc.ClientMethod<$0.UpdateRequest, $0.Update>(
+      '/niko.v1.NikoService/CheckUpdate',
+      ($0.UpdateRequest value) => value.writeToBuffer(),
+      $0.Update.fromBuffer);
+  static final _$fetchUpdate =
+      $grpc.ClientMethod<$0.UpdateRequest, $0.UpdateChunk>(
+          '/niko.v1.NikoService/FetchUpdate',
+          ($0.UpdateRequest value) => value.writeToBuffer(),
+          $0.UpdateChunk.fromBuffer);
   static final _$listRules = $grpc.ClientMethod<$0.Empty, $0.RuleList>(
       '/niko.v1.NikoService/ListRules',
       ($0.Empty value) => value.writeToBuffer(),
@@ -805,6 +839,20 @@ abstract class NikoServiceBase extends $grpc.Service {
         false,
         ($core.List<$core.int> value) => $0.NodeAdminRequest.fromBuffer(value),
         ($0.NodeAdminReply value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.UpdateRequest, $0.Update>(
+        'CheckUpdate',
+        checkUpdate_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) => $0.UpdateRequest.fromBuffer(value),
+        ($0.Update value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.UpdateRequest, $0.UpdateChunk>(
+        'FetchUpdate',
+        fetchUpdate_Pre,
+        false,
+        true,
+        ($core.List<$core.int> value) => $0.UpdateRequest.fromBuffer(value),
+        ($0.UpdateChunk value) => value.writeToBuffer()));
     $addMethod($grpc.ServiceMethod<$0.Empty, $0.RuleList>(
         'ListRules',
         listRules_Pre,
@@ -1088,6 +1136,22 @@ abstract class NikoServiceBase extends $grpc.Service {
 
   $async.Future<$0.NodeAdminReply> nodeAdminCall(
       $grpc.ServiceCall call, $0.NodeAdminRequest request);
+
+  $async.Future<$0.Update> checkUpdate_Pre(
+      $grpc.ServiceCall $call, $async.Future<$0.UpdateRequest> $request) async {
+    return checkUpdate($call, await $request);
+  }
+
+  $async.Future<$0.Update> checkUpdate(
+      $grpc.ServiceCall call, $0.UpdateRequest request);
+
+  $async.Stream<$0.UpdateChunk> fetchUpdate_Pre($grpc.ServiceCall $call,
+      $async.Future<$0.UpdateRequest> $request) async* {
+    yield* fetchUpdate($call, await $request);
+  }
+
+  $async.Stream<$0.UpdateChunk> fetchUpdate(
+      $grpc.ServiceCall call, $0.UpdateRequest request);
 
   $async.Future<$0.RuleList> listRules_Pre(
       $grpc.ServiceCall $call, $async.Future<$0.Empty> $request) async {

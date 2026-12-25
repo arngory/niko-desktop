@@ -14,6 +14,32 @@ import 'dart:core' as $core;
 
 import 'package:protobuf/protobuf.dart' as $pb;
 
+/// how this copy of the window was installed: which of the release's files is its update
+class UpdateRequest_Kind extends $pb.ProtobufEnum {
+  static const UpdateRequest_Kind KIND_UNSPECIFIED =
+      UpdateRequest_Kind._(0, _omitEnumNames ? '' : 'KIND_UNSPECIFIED');
+  static const UpdateRequest_Kind WINDOWS_SETUP =
+      UpdateRequest_Kind._(1, _omitEnumNames ? '' : 'WINDOWS_SETUP');
+  static const UpdateRequest_Kind WINDOWS_PORTABLE =
+      UpdateRequest_Kind._(2, _omitEnumNames ? '' : 'WINDOWS_PORTABLE');
+  static const UpdateRequest_Kind DEB =
+      UpdateRequest_Kind._(3, _omitEnumNames ? '' : 'DEB');
+
+  static const $core.List<UpdateRequest_Kind> values = <UpdateRequest_Kind>[
+    KIND_UNSPECIFIED,
+    WINDOWS_SETUP,
+    WINDOWS_PORTABLE,
+    DEB,
+  ];
+
+  static final $core.List<UpdateRequest_Kind?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 3);
+  static UpdateRequest_Kind? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const UpdateRequest_Kind._(super.value, super.name);
+}
+
 class PingProbe_Outcome extends $pb.ProtobufEnum {
   static const PingProbe_Outcome OUTCOME_UNSPECIFIED =
       PingProbe_Outcome._(0, _omitEnumNames ? '' : 'OUTCOME_UNSPECIFIED');
