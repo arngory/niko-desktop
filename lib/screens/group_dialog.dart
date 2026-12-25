@@ -11,7 +11,8 @@ import '../ui/fields.dart';
 import '../ui/icons.dart';
 
 /// A group of the user's, new or stored: its name; a subscription's address and how it is updated (D-SUB-02, D-SUB-08);
-/// its deletion after a word of how many profiles go with it.
+/// how its profile is chosen, by hand or the quickest, which is all the default group and a node's have here; its
+/// deletion after a word of how many profiles go with it.
 class GroupDialog extends StatefulWidget {
   const GroupDialog({super.key, required this.feed, required this.group, required this.strings});
 
@@ -38,6 +39,8 @@ class _GroupDialogState extends State<GroupDialog> {
   late bool _connectedOnly = _info.updateWhenConnectedOnly;
   late bool _oneOfEach = _info.deduplication;
   late bool _resolve = _info.forceResolve;
+  late bool _best = widget.group.autoSelect ?? false;
+  late final _own = widget.feed.ownSettings(widget.group);
   bool _confirming = false;
   bool _busy = false;
   String _error = '';
@@ -61,7 +64,7 @@ class _GroupDialogState extends State<GroupDialog> {
     final group = widget.group;
     final name = _name.trim();
     // a subscription may have no name: the daemon gives it one, and its first update the provider's
-    if (name.isEmpty && !group.subscription) return setState(() => _error = widget.strings.groupNameNeeded);
+    if (_own && name.isEmpty && !group.subscription) return setState(() => _error = widget.strings.groupNameNeeded);
     final minutes = int.tryParse(_minutes.trim()) ?? 0;
     if (group.subscription && _auto && minutes < 15) return setState(() => _error = widget.strings.groupMinutesNeeded);
     _run(
@@ -70,6 +73,7 @@ class _GroupDialogState extends State<GroupDialog> {
           id: group.id,
           name: name,
           subscription: group.subscription,
+          autoSelect: widget.feed.choosesBest ? _best : null,
           info: !group.subscription
               ? null
               : SubscriptionInfo(
@@ -102,8 +106,19 @@ class _GroupDialogState extends State<GroupDialog> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          NikoField(label: strings.groupName, value: _name, onChanged: (v) => _name = v, onSubmit: _save),
-          gap,
+          if (_own) ...[
+            NikoField(label: strings.groupName, value: _name, onChanged: (v) => _name = v, onSubmit: _save),
+            gap,
+          ],
+          if (widget.feed.choosesBest) ...[
+            NikoSwitchRow(
+              title: strings.groupBest,
+              sub: strings.groupBestSub,
+              on: _best,
+              onChanged: (v) => setState(() => _best = v),
+            ),
+            gap,
+          ],
           if (group.subscription) ...[
             NikoField(label: strings.groupLink, value: _link, mono: true, onChanged: (v) => _link = v, onSubmit: _save),
             gap,
@@ -140,7 +155,7 @@ class _GroupDialogState extends State<GroupDialog> {
             NikoField(label: strings.groupAgent, value: _agent, mono: true, onChanged: (v) => _agent = v, onSubmit: _save),
             gap,
           ],
-          if (group.id != 0) ...[
+          if (group.id != 0 && _own) ...[
             if (_confirming) ...[
               NikoBanner(icon: NikoIcons.trash, title: strings.groupDeleteConfirm(group.profiles), danger: true),
               const SizedBox(height: NikoSpace.s2),

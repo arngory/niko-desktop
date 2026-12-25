@@ -445,7 +445,8 @@ class NikoInfo {
 /// What the core runs for the caller (NikoService's Connection). The selected profile is the one Connect takes by
 /// default, not the one connected: a Connect that fails leaves the core as this says, and the selection where it was.
 class Connected {
-  const Connected({required this.running, this.profileId = 0, this.name = '', this.mode = '', this.honestOff});
+  const Connected({required this.running, this.profileId = 0, this.name = '', this.mode = '', this.honestOff,
+      this.autoSelect = false, this.throughId = 0, this.throughName = ''});
 
   /// The core runs, whoever's it is.
   final bool running;
@@ -463,6 +464,12 @@ class Connected {
   /// With honest connect on in the config that runs: empty where it holds, else why not (Connection.honest_off, API 18);
   /// null where it was off or the daemon does not tell.
   final String? honestOff;
+
+  /// The core chooses the best of the profile's group (Connection.auto_select, API 19): the one it goes through now, 0
+  /// and empty where not known.
+  final bool autoSelect;
+  final int throughId;
+  final String throughName;
 
   /// The profile is the one connected: the core runs it and the daemon names it.
   bool get named => running && profileId != 0;
@@ -532,7 +539,7 @@ class RouteVerdict {
 }
 
 /// What a change of the daemon's store is of (NikoService.Watch).
-enum StoreKind { other, profiles, groups, selected, settings, task, rules, ruleSets, nodes, tests, nodeRules }
+enum StoreKind { other, profiles, groups, selected, settings, task, rules, ruleSets, nodes, tests, nodeRules, connection }
 
 /// A change of the daemon's store (NikoService.Watch): what it is of and the ids it touched, added, changed or
 /// removed (none: all of that kind). [reset]: the first change, and one after changes were lost: all that is shown is
@@ -557,9 +564,14 @@ class GroupRow {
     this.profiles = 0,
     this.info,
     this.nodeId = '',
+    this.autoSelect,
   });
 
   final int id;
+
+  /// Connect takes the whole group, and the core the quickest of its profiles; null with a daemon before API 19, and
+  /// where a save leaves it as it is.
+  final bool? autoSelect;
 
   /// A raycontrol node's group: its id; its profiles are the node's subscription's. Empty for none.
   final String nodeId;
@@ -1770,6 +1782,15 @@ class GrpcDaemon implements Daemon {
   @override
   Future<NikoInfo> nikoInfo() async {
     final info = await _niko.getInfo(niko.GetInfoRequest(), options: _short);
+    final through = info.connection.throughId;
+    var throughName = '';
+    if (through != Int64.ZERO) {
+      try {
+        throughName = (await _niko.getProfile(niko.ProfileId(id: through), options: _short)).name;
+      } on GrpcError {
+        // deleted since: its number is shown
+      }
+    }
     return NikoInfo(
       nikoVersion: info.nikoVersion,
       coreVersion: info.coreVersion,
@@ -1783,6 +1804,9 @@ class GrpcDaemon implements Daemon {
               name: info.connection.name,
               mode: info.connection.mode,
               honestOff: info.connection.hasHonestOff() ? info.connection.honestOff : null,
+              autoSelect: info.connection.autoSelect,
+              throughId: through.toInt(),
+              throughName: throughName,
             )
           : null,
     );
@@ -1845,6 +1869,7 @@ class GrpcDaemon implements Daemon {
             niko.Change_Kind.NODES => StoreKind.nodes,
             niko.Change_Kind.TESTS => StoreKind.tests,
             niko.Change_Kind.NODE_RULES => StoreKind.nodeRules,
+            niko.Change_Kind.CONNECTION => StoreKind.connection,
             _ => StoreKind.other,
           },
           ids: List.unmodifiable(change.ids.map((id) => id.toInt())),
@@ -1903,6 +1928,7 @@ class GrpcDaemon implements Daemon {
         subscription: g.type == niko.Group_Type.SUBSCRIPTION,
         profiles: g.profiles,
         nodeId: g.nodeId,
+        autoSelect: g.hasAutoSelect() ? g.autoSelect : null,
         info: g.type != niko.Group_Type.SUBSCRIPTION
             ? null
             : SubscriptionInfo(
@@ -1937,6 +1963,7 @@ class GrpcDaemon implements Daemon {
           id: Int64(group.id),
           name: group.name,
           type: group.subscription ? niko.Group_Type.SUBSCRIPTION : niko.Group_Type.BASIC,
+          autoSelect: group.autoSelect,
           subscription: !group.subscription || info == null
               ? null
               : niko.Subscription(

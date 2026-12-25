@@ -367,6 +367,11 @@ class _MainScreenState extends State<MainScreen> {
                           null => '',
                         },
                       ),
+                      if (through.autoSelect && through.throughId != 0)
+                        NikoInfoRow(
+                          title: strings.mainBestNow,
+                          value: through.throughName.isEmpty ? '#${through.throughId}' : through.throughName,
+                        ),
                     ],
                   ),
                   if (selectedApart) ...[

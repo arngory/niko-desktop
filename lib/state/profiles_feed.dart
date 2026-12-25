@@ -178,6 +178,8 @@ class ProfilesFeed extends ChangeNotifier {
   Future<void> _changed(Daemon daemon, StoreChange change) async {
     try {
       final all = change.reset;
+      // moved by the daemon itself, not by the window: no status of the core's tells of it
+      if (change.kind == StoreKind.connection) unawaited(_link.readConnection());
       if (all || change.kind == StoreKind.groups || change.kind == StoreKind.profiles) {
         // a group's count changes with its profiles
         groups = await daemon.groups();
@@ -455,8 +457,15 @@ class ProfilesFeed extends ChangeNotifier {
     _notice(failed.isEmpty ? TaskResult(line: done(count)) : TaskResult(code: 2, error: failed.join('; ')));
   }
 
+  /// The daemon's API that chooses the best profile of a group (Group.auto_select).
+  static const choiceApi = 19;
+  bool get choosesBest => _link.nikoApi >= choiceApi;
+
   /// The group's name and settings are the user's: not the default group's, nor a node's.
-  bool takesSettings(GroupRow group) => !group.ungrouped && group.nodeId.isEmpty;
+  bool ownSettings(GroupRow group) => !group.ungrouped && group.nodeId.isEmpty;
+
+  /// The group has something to set: how its profile is chosen, in any of them.
+  bool takesSettings(GroupRow group) => ownSettings(group) || choosesBest;
 
   /// Opens a group's settings, or a new group's.
   void openGroup([GroupRow group = const GroupRow(id: 0, name: '')]) {
@@ -693,8 +702,9 @@ class ProfilesFeed extends ChangeNotifier {
   bool get movable => groups.any((g) => g.id == groupId && _own(g));
   bool _own(GroupRow group) => !group.subscription && group.nodeId.isEmpty;
 
-  /// Whether a profile can be put into a group.
-  bool takesMoved(ProfileRow row, GroupRow group) => _own(group) && group.id != row.groupId;
+  /// Whether a profile can be put into a group. A raycontrol node's stays in its group: the daemon refuses it.
+  bool takesMoved(ProfileRow row, GroupRow group) =>
+      _own(group) && group.id != row.groupId && !groups.any((g) => g.id == row.groupId && g.nodeId.isNotEmpty);
 
   /// Puts a profile before another ([before]) or at the end of a group.
   Future<void> move(ProfileRow row, {required int groupId, int before = 0}) =>

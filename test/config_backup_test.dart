@@ -148,6 +148,41 @@ void main() {
       }
     });
 
+    test('the choice of the best profile and the switch of ways: from a daemon that has them alone', () async {
+      final daemon = source();
+      daemon.settingValues['raycontrolAutoSwitch'] = false;
+      Future<Map<String, Object?>> written() async => (await buildBackup(daemon)).$1;
+      expect((await written())['settings'], isNot(contains('raycontrolAutoSwitch')));
+      expect(jsonEncode(await written()), isNot(contains('autoSelect')));
+
+      daemon.groupRows = [
+        for (final g in daemon.groupRows)
+          GroupRow(
+            id: g.id,
+            name: g.name,
+            ungrouped: g.ungrouped,
+            subscription: g.subscription,
+            info: g.info,
+            nodeId: g.nodeId,
+            autoSelect: g.name == 'Работа' || g.subscription || g.ungrouped,
+          ),
+      ];
+      final payload = await written();
+      expect(payload['settings'], containsPair('raycontrolAutoSwitch', false));
+      final to = BackupDaemon();
+      final file = File('${dir.path}/b.json')..writeAsStringSync(jsonEncode(payload));
+      final restore = ConfigBackup(() => to, saveTo: () => dir);
+      await restore.apply(await restore.open(file.path));
+      expect({for (final g in to.groupRows) g.name: g.autoSelect}, {'': true, 'Работа': true, 'Провайдер': true});
+
+      // an ungrouped group in use is left as it is
+      final used = BackupDaemon()
+        ..profileRows = [const ProfileRow(id: 90, groupId: 1, order: 1, type: 'socks', name: 'Свой', address: '192.0.2.90:1080')];
+      final again = ConfigBackup(() => used, saveTo: () => dir);
+      await again.apply(await again.open(file.path));
+      expect(used.groupRows.singleWhere((g) => g.ungrouped).autoSelect, isNull);
+    });
+
     test('none of the never-carried settings is in the file, set as they are', () async {
       final daemon = source();
       final (payload, _) = await buildBackup(daemon);
@@ -446,7 +481,8 @@ void main() {
     expect(request.subscription.link, _subscriptionLink);
     expect(request.subscription.autoUpdateDelay, 720);
     expect(saved.id, isNot(0));
-    await daemon.saveGroup(const GroupRow(id: 0, name: 'Работа'));
+    expect(server.groupSaves.last.hasAutoSelect(), isFalse, reason: 'left as it is');
+    expect((await daemon.saveGroup(const GroupRow(id: 0, name: 'Работа', autoSelect: true))).autoSelect, isTrue);
     expect(server.groupSaves.last.type, nk.Group_Type.BASIC);
     expect(server.groupSaves.last.hasSubscription(), isFalse);
     final groups = await daemon.groups();

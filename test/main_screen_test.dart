@@ -16,6 +16,7 @@ import 'package:niko_desktop/screens/group_dialog.dart';
 import 'package:niko_desktop/screens/share_dialog.dart';
 import 'package:niko_desktop/settings/settings_screen.dart';
 import 'package:niko_desktop/state/connection_controller.dart';
+import 'package:niko_desktop/state/profiles_feed.dart';
 import 'package:niko_desktop/state/window_settings.dart';
 import 'package:niko_desktop/ui/connect_button.dart';
 import 'package:niko_desktop/ui/controls.dart';
@@ -543,8 +544,10 @@ class MemoryDaemon implements Daemon {
     final saved = GroupRow(
       id: group.id == 0 ? ++_nextId : group.id,
       name: group.name,
+      ungrouped: group.ungrouped,
       subscription: group.subscription,
       info: group.info,
+      autoSelect: group.autoSelect,
     );
     final at = groupRows.indexWhere((g) => g.id == saved.id);
     groupRows = at < 0 ? [...groupRows, saved] : [...groupRows.take(at), saved, ...groupRows.skip(at + 1)];
@@ -3536,6 +3539,49 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('the best profile of a group (API 19): set in any group, the one it is at shown, followed as it moves; '
+      'the switch of ways', (tester) async {
+    await show(tester, brightness: Brightness.light, size: const Size(1040, 2440), api: 19);
+    Future<void> settle() async {
+      for (var i = 0; i < 8; i++) {
+        await tester.pump();
+      }
+    }
+
+    Future<void> press(String text) async {
+      await tester.ensureVisible(find.text(text).first);
+      await tester.tap(find.text(text).first);
+      await settle();
+    }
+
+    daemon.groupRows = [const GroupRow(id: 1, name: '', ungrouped: true, profiles: 2, autoSelect: false)];
+    daemon.connection = const Connected(
+        running: true, profileId: 5, name: 'Первый', mode: 'proxy', autoSelect: true, throughId: 6, throughName: 'Второй');
+    await core(tester, ServicePhase.started);
+    await settle();
+    expect(find.text('Быстрейший сейчас'), findsOneWidget);
+    expect(find.text('Второй'), findsOneWidget);
+    daemon.connection =
+        const Connected(running: true, profileId: 5, name: 'Первый', mode: 'proxy', autoSelect: true, throughId: 7);
+    daemon.storeEvents.add(const StoreChange(revision: 50, kind: StoreKind.connection));
+    await settle();
+    expect(find.text('#7'), findsOneWidget, reason: 'deleted since');
+
+    await press('Узлы');
+    await press('Настройки группы');
+    expect(find.text('Название'), findsNothing, reason: 'the default group has no name of the user\'s');
+    expect(find.text('Удалить группу'), findsNothing);
+    await press('Быстрейший профиль');
+    await press('Сохранить');
+    expect(find.byType(GroupDialog), findsNothing);
+    expect((daemon.groupRows.single.id, daemon.groupRows.single.autoSelect), (1, true));
+
+    daemon.settingValues['raycontrolAutoSwitch'] = true;
+    await press('Настройки');
+    await press('Автосмена способов');
+    expect(daemon.settingsChanged.last, {'raycontrolAutoSwitch': false});
+  });
+
   testWidgets('Узлы: a long list is searched and sorted; what does not answer and what repeats is deleted after a word; '
       'a profile dragged to another place and group', (tester) async {
     await show(tester, brightness: Brightness.light);
@@ -3609,6 +3655,13 @@ void main() {
     await drag('В', tester.getCenter(find.text('Работа')));
     expect(daemon.profileRows.firstWhere((p) => p.id == 3).groupId, 2);
     expect(listed(), ['Г', 'А', 'Б', 'Г снова', 'Другой тип']);
+
+    // a node's own row is not taken either, whatever the group
+    const node = GroupRow(id: 9, name: 'Узел', nodeId: 'n1');
+    final feed = ProfilesFeed(ConnectionController(daemon: null, loadConfig: null))..groups = [...daemon.groupRows, node];
+    const row = ProfileRow(id: 90, groupId: 9, order: 1, type: 'vmess', name: 'REALITY', address: '203.0.113.7:443');
+    expect(feed.takesMoved(row, daemon.groupRows[1]), isFalse);
+    expect(feed.takesMoved(daemon.profileRows.first, daemon.groupRows[1]), isTrue);
 
     // the selected of the two that repeat stays
     await press(find.text('Удалить повторы: 1'));

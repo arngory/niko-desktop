@@ -276,7 +276,7 @@ class ConnectionController extends ChangeNotifier {
         failure = null;
         actionError = '';
       }
-      unawaited(_readConnection());
+      unawaited(readConnection());
     }
     if (state.phase == ServicePhase.started) {
       if (_trafficSubscription == null) {
@@ -370,12 +370,12 @@ class ConnectionController extends ChangeNotifier {
     }
     if (_disposed) return;
     cancelling = false;
-    await _readConnection();
+    await readConnection();
     notifyListeners();
   }
 
   /// What the core runs, asked of the daemon again (Info.connection); the answer of the last ask stands.
-  Future<void> _readConnection() async {
+  Future<void> readConnection() async {
     final daemon = _daemon;
     if (daemon == null || link != LinkPhase.ready || nikoApi == 0) return;
     final generation = _generation;
@@ -441,7 +441,7 @@ class ConnectionController extends ChangeNotifier {
     }
     if (_disposed) return;
     // what runs now, from the daemon: after a failed Connect the old profile may run again, or none
-    await _readConnection();
+    await readConnection();
     if (_disposed) return;
     busy = false;
     final next = _cancelled ? null : _next;

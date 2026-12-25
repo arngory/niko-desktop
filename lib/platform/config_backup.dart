@@ -44,6 +44,7 @@ const carriedSettings = <String, SettingKind>{
   'honestConnect': SettingKind.flag,
   'raycontrolDnsttResolver': SettingKind.text,
   'raycontrolMasterDnsResolvers': SettingKind.text,
+  'raycontrolAutoSwitch': SettingKind.flag,
 };
 
 const _sinceApi18 = {'connectionTestURL', 'honestConnect', 'raycontrolDnsttResolver', 'raycontrolMasterDnsResolvers'};
@@ -123,11 +124,12 @@ class BackupWritten {
 
 /// A group of the file: the ungrouped one, one of the user's by its name, or a subscription by its address.
 class _GroupEntry {
-  const _GroupEntry({required this.name, this.ungrouped = false, this.subscription});
+  const _GroupEntry({required this.name, this.ungrouped = false, this.subscription, this.autoSelect});
 
   final String name;
   final bool ungrouped;
   final SubscriptionInfo? subscription;
+  final bool? autoSelect;
 }
 
 class _ProfileEntry {
@@ -206,7 +208,9 @@ Future<(Map<String, Object?>, BackupWritten)> buildBackup(Daemon daemon, {DateTi
   final profileIndex = <int, int>{};
   var subscriptions = 0, nodes = 0, other = 0;
 
+  var since19 = false;
   for (final g in await daemon.groups()) {
+    since19 = since19 || g.autoSelect != null;
     if (g.nodeId.isNotEmpty) {
       nodes++;
       continue;
@@ -221,6 +225,7 @@ Future<(Map<String, Object?>, BackupWritten)> buildBackup(Daemon daemon, {DateTi
       groups.add({
         'name': g.name,
         'subscription': true,
+        if (g.autoSelect ?? false) 'autoSelect': true,
         'info': {
           'link': info.link,
           'autoUpdate': info.autoUpdate,
@@ -234,7 +239,11 @@ Future<(Map<String, Object?>, BackupWritten)> buildBackup(Daemon daemon, {DateTi
       continue;
     }
     final index = groups.length;
-    groups.add({'name': g.ungrouped ? '' : g.name, 'ungrouped': g.ungrouped});
+    groups.add({
+      'name': g.ungrouped ? '' : g.name,
+      'ungrouped': g.ungrouped,
+      if (g.autoSelect ?? false) 'autoSelect': true,
+    });
     for (final row in await daemon.profiles(groupId: g.id)) {
       try {
         final saved = await daemon.profile(row.id);
@@ -277,7 +286,11 @@ Future<(Map<String, Object?>, BackupWritten)> buildBackup(Daemon daemon, {DateTi
   final settings = <String, Object>{
     for (final MapEntry(:key, :value) in carriedSettings.entries)
       // an empty test address is a daemon's that has no such setting: it would be refused
-      if (_fits(value, current[key]) && !(_sinceApi18.contains(key) && current['connectionTestURL'] == '')) key: current[key]!,
+      // and one that does not tell how a group's profile is chosen does not move by itself: its «off» is no choice
+      if (_fits(value, current[key]) &&
+          !(_sinceApi18.contains(key) && current['connectionTestURL'] == '') &&
+          !(key == 'raycontrolAutoSwitch' && !since19))
+        key: current[key]!,
   };
 
   final payload = <String, Object?>{
@@ -334,10 +347,13 @@ BackupPlan parseBackup(String text) {
       () {
         final entry = _as<Map<String, Object?>>(raw);
         final name = _field<String>(entry, 'name', '').trim();
+        // the choice of the best profile, from 1.73.0's window on: for the groups made anew
+        final best = _field<bool>(entry, 'autoSelect', false) ? true : null;
         if (_field<bool>(entry, 'subscription', false)) {
           final info = _field<Map<String, Object?>>(entry, 'info', const {});
           return _GroupEntry(
             name: name,
+            autoSelect: best,
             subscription: SubscriptionInfo(
               link: _field<String>(info, 'link', '').trim(),
               autoUpdate: _field<bool>(info, 'autoUpdate', false),
@@ -349,7 +365,7 @@ BackupPlan parseBackup(String text) {
             ),
           );
         }
-        return _GroupEntry(name: name, ungrouped: _field<bool>(entry, 'ungrouped', false));
+        return _GroupEntry(name: name, autoSelect: best, ungrouped: _field<bool>(entry, 'ungrouped', false));
       }(),
   ];
 
@@ -460,7 +476,8 @@ String _ruleKey(RuleRow r) => jsonEncode([
 /// What is there already: the profiles of a group of the user's go into the group of the same name where there is
 /// one (the ungrouped ones into the ungrouped group), and a profile of the same type and bean is not added to it
 /// again; a subscription of the same address, and a rule the same in all its fields, are not added again. The
-/// settings are written together, and where the daemon refuses them, one by one.
+/// ungrouped group takes the file's choice of its best profile only while it is empty. The settings are written
+/// together, and where the daemon refuses them, one by one.
 Future<BackupApplied> applyBackup(Daemon daemon, BackupPlan plan) async {
   final applied = BackupApplied();
   final existingGroups = await daemon.groups();
@@ -485,7 +502,7 @@ Future<BackupApplied> applyBackup(Daemon daemon, BackupPlan plan) async {
         continue;
       }
       try {
-        await daemon.saveGroup(GroupRow(id: 0, name: entry.name, subscription: true, info: subscription));
+        await daemon.saveGroup(GroupRow(id: 0, name: entry.name, subscription: true, info: subscription, autoSelect: entry.autoSelect));
         links.add(subscription.link);
         applied.subscriptions++;
       } catch (_) {
@@ -495,6 +512,15 @@ Future<BackupApplied> applyBackup(Daemon daemon, BackupPlan plan) async {
     }
     if (entry.ungrouped || entry.name.isEmpty) {
       groupIds[index] = ungrouped;
+      if ((entry.autoSelect ?? false) && ungrouped != 0) {
+        try {
+          if ((await daemon.profiles(groupId: ungrouped)).isEmpty) {
+            await daemon.saveGroup(GroupRow(id: ungrouped, name: '', ungrouped: true, autoSelect: true));
+          }
+        } catch (_) {
+          applied._refuse(BackupItem.group);
+        }
+      }
       continue;
     }
     if (groupByName[entry.name] case final id?) {
@@ -502,7 +528,7 @@ Future<BackupApplied> applyBackup(Daemon daemon, BackupPlan plan) async {
       continue;
     }
     try {
-      final saved = await daemon.saveGroup(GroupRow(id: 0, name: entry.name));
+      final saved = await daemon.saveGroup(GroupRow(id: 0, name: entry.name, autoSelect: entry.autoSelect));
       groupIds[index] = groupByName[entry.name] = saved.id;
       applied.groups++;
     } catch (_) {
