@@ -20,6 +20,7 @@ import 'package:protobuf/well_known_types/google/protobuf/empty.pb.dart';
 import 'package:niko_desktop/daemon/daemon.dart';
 import 'package:niko_desktop/daemon/endpoint.dart';
 import 'package:niko_desktop/gen/daemon/managed_service.pbgrpc.dart';
+import 'package:niko_desktop/platform/config_backup.dart';
 import 'package:niko_desktop/screens/profile_editor.dart';
 import 'package:niko_desktop/state/connection_controller.dart';
 import 'package:niko_desktop/state/connections_feed.dart';
@@ -646,6 +647,44 @@ void main() {
       // the core stops as one the window started does
       await daemon.stop();
       await until(() async => !await listening(mixedPort), 'the local proxy closed');
+
+      Future<String> through(int profile) async {
+        await daemon.connect(profile);
+        await until(() => listening(mixedPort), 'the local proxy again');
+        final client = HttpClient()..findProxy = (_) => 'PROXY niko:aaaa1111@127.0.0.1:$mixedPort';
+        try {
+          final response = await (await client.getUrl(Uri.parse('http://127.0.0.1:${origin.port}/'))).close();
+          return await response.transform(utf8.decoder).join();
+        } finally {
+          client.close(force: true);
+          await daemon.stop();
+          await until(() async => !await listening(mixedPort), 'the local proxy closed');
+        }
+      }
+
+      // a chain of two: the first server is asked for the second, the second for what the request is for
+      final askedLast = <String>[];
+      final last = await socksServer(askedLast);
+      addTearDown(last.close);
+      final second = (await daemon.importLinks('socks5://127.0.0.1:${last.port}#last')).single;
+      final chain = await daemon.addProfile(
+        groupId: 0, type: 'chain', beanJson: '{"name":"chain","proxies":[${added.single},$second]}');
+      asked.clear();
+      expect(await through(chain), 'through the profile');
+      expect(asked, contains('127.0.0.1:${last.port}'));
+      expect(asked, isNot(contains('127.0.0.1:${origin.port}')));
+      expect(askedLast, contains('127.0.0.1:${origin.port}'));
+
+      // the same by a group's proxy before its servers
+      asked.clear();
+      askedLast.clear();
+      final group = await daemon.saveGroup(GroupRow(id: 0, name: 'hops', frontProxy: added.single));
+      final behind = (await daemon.importLinks('socks5://127.0.0.1:${last.port}#behind', groupId: group.id)).single;
+      expect(await through(behind), 'through the profile');
+      expect(asked, contains('127.0.0.1:${last.port}'));
+      expect(askedLast, contains('127.0.0.1:${origin.port}'));
+      // ignore: avoid_print
+      print('chain: the first server was asked for $asked, the last for $askedLast');
     },
   );
 
@@ -677,7 +716,7 @@ void main() {
       // saves it; read back, of its type, every field as written (the daemon reads a bean strictly: a field it has
       // not, or a value of another type, is refused)
       final stored = <String, int>{};
-      for (final kind in ProfileKind.all.where((kind) => kind.form)) {
+      for (final kind in filledKinds) {
         final bean = filledBean(kind);
         final int id;
         try {
@@ -695,6 +734,15 @@ void main() {
         }
         stored[kind.label] = id;
       }
+
+      // a chain of them, in the order given; one of a single profile is refused; a group's proxies are kept
+      final chain = ProfileBean('chain', {'name': 'Chain test'})..hops = [stored['ShadowTLS']!, stored['Shadowsocks']!];
+      final chainId = await daemon.addProfile(groupId: 0, type: 'chain', beanJson: chain.json);
+      expect(ProfileBean('chain', ProfileBean.decode((await daemon.profile(chainId)).beanJson)).hops, chain.hops);
+      chain.hops = chain.hops.sublist(1);
+      await expectLater(daemon.addProfile(groupId: 0, type: 'chain', beanJson: chain.json), throwsA(isA<GrpcError>()));
+      final group = await daemon.saveGroup(GroupRow(id: 0, name: 'Hops', frontProxy: stored['VLESS'], landingProxy: 0));
+      expect((group.frontProxy, group.landingProxy), (stored['VLESS'], 0));
 
       // the daemon reads strictly, so what it took is no accident: a field no bean has is refused
       await expectLater(
@@ -716,6 +764,25 @@ void main() {
       final after = await daemon.profile(id);
       expect(ProfileBean.decode(after.beanJson), {...before, 'sni': 'www.example.com', 'serverPort': 8443});
       expect((await daemon.profiles()).map((row) => row.id), containsAll(stored.values));
+
+      // the file the phone writes for a computer: everything in it taken, and nothing the second time
+      final phone = parseBackup(await File('$niko/shared/golden/backup/desktop.json').readAsString());
+      final first = await applyBackup(daemon, phone);
+      expect(first.refused, isEmpty);
+      expect(first.refusedSettings, isEmpty);
+      expect((first.groups, first.subscriptions, first.profiles, first.rules),
+          (phone.groups, phone.subscriptions, phone.profiles, phone.rules));
+      final groups = await daemon.groups();
+      final profiles = await daemon.profiles();
+      final hop = groups.singleWhere((g) => g.name == 'Через первый').frontProxy;
+      expect(profiles.where((p) => p.id == hop), hasLength(1));
+      expect(groups.singleWhere((g) => g.name == 'Подписка через первый').landingProxy, hop);
+      final outer = profiles.singleWhere((p) => p.type == 'chain' && p.name == 'Цепочка');
+      expect(ProfileBean('chain', ProfileBean.decode((await daemon.profile(outer.id)).beanJson)).hops,
+          [profiles.singleWhere((p) => p.type == 'chain' && p.name == 'Внутри').id, hop]);
+      final second = await applyBackup(daemon, phone);
+      expect((second.groups, second.subscriptions, second.profiles, second.rules), (0, 0, 0, 0));
+      expect(second.refused, isEmpty);
       // ignore: avoid_print
       print('profiles: ${stored.length} kinds taken as written (${stored.keys.join(', ')}); VLESS $id edited in place');
     },

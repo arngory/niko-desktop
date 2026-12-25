@@ -205,10 +205,14 @@ class NikoSwitchRow extends StatelessWidget {
     required this.onChanged,
     this.enabled = true,
     this.divider = false,
+    this.lines = 1,
   });
 
   final String title;
   final String? sub;
+
+  /// How many lines the title and [sub] may take, each.
+  final int lines;
   final bool on;
   final ValueChanged<bool> onChanged;
   final bool enabled;
@@ -235,7 +239,7 @@ class NikoSwitchRow extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: NikoSpace.s4, vertical: NikoSpace.s3),
                 child: Row(
                   children: [
-                    Expanded(child: _RowTitle(title, sub)),
+                    Expanded(child: _RowTitle(title, sub, lines: lines)),
                     const SizedBox(width: NikoSpace.s3),
                     NikoSwitch(on: on),
                   ],

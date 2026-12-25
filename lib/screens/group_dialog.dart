@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 
 import '../daemon/daemon.dart';
@@ -9,10 +11,12 @@ import '../ui/controls.dart';
 import '../ui/dialog.dart';
 import '../ui/fields.dart';
 import '../ui/icons.dart';
+import '../ui/list.dart';
+import 'profile_picker.dart';
 
 /// A group of the user's, new or stored: its name; a subscription's address and how it is updated (D-SUB-02, D-SUB-08);
-/// how its profile is chosen, by hand or the quickest, which is all the default group and a node's have here; its
-/// deletion after a word of how many profiles go with it.
+/// how its profile is chosen, by hand or the quickest, which is all the default group and a node's have here; the
+/// profiles all of it goes through; its deletion after a word of how many profiles go with it.
 class GroupDialog extends StatefulWidget {
   const GroupDialog({super.key, required this.feed, required this.group, required this.strings});
 
@@ -41,9 +45,54 @@ class _GroupDialogState extends State<GroupDialog> {
   late bool _resolve = _info.forceResolve;
   late bool _best = widget.group.autoSelect ?? false;
   late final _own = widget.feed.ownSettings(widget.group);
+  late int _front = widget.group.frontProxy ?? 0;
+  late int _landing = widget.group.landingProxy ?? 0;
+
+  /// The names of the profiles by their ids, for the two above; null: not read yet.
+  Map<int, String>? _names;
+
+  /// A profile is picked: the one before the group's servers (true), or after them; null: none is.
+  bool? _picking;
   bool _confirming = false;
   bool _busy = false;
   String _error = '';
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.feed.chains && (_front != 0 || _landing != 0)) unawaited(_readNames());
+  }
+
+  Future<void> _readNames() async {
+    try {
+      final groups = await widget.feed.pickable();
+      if (!mounted) return;
+      setState(() => _names = {for (final (_, rows) in groups) for (final p in rows) p.id: _nameOf(p)});
+    } catch (_) {
+      // the ids go without their names; a save leaves them as they are
+    }
+  }
+
+  static String _nameOf(ProfileRow p) => p.name.isEmpty ? p.address : p.name;
+
+  Widget _hopRow(String title, String sub, int id, {required bool front, bool divider = false}) => NikoLinkRow(
+    title: title,
+    sub: sub,
+    value: id == 0
+        ? widget.strings.pickNone
+        : _names == null
+            ? ''
+            : _names![id] ?? widget.strings.pickGone,
+    divider: divider,
+    lines: 2,
+    onPressed: () => setState(() => _picking = front),
+  );
+
+  void _picked(int id, [String name = '']) => setState(() {
+    if (id != 0) _names = {...?_names, id: name};
+    _picking! ? _front = id : _landing = id;
+    _picking = null;
+  });
 
   Future<void> _run(Future<String> Function() action) async {
     if (_busy) return;
@@ -74,6 +123,8 @@ class _GroupDialogState extends State<GroupDialog> {
           name: name,
           subscription: group.subscription,
           autoSelect: widget.feed.choosesBest ? _best : null,
+          frontProxy: widget.feed.chains ? _front : null,
+          landingProxy: widget.feed.chains ? _landing : null,
           info: !group.subscription
               ? null
               : SubscriptionInfo(
@@ -95,7 +146,7 @@ class _GroupDialogState extends State<GroupDialog> {
     final strings = widget.strings;
     final group = widget.group;
     const gap = SizedBox(height: NikoSpace.s4);
-    return NikoDialog(
+    final dialog = NikoDialog(
       title: group.id == 0 ? strings.groupNew : strings.groupSettings,
       cancelLabel: strings.cancel,
       saveLabel: strings.save,
@@ -114,8 +165,18 @@ class _GroupDialogState extends State<GroupDialog> {
             NikoSwitchRow(
               title: strings.groupBest,
               sub: strings.groupBestSub,
+              lines: 4,
               on: _best,
               onChanged: (v) => setState(() => _best = v),
+            ),
+            gap,
+          ],
+          if (widget.feed.chains) ...[
+            NikoGroup(
+              rows: [
+                _hopRow(strings.groupFront, strings.groupFrontSub, _front, front: true),
+                _hopRow(strings.groupLanding, strings.groupLandingSub, _landing, front: false, divider: true),
+              ],
             ),
             gap,
           ],
@@ -175,6 +236,26 @@ class _GroupDialogState extends State<GroupDialog> {
           ],
         ],
       ),
+    );
+    final picking = _picking;
+    return Stack(
+      children: [
+        ExcludeSemantics(
+          excluding: picking != null,
+          child: ExcludeFocus(excluding: picking != null, child: dialog),
+        ),
+        if (picking != null)
+          ProfilePicker(
+            read: widget.feed.pickable,
+            strings: strings,
+            title: picking ? strings.groupFront : strings.groupLanding,
+            // one server each, and not the same one twice
+            offers: (p) => p.type != 'chain' && p.id != (picking ? _landing : _front),
+            onNone: () => _picked(0),
+            onClose: () => setState(() => _picking = null),
+            onPick: (p) => _picked(p.id, _nameOf(p)),
+          ),
+      ],
     );
   }
 }

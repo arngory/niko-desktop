@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:grpc/grpc.dart';
 import 'package:niko_desktop/daemon/daemon.dart';
 import 'package:niko_desktop/daemon/endpoint.dart';
 import 'package:niko_desktop/gen/niko/v1/niko_service.pb.dart' as nk;
@@ -21,6 +22,28 @@ class BackupDaemon extends MemoryDaemon {
     profileBeans[id] = beanJson;
     return id;
   }
+}
+
+/// A daemon that takes no profile of 192.0.2.66.
+class _Refusing extends BackupDaemon {
+  @override
+  Future<int> addProfile({required int groupId, required String type, required String beanJson}) async {
+    if (beanJson.contains('192.0.2.66')) throw const GrpcError.invalidArgument('no');
+    return super.addProfile(groupId: groupId, type: type, beanJson: beanJson);
+  }
+}
+
+/// A daemon before API 24: what it does not know of a group it leaves out of its answer.
+class _NoHops extends BackupDaemon {
+  @override
+  Future<GroupRow> saveGroup(GroupRow group) => super.saveGroup(GroupRow(
+    id: group.id,
+    name: group.name,
+    ungrouped: group.ungrouped,
+    subscription: group.subscription,
+    info: group.info,
+    autoSelect: group.autoSelect,
+  ));
 }
 
 const _socksBean = '{"serverAddress":"192.0.2.10","serverPort":1080,"password":"test-password"}';
@@ -263,6 +286,160 @@ void main() {
       expect(to.ruleRows, hasLength(3));
     });
 
+    test('chains and the groups\' proxies: by their places in the file, a chain inside another first; the same file '
+        'again adds nothing; nothing without its hop', () async {
+      String socks(int n) => '{"serverAddress":"192.0.2.$n","serverPort":1080}';
+      final from = BackupDaemon()
+        ..groupRows = [
+          const GroupRow(id: 1, name: '', ungrouped: true, frontProxy: 0, landingProxy: 0),
+          const GroupRow(id: 2, name: 'Через первый', frontProxy: 10, landingProxy: 0),
+          const GroupRow(
+            id: 3,
+            name: 'Провайдер',
+            subscription: true,
+            landingProxy: 21,
+            info: SubscriptionInfo(link: _subscriptionLink),
+          ),
+          const GroupRow(id: 4, name: 'Домашний узел', nodeId: 'n1'),
+          const GroupRow(id: 5, name: 'Через узел', frontProxy: 40),
+        ]
+        ..profileRows = [
+          const ProfileRow(id: 12, groupId: 1, order: 1, type: 'chain', name: 'Внешняя', address: ''),
+          const ProfileRow(id: 11, groupId: 1, order: 2, type: 'chain', name: 'Внутри', address: ''),
+          const ProfileRow(id: 10, groupId: 1, order: 3, type: 'socks', name: 'Первый', address: '192.0.2.10:1080'),
+          const ProfileRow(id: 13, groupId: 1, order: 4, type: 'chain', name: 'Через узел', address: ''),
+          const ProfileRow(id: 14, groupId: 1, order: 5, type: 'chain', name: 'Через неё', address: ''),
+          const ProfileRow(id: 20, groupId: 2, order: 1, type: 'socks', name: 'А', address: '192.0.2.20:1080'),
+          const ProfileRow(id: 21, groupId: 2, order: 2, type: 'socks', name: 'Б', address: '192.0.2.21:1080'),
+          const ProfileRow(id: 40, groupId: 4, order: 1, type: 'vmess', name: 'REALITY', address: '203.0.113.7:443'),
+          const ProfileRow(id: 50, groupId: 5, order: 1, type: 'socks', name: 'В', address: '192.0.2.50:1080'),
+        ];
+      from.profileBeans.addAll({
+        12: '{"name":"outer","proxies":[11,20]}',
+        11: '{"name":"inner","proxies":[10,21]}',
+        13: '{"name":"lost","proxies":[10,40]}',
+        14: '{"name":"lost too","proxies":[13,20]}',
+        for (final n in [10, 20, 21, 50]) n: socks(n),
+      });
+      from.ruleRows = [const RuleRow(id: 1, name: 'В цепочку', ip: '198.51.100.0/24', outbound: 12)];
+      final (payload, written) = await buildBackup(from);
+      expect(payload['version'], backupVersionHops);
+      expect((written.groups, written.subscriptions, written.profiles, written.rules), (1, 1, 5, 1));
+      expect(written.other, 3, reason: 'two chains and the profile of a group, all through the node\'s');
+      expect(jsonEncode(payload), isNot(contains('proxies')));
+
+      final plan = parseBackup(jsonEncode(payload));
+      final to = BackupDaemon()
+        ..api = 24
+        ..groupRows = [
+          const GroupRow(id: 1, name: '', ungrouped: true, frontProxy: 0, landingProxy: 0),
+          // of the same name, and through nothing
+          const GroupRow(id: 7, name: 'Через первый', frontProxy: 0, landingProxy: 0),
+        ];
+      final applied = await applyBackup(to, plan);
+      expect(applied.refused, isEmpty);
+      expect((applied.groups, applied.subscriptions, applied.profiles, applied.rules), (1, 1, 5, 1));
+      int byBean(String bean) => to.profileRows.singleWhere((p) => to.profileBeans[p.id] == bean).id;
+      final hopped = to.groupRows.singleWhere((g) => g.name == 'Через первый' && g.id != 7);
+      expect((hopped.frontProxy, hopped.landingProxy), (byBean(socks(10)), 0));
+      final sub = to.groupRows.singleWhere((g) => g.subscription);
+      expect((sub.frontProxy, sub.landingProxy, sub.info!.link), (0, byBean(socks(21)), _subscriptionLink));
+      expect(to.profileRows.singleWhere((p) => p.id == byBean(socks(20))).groupId, hopped.id);
+      final inner = byBean('{"name":"inner","proxies":[${byBean(socks(10))},${byBean(socks(21))}]}');
+      final outer = byBean('{"name":"outer","proxies":[$inner,${byBean(socks(20))}]}');
+      expect(to.ruleRows.single.outbound, outer);
+      final again = await applyBackup(to, plan);
+      expect((again.groups, again.subscriptions, again.profiles, again.rules, again.existing), (0, 0, 0, 0, 1 + 5 + 1));
+      expect(to.groupRows, hasLength(4));
+
+      // a daemon that knows no hops takes the group without them: the group and what is in it are taken back
+      final old = _NoHops();
+      final less = await applyBackup(old, plan);
+      expect(old.groupRows.map((g) => g.name), ['']);
+      expect(old.profileRows.map((p) => old.profileBeans[p.id]), [socks(10)]);
+      expect(less.refused, {BackupItem.group: 1, BackupItem.subscription: 1, BackupItem.profile: 4, BackupItem.rule: 1});
+      expect((less.groups, less.profiles), (0, 1));
+    });
+
+    group('groups with hops', () {
+      Map<String, Object?> socks(int group, int n) => {
+        'groupIndex': group,
+        'type': 'socks',
+        'beanJson': '{"serverAddress":"192.0.2.$n","serverPort":1080}',
+      };
+      BackupDaemon empty([BackupDaemon? daemon]) => (daemon ?? BackupDaemon())
+        ..api = 24
+        ..groupRows = [const GroupRow(id: 1, name: '', ungrouped: true, frontProxy: 0, landingProxy: 0)];
+      BackupPlan plan(List<Map<String, Object?>> groups, List<Map<String, Object?>> profiles) => parseBackup(
+        backupJson(version: 2, groups: [
+          {'name': '', 'ungrouped': true},
+          ...groups,
+        ], profiles: profiles),
+      );
+
+      for (final (what, groups) in [
+        ('a hop and none', [
+          {'name': 'X', 'frontProfileIndex': 0},
+          {'name': 'X'},
+        ]),
+        ('none and a hop', [
+          {'name': 'X'},
+          {'name': 'X', 'frontProfileIndex': 0},
+        ]),
+        ('the same hop', [
+          {'name': 'X', 'frontProfileIndex': 0},
+          {'name': 'X', 'frontProfileIndex': 0},
+        ]),
+      ]) {
+        test('two of one name, $what: each its own, and nothing the second time', () async {
+          final file = plan(groups, [socks(0, 1), socks(1, 2), socks(2, 3)]);
+          final daemon = empty();
+          final applied = await applyBackup(daemon, file);
+          expect((applied.groups, applied.profiles), (2, 3));
+          final fronts = [for (final g in daemon.groupRows.skip(1)) (g.frontProxy ?? 0) != 0];
+          expect(fronts, [for (final g in groups) g.containsKey('frontProfileIndex')]);
+          final again = await applyBackup(daemon, file);
+          expect((again.groups, again.profiles, again.existing), (0, 0, 3));
+        });
+      }
+
+      test('one whose hop was not taken goes, and one that goes through its profile too; each profile counted once', () async {
+        final daemon = empty(_Refusing());
+        final applied = await applyBackup(
+          daemon,
+          plan([
+            {'name': 'A', 'frontProfileIndex': 1},
+            {'name': 'B', 'frontProfileIndex': 3},
+          ], [socks(1, 1), socks(2, 2), socks(2, 2), socks(0, 66)]),
+        );
+        expect(daemon.groupRows.map((g) => g.id), [1]);
+        expect(daemon.profileRows, isEmpty);
+        expect((applied.groups, applied.profiles, applied.existing), (0, 0, 0));
+        expect(applied.refused, {BackupItem.group: 2, BackupItem.profile: 4});
+      });
+    });
+
+    test('a hop that is no place in the file: refused', () {
+      for (final hops in [
+        {'frontProfileIndex': 1},
+        {'landingProfileIndex': -1},
+      ]) {
+        final json = backupJson(
+          version: 2,
+          groups: [{'name': 'Г', ...hops}],
+          profiles: [{'groupIndex': 0, 'type': 'socks', 'beanJson': _socksBean}],
+        );
+        expect(() => parseBackup(json), throwsA(problem(BackupProblem.malformed)));
+      }
+      for (final hops in [[0, 1], ['0'], 0]) {
+        final json = backupJson(
+          groups: [{'name': 'Г'}],
+          profiles: [{'groupIndex': 0, 'type': 'chain', 'hops': hops, 'beanJson': '{"name":"x"}'}],
+        );
+        expect(() => parseBackup(json), throwsA(problem(BackupProblem.malformed)));
+      }
+    });
+
     test('the never-carried settings of a file are skipped and counted, never applied', () async {
       final plan = parseBackup(
         backupJson(
@@ -336,7 +513,7 @@ void main() {
     });
 
     test('a file of another format or version, malformed, or too large is refused, never with its words', () async {
-      expect(() => parseBackup(backupJson(version: 2)), throwsA(problem(BackupProblem.newerVersion)));
+      expect(() => parseBackup(backupJson(version: 3)), throwsA(problem(BackupProblem.newerVersion)));
       expect(() => parseBackup(backupJson(version: '1')), throwsA(problem(BackupProblem.malformed)));
       expect(
         () => parseBackup(jsonEncode({'format': 'other', 'version': 1})),

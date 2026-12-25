@@ -316,7 +316,7 @@ class _AddScreenState extends State<AddScreen> {
                     overline: strings.addFound(rows.length),
                     rows: [
                       for (final row in rows)
-                        NikoInfoRow(title: row.name, value: '${typeLabel(row.type)} · ${row.address}'),
+                        NikoInfoRow(title: row.name, value: '${typeLabel(row.type, strings)} · ${row.address}'),
                     ],
                   ),
                 const SizedBox(height: NikoSpace.s6),

@@ -13,6 +13,7 @@ import 'package:niko_desktop/daemon/release.dart';
 import 'package:niko_desktop/l10n/strings.dart';
 import 'package:niko_desktop/screens/faq_screen.dart';
 import 'package:niko_desktop/screens/group_dialog.dart';
+import 'package:niko_desktop/screens/profile_picker.dart';
 import 'package:niko_desktop/screens/share_dialog.dart';
 import 'package:niko_desktop/settings/settings_screen.dart';
 import 'package:niko_desktop/state/connection_controller.dart';
@@ -595,6 +596,8 @@ class MemoryDaemon implements Daemon {
       subscription: group.subscription,
       info: group.info,
       autoSelect: group.autoSelect,
+      frontProxy: group.frontProxy,
+      landingProxy: group.landingProxy,
     );
     final at = groupRows.indexWhere((g) => g.id == saved.id);
     groupRows = at < 0 ? [...groupRows, saved] : [...groupRows.take(at), saved, ...groupRows.skip(at + 1)];
@@ -3817,6 +3820,45 @@ void main() {
     await press('Настройки');
     await press('Автосмена способов');
     expect(daemon.settingsChanged.last, {'raycontrolAutoSwitch': false});
+  });
+
+  testWidgets('a group\'s proxies before and after its servers (API 24): picked, taken off, one deleted since', (tester) async {
+    await show(tester, brightness: Brightness.light, size: const Size(1040, 900), api: 24);
+    Future<void> settle() async {
+      for (var i = 0; i < 8; i++) {
+        await tester.pump();
+      }
+    }
+
+    Future<void> press(Finder finder) async {
+      await tester.ensureVisible(finder);
+      await tester.tap(finder);
+      await settle();
+    }
+
+    Finder offered(String text) => find.descendant(of: find.byType(ProfilePicker), matching: find.text(text));
+    daemon.groupRows = [
+      const GroupRow(id: 1, name: '', ungrouped: true, profiles: 3, autoSelect: false, frontProxy: 0, landingProxy: 99),
+    ];
+    daemon.profileRows = [
+      const ProfileRow(id: 4, groupId: 1, order: 1, type: 'naive', name: 'Хельсинки', address: '203.0.113.7:443'),
+      const ProfileRow(id: 5, groupId: 1, order: 2, type: 'socks', name: 'Рига', address: '192.0.2.9:1080'),
+      const ProfileRow(id: 6, groupId: 1, order: 3, type: 'chain', name: 'Обход', address: ''),
+    ];
+    await core(tester, ServicePhase.idle);
+    await press(find.text('Узлы').first);
+    await press(find.text('Настройки группы'));
+    expect(find.text('Профиль удалён'), findsOneWidget);
+    await press(find.text('Сначала через'));
+    expect(offered('Обход'), findsNothing, reason: 'one server, no chain');
+    await press(offered('Рига'));
+    await press(find.text('Выход через'));
+    expect(offered('Рига'), findsNothing, reason: 'the one before is it already');
+    await press(offered('Нет'));
+    await picture('group_hops_light');
+    await press(find.text('Сохранить'));
+    expect(find.byType(GroupDialog), findsNothing);
+    expect((daemon.groupRows.single.frontProxy, daemon.groupRows.single.landingProxy), (5, 0));
   });
 
   testWidgets('Узлы: a long list is searched and sorted; what does not answer and what repeats is deleted after a word; '

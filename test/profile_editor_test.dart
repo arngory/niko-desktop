@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,6 +8,7 @@ import 'package:niko_desktop/app.dart';
 import 'package:niko_desktop/daemon/daemon.dart';
 import 'package:niko_desktop/ui/fields.dart';
 import 'package:niko_desktop/screens/profile_editor.dart';
+import 'package:niko_desktop/screens/profile_picker.dart';
 import 'package:niko_desktop/state/connection_controller.dart';
 import 'package:niko_desktop/ui/controls.dart';
 
@@ -29,11 +31,11 @@ void main() {
     }
   }
 
-  Future<void> show(WidgetTester tester) async {
+  Future<void> show(WidgetTester tester, {int api = 24}) async {
     tester.view.physicalSize = const Size(960, 1800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    daemon = MemoryDaemon();
+    daemon = MemoryDaemon()..api = api;
     controller = ConnectionController(daemon: daemon, loadConfig: () async => '{}')..attach();
     addTearDown(controller.dispose);
     await tester.pumpWidget(
@@ -135,7 +137,7 @@ void main() {
       _ => null,
     };
     final fields = find.byWidgetPredicate((w) => fieldKey(w) != null);
-    for (final kind in ProfileKind.all.where((kind) => kind.form)) {
+    for (final kind in filledKinds) {
       await press(tester, find.text('Новый профиль'));
       await press(tester, find.text(kind.label));
       for (final fill in formFills[kind.label]!) {
@@ -159,7 +161,7 @@ void main() {
       expect((saved.id, saved.type), (0, kind.type), reason: kind.label);
       expect(bean(saved.beanJson), filledBean(kind).fields, reason: kind.label);
     }
-    expect(daemon.savedProfiles, hasLength(ProfileKind.all.where((kind) => kind.form).length));
+    expect(daemon.savedProfiles, hasLength(filledKinds.length));
   });
 
   testWidgets(
@@ -370,6 +372,69 @@ void main() {
     await type(tester, 'serverPorts', '443,5000-6000');
     await press(tester, find.text('Отмена'));
     expect(daemon.savedProfiles, hasLength(2));
+  });
+
+  testWidgets('a chain: its profiles picked one by one, moved and taken out, saved in their order; no chain and no '
+      'profile twice among those offered; not with a daemon before API 24', (tester) async {
+    await show(tester);
+    daemon.groupRows = [
+      const GroupRow(id: 1, name: '', ungrouped: true, profiles: 3),
+      const GroupRow(id: 2, name: 'Работа', profiles: 1),
+    ];
+    daemon.profileRows = [
+      const ProfileRow(id: 1, groupId: 1, order: 1, type: 'vmess', name: 'Хельсинки', address: '192.0.2.7:443'),
+      const ProfileRow(id: 2, groupId: 1, order: 2, type: 'shadowtls', name: 'Маска', address: '192.0.2.8:443'),
+      const ProfileRow(id: 3, groupId: 1, order: 3, type: 'chain', name: 'Старая', address: ''),
+      const ProfileRow(id: 4, groupId: 2, order: 1, type: 'ss', name: 'Офис', address: '192.0.2.9:443'),
+    ];
+    await nodes(tester);
+    expect(find.bySemanticsLabel('Изменить «Старая»'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('^Скопировать ссылку.*(Старая|Маска)')), findsNothing);
+
+    await press(tester, find.text('Новый профиль'));
+    await press(tester, find.text('Цепочка').last);
+    expect(find.text('Нужно хотя бы два профиля'), findsOneWidget);
+    await type(tester, 'name', 'Через маску');
+    Finder offered(String name) => find.descendant(of: find.byType(ProfilePicker), matching: find.text(name));
+    Future<void> add(String name) async {
+      await press(tester, find.text('Добавить профиль'));
+      expect(offered('Старая'), findsNothing, reason: 'a chain in a chain');
+      await press(tester, offered(name));
+      expect(find.byType(ProfilePicker), findsNothing);
+    }
+
+    await add('Офис');
+    await press(tester, find.text('Сохранить'));
+    expect(daemon.savedProfiles, isEmpty, reason: 'one profile is no chain');
+    await add('Маска');
+    await press(tester, find.text('Добавить профиль'));
+    expect(offered('Маска'), findsNothing, reason: 'there already');
+    await press(tester, offered('Хельсинки'));
+    expect([find.text('1. Офис'), find.text('2. Маска'), find.text('3. Хельсинки')], everyElement(findsOneWidget));
+    await press(tester, find.bySemanticsLabel('Поднять «Маска» выше'));
+    expect(find.bySemanticsLabel('Поднять «Маска» выше'), findsNothing, reason: 'the first');
+    await expectLater(find.byType(NikoApp), matchesGoldenFile('goldens/chain_editor.png'), skip: !Platform.isLinux);
+    await press(tester, find.bySemanticsLabel('Убрать «Хельсинки» из цепочки'));
+    await press(tester, find.text('Сохранить'));
+    expect((daemon.savedProfiles.single.type, daemon.savedProfiles.single.groupId), ('chain', 1));
+    expect(bean(daemon.savedProfiles.single.beanJson), {'name': 'Через маску', 'proxies': [2, 4]});
+
+    // a stored one, a profile of which was deleted since
+    daemon.profileBeans[3] = '{"name":"Старая","proxies":[1,99]}';
+    await press(tester, find.bySemanticsLabel('Изменить «Старая»'));
+    expect(find.text('1. Хельсинки'), findsOneWidget);
+    expect(find.text('2. Профиль удалён'), findsOneWidget);
+    await press(tester, find.text('Отмена'));
+  });
+
+  testWidgets('no chain and no ShadowTLS with a daemon before API 24', (tester) async {
+    await show(tester, api: 23);
+    daemon.groupRows = [const GroupRow(id: 1, name: '', ungrouped: true)];
+    await nodes(tester);
+    await press(tester, find.text('Новый профиль'));
+    expect(find.text('AnyTLS'), findsOneWidget);
+    expect(find.text('ShadowTLS'), findsNothing);
+    expect(find.text('Цепочка'), findsNothing);
   });
 
   test('Trojan-Go\'s layer turned off and on again is as it was; mieru\'s choices as a link has them', () {
