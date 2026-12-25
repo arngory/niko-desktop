@@ -1,7 +1,7 @@
 name: niko_desktop
 description: "Niko for the computer: the window. The core and Niko's logic run in the daemon (docs/design/desktop.md)."
 publish_to: 'none'
-version: 0.2.0+2
+version: 0.2.1+3
 
 environment:
   sdk: ^3.14.0
