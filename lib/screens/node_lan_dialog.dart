@@ -24,6 +24,11 @@ class NodeLanDialog extends StatefulWidget {
     required this.copy,
     required this.onClose,
     this.running = false,
+    this.home,
+    this.direct = false,
+    this.onDirect,
+    this.onTrust,
+    this.onForget,
   });
 
   final NodeRow node;
@@ -38,6 +43,13 @@ class NodeLanDialog extends StatefulWidget {
   /// The ports the daemon has, and their change: null once it has them, else its reason.
   final Future<String> Function() ports;
   final Future<String?> Function(String ports) savePorts;
+
+  /// The direct link in a trusted network, one setting and one list for every node: null where the daemon has none.
+  final HomeNetworks? home;
+  final bool direct;
+  final Future<String?> Function(bool on)? onDirect;
+  final Future<String?> Function(HomeNetwork network)? onTrust;
+  final Future<String?> Function(String key)? onForget;
   final Future<void> Function(String text) copy;
   final VoidCallback onClose;
 
@@ -52,6 +64,9 @@ class _NodeLanDialogState extends State<NodeLanDialog> {
   var _busy = false;
   var _error = '';
   String? _copied;
+
+  // the name typed for the network now; null: the one offered
+  String? _name;
 
   @override
   void initState() {
@@ -96,6 +111,66 @@ class _NodeLanDialogState extends State<NodeLanDialog> {
   Future<void> _copy(String host) async {
     await widget.copy(host);
     if (mounted) setState(() => _copied = host);
+  }
+
+  Widget _note(String text) => Padding(
+        padding: const EdgeInsets.fromLTRB(NikoSpace.s4, 0, NikoSpace.s4, NikoSpace.s2),
+        child: Text(text, style: NikoType.bodySm.style(NikoTheme.of(context).ink2)),
+      );
+
+  /// The direct link: its switch, the network now with what trusts it, and the trusted ones.
+  List<Widget> _direct(HomeNetworks home) {
+    final strings = widget.strings;
+    final trusted = home.key.isNotEmpty && home.trusted.any((n) => n.key == home.key);
+    final name = _name ?? strings.lanNetworkN(home.trusted.length + 1);
+    return [
+      const SizedBox(height: NikoSpace.s4),
+      NikoSection(
+        overline: strings.lanDirectTitle,
+        rows: [
+          NikoSwitchRow(
+            title: strings.lanDirect,
+            sub: strings.lanDirectSub,
+            lines: 2,
+            on: widget.direct,
+            enabled: !_busy,
+            onChanged: (on) => unawaited(_do(() => widget.onDirect!(on))),
+          ),
+          for (final network in home.trusted)
+            NikoLinkRow(
+              title: '\u2068${network.name}\u2069',
+              sub: network.key == home.key ? strings.lanTrustedNow : null,
+              value: strings.lanForget,
+              divider: true,
+              onPressed: () => unawaited(_do(() => widget.onForget!(network.key))),
+            ),
+          if (widget.direct && home.key.isNotEmpty && !trusted)
+            NikoLinkRow(
+              title: strings.lanTrust,
+              sub: strings.lanTrustSub,
+              lines: 2,
+              divider: true,
+              onPressed: () => unawaited(_do(
+                () => widget.onTrust!(HomeNetwork(key: home.key, name: name.trim())),
+                () => _name = null,
+              )),
+            ),
+        ],
+      ),
+      const SizedBox(height: NikoSpace.s2),
+      if (widget.direct) ...[
+        if (home.interface.isEmpty)
+          _note(strings.lanNoNetwork)
+        else if (home.key.isEmpty)
+          _note(strings.lanUnknownNetwork)
+        else if (trusted)
+          _note(home.active ? strings.lanDirectActive : strings.lanDirectIdle)
+        else ...[
+          _note(strings.lanNetworkNow(home.router)),
+          NikoField(label: strings.lanNetworkName, value: name, onChanged: (value) => setState(() => _name = value)),
+        ],
+      ],
+    ];
   }
 
   @override
@@ -174,6 +249,7 @@ class _NodeLanDialogState extends State<NodeLanDialog> {
               NikoBanner(icon: NikoIcons.copy, title: strings.lanCopied(host)),
             ],
           ],
+          if (widget.home case final home?) ..._direct(home),
           if (kept != null) ...[
             const SizedBox(height: NikoSpace.s4),
             NikoField(

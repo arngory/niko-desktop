@@ -276,8 +276,32 @@ class NikoStrings {
       ? 'Через узел: до $mbps Мбит/с на все ваши устройства вместе.'
       : 'Through the node: up to $mbps Mbit/s for all your devices together.';
   String get lanRelayOff => _ru
-      ? 'Узел не передаёт данные между вашими устройствами, а напрямую компьютер с ними пока не соединяется.'
-      : 'The node carries nothing between your devices, and a computer does not link to them directly yet.';
+      ? 'Узел не передаёт данные между вашими устройствами.'
+      : 'The node carries nothing between your devices.';
+  String get lanDirectTitle => _ru ? 'Без узла, в домашней сети' : 'Without the node, at home';
+  String get lanDirect => _ru ? 'Напрямую в доверенной сети' : 'Directly in a trusted network';
+  String get lanDirectSub => _ru
+      ? 'Устройства в одной сети находят друг друга без узла'
+      : 'Devices in one network find each other without the node';
+  String get lanDirectActive => _ru
+      ? 'Вы в доверенной сети: Niko ищет в ней ваши устройства.'
+      : 'You are in a trusted network: Niko looks for your devices in it.';
+  String get lanDirectIdle => _ru
+      ? 'Вы в доверенной сети. Поиск начнётся, когда Niko подключён, а этот компьютер показан на узле.'
+      : 'You are in a trusted network. The search begins once Niko is connected and this computer is shown on the node.';
+  String get lanNoNetwork => _ru ? 'Сейчас компьютер не подключён к сети.' : 'This computer is in no network now.';
+  String get lanUnknownNetwork => _ru
+      ? 'Эту сеть нельзя надёжно отличить от других, поэтому доверять ей нельзя: у неё нет обычного домашнего роутера.'
+      : 'This network cannot be told from others for certain, so it cannot be trusted: it has no usual home router.';
+  String lanNetworkNow(String router) => _ru ? 'Сеть сейчас: роутер $router' : 'The network now: router $router';
+  String lanNetworkN(int n) => _ru ? 'Домашняя сеть${n > 1 ? ' $n' : ''}' : 'Home network${n > 1 ? ' $n' : ''}';
+  String get lanNetworkName => _ru ? 'Название сети' : 'The network\'s name';
+  String get lanTrust => _ru ? 'Доверять этой сети' : 'Trust this network';
+  String get lanTrustSub => _ru
+      ? 'Только своей домашней: в ней видно, что здесь есть устройства Niko'
+      : 'Only your own at home: others in it can see that there are Niko devices here';
+  String get lanTrustedNow => _ru ? 'Вы сейчас в ней' : 'You are in it now';
+  String get lanForget => _ru ? 'Забыть' : 'Forget';
   String get lanShow => _ru ? 'Показывать этот компьютер' : 'Show this computer';
   String get lanShowSub => _ru ? 'Только моим устройствам на этом узле' : 'Only to my devices on this node';
   String lanDevices(int count) => _ru ? 'Мои устройства · $count' : 'My devices · $count';

@@ -450,6 +450,31 @@ class MemoryDaemon implements Daemon {
     lanChoices.add((id, show));
   }
 
+  /// The trusted networks and the one now; a change of them is told as the daemon does (SETTINGS).
+  HomeNetworks home = const HomeNetworks();
+
+  void homeIs(HomeNetworks now) {
+    home = now;
+    _changed(StoreKind.settings, const []);
+  }
+
+  HomeNetworks _trusting(List<HomeNetwork> trusted) => HomeNetworks(
+      trusted: trusted, interface: home.interface, router: home.router, key: home.key,
+      active: trusted.any((n) => n.key == home.key));
+
+  @override
+  Future<HomeNetworks> homeNetworks() async => home;
+
+  @override
+  Future<void> trustNetwork(HomeNetwork network) async {
+    if (refused.contains('trust')) throw GrpcError.failedPrecondition('this computer has left that network');
+    homeIs(_trusting([...home.trusted, network]));
+  }
+
+  @override
+  Future<void> forgetNetwork(String key) async =>
+      homeIs(_trusting([for (final n in home.trusted) if (n.key != key) n]));
+
   @override
   Future<void> deleteNode(String id) async {
     nodesDeleted.add(id);
@@ -2314,6 +2339,73 @@ void main() {
     await tester.tap(find.text('Показывать этот компьютер'));
     await settle();
     expect(daemon.lanChoices, hasLength(2));
+  });
+
+  testWidgets('Узлы: the direct link in a trusted home network', (tester) async {
+    await show(tester, brightness: Brightness.light, api: 28);
+    await core(tester, ServicePhase.idle);
+    Future<void> settle() async {
+      for (var i = 0; i < 10; i++) {
+        await tester.pump();
+      }
+    }
+
+    Future<void> tap(String text) async {
+      await tester.ensureVisible(find.text(text));
+      await settle();
+      await tester.tap(find.text(text));
+      await settle();
+    }
+
+    daemon.settingValues['lanDirect'] = false;
+    daemon.home = const HomeNetworks(interface: 'eth0', router: '192.168.1.1', key: 'g1:home');
+    daemon.groupRows = [const GroupRow(id: 5, name: 'Домашний узел', profiles: 1, nodeId: 'n1')];
+    daemon.nodeRows = const [
+      NodeRow(
+          id: 'n1', host: '203.0.113.7', name: 'Домашний узел', groupId: 5, profiles: 1, subscription: true,
+          updated: 1790000000, lan: NodeLan(offered: true, ready: true, show: true, listed: true)),
+    ];
+    daemon.storeEvents.add(const StoreChange(revision: 99, reset: true));
+    await settle();
+    await tester.tap(find.text('Узлы'));
+    await settle();
+    await tap('Локальная сеть');
+    expect(find.text('Доверять этой сети'), findsNothing, reason: 'the link is off');
+
+    await tap('Напрямую в доверенной сети');
+    expect(daemon.settingsChanged.last, {'lanDirect': true});
+    expect(find.textContaining('192.168.1.1'), findsOneWidget);
+    await picture('node_lan_direct_light');
+
+    // left meanwhile: the daemon's word, and nothing trusted
+    daemon.refused.add('trust');
+    await tap('Доверять этой сети');
+    expect(find.textContaining('has left that network'), findsOneWidget);
+    daemon.refused.clear();
+    await tester.enterText(find.byType(EditableText).first, ' Квартира ');
+    await settle();
+    await tap('Доверять этой сети');
+    expect(daemon.home.trusted.single.name, 'Квартира');
+    expect(find.text('Доверять этой сети'), findsNothing);
+    expect(find.textContaining('Niko ищет'), findsOneWidget);
+    await picture('node_lan_trusted_light');
+
+    // moved: another network, one that cannot be known, none
+    final trusted = daemon.home.trusted;
+    daemon.homeIs(HomeNetworks(trusted: trusted, interface: 'eth0', router: '192.168.1.1', key: 'g1:cafe'));
+    await settle();
+    expect(find.text('Доверять этой сети'), findsOneWidget);
+    expect(find.textContaining('Niko ищет'), findsNothing);
+    daemon.homeIs(HomeNetworks(trusted: trusted, interface: 'ppp0'));
+    await settle();
+    expect(find.textContaining('нельзя надёжно отличить'), findsOneWidget);
+    expect(find.text('Доверять этой сети'), findsNothing);
+    daemon.homeIs(HomeNetworks(trusted: trusted));
+    await settle();
+    expect(find.textContaining('не подключён к сети'), findsOneWidget);
+
+    await tap('Забыть');
+    expect(daemon.home.trusted, isEmpty);
   });
 
   testWidgets("Узлы: the check of a node's channel, asked for after a word of who sees it", (tester) async {

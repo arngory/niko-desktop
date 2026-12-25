@@ -219,6 +219,7 @@ class ProfilesFeed extends ChangeNotifier {
           }
         }
       }
+      if ((all || change.kind == StoreKind.settings) && lanNode != null) await _readHome(daemon);
       loaded = true;
       // rules that were not read are said, not taken for none; the traffic, told every few seconds, says nothing of an
       // error shown
@@ -302,8 +303,37 @@ class ProfilesFeed extends ChangeNotifier {
 
   void openLan(String? id) {
     lanNode = id;
+    home = null;
     if (!_disposed) notifyListeners();
+    final daemon = _link.daemon;
+    if (id == null || daemon == null) return;
+    _reading = _reading.then((_) async {
+      try {
+        await _readHome(daemon);
+      } catch (e) {
+        error = daemonError(e);
+      }
+      if (!_disposed) notifyListeners();
+    });
   }
+
+  /// The daemon's API with the direct link of the user's devices in a trusted network.
+  static const directApi = 28;
+
+  /// The trusted networks and the one now, read while [lanNode] is open; null: not read, or an older daemon.
+  HomeNetworks? home;
+  bool lanDirect = false;
+
+  Future<void> _readHome(Daemon daemon) async {
+    if (_link.nikoApi < directApi) return;
+    final read = await daemon.homeNetworks();
+    lanDirect = (await daemon.settings())['lanDirect'] == true;
+    if (lanNode != null) home = read;
+  }
+
+  Future<String?> linkDirectly({required bool on}) => _told((daemon) => daemon.updateSettings({'lanDirect': on}));
+  Future<String?> trustNetwork(HomeNetwork network) => _told((daemon) => daemon.trustNetwork(network));
+  Future<String?> forgetNetwork(String key) => _told((daemon) => daemon.forgetNetwork(key));
 
   /// Shows this computer on the node's network or hides it: null once the daemon has the choice, else its reason. What
   /// the node says to it comes with the node's next state (Change NODES).

@@ -14,6 +14,7 @@ $install = Join-Path $env:ProgramFiles 'Niko'
 $state = Join-Path $env:ProgramData 'Niko'
 $key = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Niko'
 $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+$rule = 'Niko: devices in a home network'
 $temp = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { $env:TEMP }
 
 function Install($name) {
@@ -31,6 +32,15 @@ function Test-Installed($name) {
   if (Test-Path "$install.old") { throw "the version before stayed ($name)" }
   if (Test-Path "$install.unfinished") { throw "the mark of an unfinished installation stayed ($name)" }
   if ((Get-Service niko-daemon).Status -ne 'Running') { throw "the service does not run ($name)" }
+  # one rule for the service, however often it was installed over itself, and for link-local addresses alone
+  $rules = @(Get-NetFirewallRule -DisplayName $rule -ErrorAction SilentlyContinue)
+  if ($rules.Count -ne 1) { throw "$($rules.Count) firewall rules ($name)" }
+  $program = ($rules[0] | Get-NetFirewallApplicationFilter).Program
+  $from = ($rules[0] | Get-NetFirewallAddressFilter).RemoteAddress
+  if ($rules[0].Direction -ne 'Inbound' -or $rules[0].Action -ne 'Allow' -or $rules[0].Enabled -ne 'True' -or
+    $program -ne "$install\resources\daemon\niko-daemon.exe" -or "$from" -notmatch '^fe80::/(10|ffc0::)$') {
+    throw "the firewall rule is another: $($rules[0].Direction) $($rules[0].Action) '$program' from '$from' ($name)"
+  }
   $out = Join-Path $temp 'setup-check.out'
   $err = Join-Path $temp 'setup-check.err'
   $check = Start-Process -FilePath "$install\niko.exe" -ArgumentList '--check-daemon' -Wait -PassThru `
@@ -66,6 +76,7 @@ function Uninstall($name, $arguments) {
   if (Test-Path $install) { Get-ChildItem -Recurse $install | Write-Host; throw "files stayed ($name)" }
   if (Test-Path $key) { throw "still in the list of programs ($name)" }
   if (Get-Service niko-daemon -ErrorAction SilentlyContinue) { throw "the service stayed ($name)" }
+  if (Get-NetFirewallRule -DisplayName $rule -ErrorAction SilentlyContinue) { throw "the firewall rule stayed ($name)" }
   if (Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Niko.lnk") { throw "the menu entry stayed ($name)" }
 }
 
