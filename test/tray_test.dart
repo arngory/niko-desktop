@@ -1,3 +1,4 @@
+import 'dart:convert' show utf8;
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -13,6 +14,7 @@ import 'package:niko_desktop/settings/setting_values.dart';
 import 'package:niko_desktop/settings/settings_screen.dart';
 import 'package:niko_desktop/state/connection_controller.dart';
 import 'package:niko_desktop/state/tray_controller.dart';
+import 'package:niko_desktop/state/tray_profiles.dart';
 import 'package:niko_desktop/state/window_settings.dart';
 import 'package:niko_desktop/theme/niko_theme.dart';
 import 'package:niko_desktop/ui/fields.dart';
@@ -126,6 +128,8 @@ void main() {
         'toggleEnabled': true,
         'show': 'Show window',
         'quit': 'Quit',
+        'profiles': '',
+        'items': <Object?>[],
       });
 
       await core(ServicePhase.starting);
@@ -149,6 +153,80 @@ void main() {
       tray.refresh();
       await settle();
       expect(runner.tray['mode'], '');
+    });
+
+    test("its menu offers the profiles of the selected one's group, and follows the store", () async {
+      ProfileRow row(int id, String name, {int group = 1}) =>
+          ProfileRow(id: id, groupId: group, order: id, type: 'socks', name: name, address: '192.0.2.$id:1080');
+      List<(Object?, Object?)> shown() => [
+            for (final item in runner.tray['items'] as List) ((item as Map)['name'], item['checked']),
+          ];
+      Future<void> reset() async {
+        daemon.storeEvents.add(const StoreChange(revision: 90, reset: true));
+        await settle();
+      }
+
+      daemon.profileRows = [row(5, 'Old'), row(9, 'New\nline'), row(11, ''), row(12, 'another group', group: 2)];
+      daemon.selectedId = 5;
+      await reset();
+      expect(runner.tray['profiles'], 'Profile');
+      expect(shown(), [('Old', true), ('New line', false), ('192.0.2.11:1080', false)]);
+
+      // while off: selected, nothing connected
+      await runner.send('trayProfile', 9);
+      await settle();
+      expect(daemon.selectedId, 9);
+      expect(daemon.connected, isEmpty);
+      expect(shown()[1], ('New line', true));
+
+      // while on: the connection goes over to it
+      daemon.connection = const Connected(running: true, profileId: 9, name: 'New', mode: 'proxy');
+      await core(ServicePhase.started);
+      await runner.send('trayProfile', 5);
+      await settle();
+      expect(daemon.selectedId, 5);
+      expect(daemon.connected, hasLength(1));
+
+      // selected in another window, and the menu has not read it yet: the choice holds all the same
+      daemon.selectedId = 9;
+      await runner.send('trayProfile', 5);
+      await settle();
+      expect(daemon.selectedId, 5);
+
+      // one the menu does not have, or no id at all
+      await runner.send('trayProfile', 12);
+      await runner.send('trayProfile', 'x');
+      await settle();
+      expect(daemon.selectedId, 5);
+
+      // a long list: a menu's worth, the selected one in it
+      daemon.profileRows = [for (var i = 1; i <= 30; i++) row(i, 'p$i')];
+      daemon.selectedId = 28;
+      await reset();
+      expect(shown(), hasLength(TrayProfiles.limit));
+      expect(shown().last, ('p28', true));
+
+      daemon.selectedId = 0;
+      await reset();
+      expect(runner.tray["profiles"], isEmpty);
+      expect(shown(), isEmpty);
+    });
+
+    test('a name of any length or make fits what the runners take', () async {
+      expect(trayName('Home'), 'Home');
+      expect(trayName('я' * 60), 'я' * 60);
+      expect(trayName('я' * 61), '${'я' * 60}…');
+      for (final name in ['e${'\u0301' * 5000}', 'ab${'\u0301' * 5000}', '👩‍👩‍👧' * 500, '\ud800' * 500]) {
+        expect(utf8.encode(trayName(name)).length, lessThan(410));
+      }
+      expect(trayName('ab${'\u0301' * 5000}'), 'a…');
+
+      // the profile that is on has such a name: its state is shown all the same
+      daemon.connection = Connected(running: true, profileId: 3, name: 'e${'\u0301' * 5000}', mode: 'proxy');
+      await core(ServicePhase.started);
+      expect(runner.tray['state'], 'on');
+      expect(utf8.encode(runner.tray['tooltip']! as String).length, lessThan(1024));
+      expect(utf8.encode(runner.tray['header']! as String).length, lessThan(1024));
     });
 
     test('the same view is not sent twice', () async {

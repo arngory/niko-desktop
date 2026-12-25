@@ -46,9 +46,9 @@ class ProfileKind {
     ProfileKind('http', 'HTTP'),
     ProfileKind('naive', 'naive'),
     ProfileKind('anytls', 'AnyTLS'),
-    ProfileKind('trojan-go', 'Trojan-Go', form: false),
-    ProfileKind('mieru', 'Mieru', form: false),
-    ProfileKind('ssh', 'SSH', form: false),
+    ProfileKind('trojan-go', 'Trojan-Go'),
+    ProfileKind('mieru', 'Mieru'),
+    ProfileKind('ssh', 'SSH'),
   ];
 }
 
@@ -87,12 +87,53 @@ class ProfileBean {
   /// The JSON as the editor shows it: indented, a field a line.
   String get pretty => const JsonEncoder.withIndent('  ').convert(fields);
 
-  String text(String key) => switch (fields[key]) {
-    null => '',
-    final value => '$value',
+  /// Trojan-Go's layer of Shadowsocks is one field of its bean, `encryption`: "none" or "ss;METHOD:PASSWORD". The form
+  /// has its parts under keys of their own, no fields of the bean.
+  static const ssMethod = 'encryption.method', ssPassword = 'encryption.password';
+
+  (String, String)? get _shadowsocks {
+    if (fields['encryption'] case final String spec when type == 'trojan-go' && spec.trim().startsWith('ss;')) {
+      final parts = spec.trim().substring(3);
+      final colon = parts.indexOf(':');
+      return colon < 0 ? (parts, '') : (parts.substring(0, colon), parts.substring(colon + 1));
+    }
+    return null;
+  }
+
+  bool get hasShadowsocks => _shadowsocks != null;
+
+  void _setShadowsocks(String method, String password) => fields['encryption'] = 'ss;$method:$password';
+
+  /// The layer that was turned off here, for a switch turned on again.
+  (String, String)? _shadowsocksOff;
+
+  /// The layer on, as it was before it was off, else with the method Trojan-Go takes for none named; or off.
+  void setShadowsocks(bool on) {
+    if (!on) {
+      _shadowsocksOff = _shadowsocks ?? _shadowsocksOff;
+      fields['encryption'] = 'none';
+    } else if (!hasShadowsocks) {
+      final (method, password) = _shadowsocksOff ?? ('AES-128-GCM', '');
+      _setShadowsocks(method, password);
+    }
+  }
+
+  String text(String key) => switch (key) {
+    ssMethod => _shadowsocks?.$1 ?? '',
+    ssPassword => _shadowsocks?.$2 ?? '',
+    _ => switch (fields[key]) {
+      null => '',
+      final value => '$value',
+    },
   };
 
   void setText(String key, String value) {
+    if (key == ssMethod || key == ssPassword) {
+      final (method, password) = _shadowsocks ?? ('', '');
+      // a colon ends the method: one in it would move the rest into the password
+      key == ssMethod ? _setShadowsocks(value.replaceAll(':', ''), password) : _setShadowsocks(method, value);
+      return;
+    }
     if (value.isEmpty && !fields.containsKey(key)) return;
     fields[key] = value;
   }
@@ -110,6 +151,13 @@ class ProfileBean {
 
   /// One of a choice's values (a string's or a number's).
   void choose(String key, Object value) => fields[key] = value;
+
+  /// mieru's choice [key] as the form's: a link has "MULTIPLEXING_HIGH" or "no-wait" where the form has "high" and
+  /// "no_wait"; empty: mieru's own, which a link may name "MULTIPLEXING_DEFAULT".
+  String mieru(String key) {
+    final value = text(key).trim().replaceFirst(RegExp('^(MULTIPLEXING|HANDSHAKE)_'), '').toLowerCase().replaceAll('-', '_');
+    return value == 'default' ? '' : value;
+  }
 }
 
 /// What the editor opens: a stored profile ([id], its type and bean as NikoService.GetProfile gave them), or a new one
@@ -250,6 +298,17 @@ class _ProfileEditorState extends State<ProfileEditor> {
     onChanged: (value) => setState(() => _bean.setNumber(key, value)),
   );
 
+  /// A field of several lines, not in dots: a key as it stands in its file.
+  Widget _lines(String key, String label) => NikoField(
+    key: ValueKey('field-$key'),
+    label: label,
+    value: _text(key),
+    input: FieldInput.lines,
+    lines: 4,
+    mono: true,
+    onChanged: (value) => setState(() => _bean.setText(key, value)),
+  );
+
   Widget _switch(String key, String title, {bool divider = false}) => NikoSwitchRow(
     key: ValueKey('field-$key'),
     title: title,
@@ -266,11 +325,12 @@ class _ProfileEditorState extends State<ProfileEditor> {
     T fallback, {
     double cell = 104,
     bool divider = false,
+    T? value,
   }) => NikoChoiceRow<T>(
     key: ValueKey('field-$key'),
     title: title,
     choices: choices,
-    value: switch (_bean.fields[key]) {
+    value: value ?? switch (_bean.fields[key]) {
       final T value => value,
       _ => fallback,
     },
@@ -488,6 +548,107 @@ class _ProfileEditorState extends State<ProfileEditor> {
           ...top,
           ..._part(colors, null, [_field('password', s.profilePassword, secret: true)]),
           ...tls(alpn: true, fingerprint: true),
+        ];
+      case 'trojan-go':
+        final ws = _text('type') == 'ws';
+        return [
+          ...top,
+          ..._part(colors, null, [_field('password', s.profilePassword, secret: true)], [
+            _switch('mux', s.profileMux),
+          ]),
+          ...tls(),
+          ..._part(
+            colors,
+            s.profileTransport,
+            const [],
+            [
+              // the bean's own default, "original", is no transport too
+              _choice<String>('type', s.profileTrojanGoNetwork, [('none', s.profileNone), ('ws', 'WebSocket')], 'none',
+                  value: ws ? 'ws' : 'none'),
+            ],
+          ),
+          if (ws) ..._part(colors, null, [_field('host', s.profileHost), _field('path', s.profilePath)]),
+          ..._part(colors, 'Shadowsocks', const [], [
+            NikoSwitchRow(
+              key: const ValueKey('field-encryption'),
+              title: s.profileTrojanGoSs,
+              on: _bean.hasShadowsocks,
+              onChanged: (on) => setState(() => _bean.setShadowsocks(on)),
+            ),
+          ]),
+          if (_bean.hasShadowsocks)
+            ..._part(colors, null, [
+              _field(ProfileBean.ssMethod, s.profileMethod),
+              _field(ProfileBean.ssPassword, s.profilePassword, secret: true),
+            ]),
+        ];
+      case 'mieru':
+        final udp = _text('protocol').toUpperCase() == 'UDP';
+        return [
+          ...top,
+          ..._part(
+            colors,
+            null,
+            [
+              _field('username', s.profileUser),
+              _field('password', s.profilePassword, secret: true),
+              // of UDP alone: the core gives TCP none
+              if (udp) _number('mtu', 'MTU'),
+              _field('trafficPattern', s.profileMieruPattern),
+            ],
+            [
+              _choice<String>('protocol', s.profileProtocol, [('TCP', 'TCP'), ('UDP', 'UDP')], 'TCP',
+                  value: udp ? 'UDP' : 'TCP'),
+              _choice<String>(
+                'multiplexing',
+                s.profileMieruMultiplexing,
+                [
+                  ('', s.profileMieruDefault),
+                  ('off', s.profileMieruOff),
+                  ('low', s.profileMieruLow),
+                  ('middle', s.profileMieruMiddle),
+                  ('high', s.profileMieruHigh),
+                ],
+                '',
+                value: _bean.mieru('multiplexing'),
+                cell: 96,
+                divider: true,
+              ),
+              _choice<String>(
+                'handshakeMode',
+                s.profileMieruHandshake,
+                [('', s.profileMieruDefault), ('standard', s.profileMieruStandard), ('no_wait', s.profileMieruNoWait)],
+                '',
+                value: _bean.mieru('handshakeMode'),
+                divider: true,
+              ),
+            ],
+          ),
+        ];
+      case 'ssh':
+        final auth = switch (_bean.fields['authType']) {
+          final int auth => auth,
+          _ => 1,
+        };
+        return [
+          ...top,
+          ..._part(colors, null, [_field('username', s.profileUser)]),
+          // the choice first, what it opens under it; the other one's secret stays in the bean as it was
+          ..._part(colors, s.profileAuth, const [], [
+            _choice<int>('authType', s.profileAuthBy, [
+              (0, s.profileNone),
+              (1, s.profilePassword),
+              (2, s.profileAuthKey),
+            ], 1),
+          ]),
+          ..._part(colors, null, [
+            if (auth == 1) _field('password', s.profilePassword, secret: true),
+            if (auth == 2) ...[
+              _lines('privateKey', s.profilePrivateKey),
+              _field('privateKeyPassphrase', s.profileKeyPassphrase, secret: true),
+            ],
+            _lines('publicKey', s.profileSshHostKey),
+          ]),
         ];
     }
     return top;

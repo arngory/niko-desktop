@@ -17,6 +17,7 @@ import '../ui/icons.dart';
 import '../ui/pressable.dart';
 import '../ui/snackbar.dart';
 import 'group_dialog.dart';
+import 'node_check_dialog.dart';
 import 'node_rules.dart';
 import 'share_dialog.dart';
 
@@ -168,6 +169,7 @@ class NodesScreen extends StatelessWidget {
               strings: strings,
               onUpdate: () => feed.refreshNode(group.nodeId),
               onDelete: () => feed.deleteNode(group.nodeId),
+              onCheck: feed.checkable ? () => feed.openCheck(feed.nodeOfGroup(group.id)) : null,
               onAdmin: onAdmin == null ? null : () => onAdmin!(feed.nodeOfGroup(group.id)!),
             ),
             if (settings case final settings?)
@@ -199,6 +201,10 @@ class NodesScreen extends StatelessWidget {
           if (linked && !feed.shownIsNode && (feed.unanswering.isNotEmpty || feed.repeated.isNotEmpty)) ...[
             const SizedBox(height: NikoSpace.s2),
             _CleanBar(key: ValueKey('clean-${feed.groupId}'), feed: feed, strings: strings),
+          ],
+          if (linked && feed.profiles.any((p) => p.up + p.down > 0)) ...[
+            const SizedBox(height: NikoSpace.s2),
+            _TrafficBar(feed: feed, strings: strings),
           ],
           if (linked && feed.profiles.length >= _searchFrom) ...[
             const SizedBox(height: NikoSpace.s3),
@@ -305,6 +311,23 @@ class NodesScreen extends StatelessWidget {
         children: [layout, GroupDialog(key: ValueKey('group-${form.id}'), feed: feed, group: form, strings: strings)],
       );
     }
+    if (feed.checkedNode case final node? when linked) {
+      return Stack(
+        children: [
+          layout,
+          NodeCheckDialog(
+            key: ValueKey('check-${node.id}'),
+            name: node.name,
+            host: node.host,
+            profiles: {for (final p in feed.profiles) p.id: p.name},
+            strings: strings,
+            check: () => feed.checkNode(node),
+            copy: copyText,
+            onClose: () => feed.openCheck(null),
+          ),
+        ],
+      );
+    }
     final sharing = feed.sharing;
     if (sharing == null) return layout;
     return Stack(
@@ -315,6 +338,7 @@ class NodesScreen extends StatelessWidget {
           name: sharing.name,
           strings: strings,
           load: () => feed.linkOf(sharing),
+          loadConfig: feed.exportsConfig ? () => feed.configOf(sharing) : null,
           copy: copyText,
           onClose: feed.closeShare,
         ),
@@ -374,6 +398,7 @@ class NodeCard extends StatefulWidget {
     required this.onUpdate,
     required this.onDelete,
     this.onAdmin,
+    this.onCheck,
   });
 
   final NodeRow node;
@@ -381,6 +406,9 @@ class NodeCard extends StatefulWidget {
   final VoidCallback onUpdate;
   final VoidCallback onDelete;
   final VoidCallback? onAdmin;
+
+  /// Opens the check of its channel; null with a daemon that has none.
+  final VoidCallback? onCheck;
 
   @override
   State<NodeCard> createState() => _NodeCardState();
@@ -427,6 +455,8 @@ class _NodeCardState extends State<NodeCard> {
               label: node.updating ? strings.subscriptionUpdating : strings.subscriptionUpdate,
               onPressed: node.updating || node.refused || node.unreadable || !node.subscription ? null : widget.onUpdate,
             ),
+            if (widget.onCheck != null && !node.unreadable)
+              NikoTonalButton(label: strings.nodeCheck, onPressed: widget.onCheck),
             if (node.admin && !node.unreadable && widget.onAdmin != null)
               NikoTonalButton(label: strings.nodeManage, onPressed: widget.onAdmin),
             NikoGhostButton(label: strings.nodeDelete, onPressed: () => setState(() => _confirming = true)),
@@ -704,10 +734,17 @@ class _ProfileRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = NikoTheme.of(context);
     final strings = NikoStrings.of(Localizations.localeOf(context));
+    final traffic = profile.up + profile.down > 0 ? formatTraffic(profile.up, profile.down) : '';
     final body = Semantics(
       inMutuallyExclusiveGroup: true,
       checked: selected,
-      label: [profile.name, typeLabel(profile.type), profile.address, if (note.isNotEmpty) note].join(', '),
+      label: [
+        profile.name,
+        typeLabel(profile.type),
+        profile.address,
+        if (traffic.isNotEmpty) traffic,
+        if (note.isNotEmpty) note,
+      ].join(', '),
       excludeSemantics: true,
       child: NikoPressable(
         radius: 0,
@@ -732,14 +769,30 @@ class _ProfileRow extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             style: NikoType.body.style(colors.ink, weight: selected ? FontWeight.w600 : null)),
                         const SizedBox(height: 2),
-                        Row(
+                        // the traffic goes under the address where the two do not fit in a line
+                        Wrap(
+                          spacing: NikoSpace.s3,
+                          runSpacing: 2,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            NikoTag(typeLabel(profile.type)),
-                            const SizedBox(width: NikoSpace.s2),
-                            Flexible(
-                              child: Text(profile.address,
-                                  maxLines: 1, overflow: TextOverflow.ellipsis, style: NikoType.code.style(colors.ink2)),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                NikoTag(typeLabel(profile.type)),
+                                const SizedBox(width: NikoSpace.s2),
+                                Flexible(
+                                  child: Text(profile.address,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: NikoType.code.style(colors.ink2)),
+                                ),
+                              ],
                             ),
+                            if (traffic.isNotEmpty)
+                              Text(traffic,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: NikoType.bodySm.style(colors.ink2)),
                           ],
                         ),
                         if (note.isNotEmpty) ...[
@@ -881,6 +934,34 @@ class _FindBar extends StatelessWidget {
           ),
         ],
       );
+}
+
+/// What the group's profiles carried in all, and its reset.
+class _TrafficBar extends StatelessWidget {
+  const _TrafficBar({required this.feed, required this.strings});
+
+  final ProfilesFeed feed;
+  final NikoStrings strings;
+
+  @override
+  Widget build(BuildContext context) {
+    final up = feed.profiles.fold(0, (sum, p) => sum + p.up);
+    final down = feed.profiles.fold(0, (sum, p) => sum + p.down);
+    return Row(
+      children: [
+        Flexible(
+          child: Text(
+            strings.groupTraffic(formatTraffic(up, down)),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: NikoType.bodySm.style(NikoTheme.of(context).ink2),
+          ),
+        ),
+        const SizedBox(width: NikoSpace.s2),
+        NikoGhostButton(label: strings.groupTrafficClear, onPressed: () => unawaited(feed.clearTraffic())),
+      ],
+    );
+  }
 }
 
 /// Deletes the profiles that do not answer, or the repeated ones, after a word.

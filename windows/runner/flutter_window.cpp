@@ -25,6 +25,9 @@ constexpr UINT kTrayIconId = 1;
 constexpr UINT kMenuToggle = 1;
 constexpr UINT kMenuShow = 2;
 constexpr UINT kMenuQuit = 3;
+// the profiles of the menu, by their place
+constexpr UINT kMenuFirstProfile = 100;
+constexpr size_t kMaxProfiles = 64;
 
 // A text of the window's: its words and a profile's name, never long.
 constexpr size_t kMaxText = 1024;
@@ -122,6 +125,30 @@ bool MapBool(const flutter::EncodableMap& map, const char* key, bool* out) {
   return true;
 }
 
+bool MapInt(const flutter::EncodableMap& map, const char* key, int64_t* out) {
+  const auto it = map.find(flutter::EncodableValue(key));
+  if (it == map.end()) return false;
+  // the codec sends a small number as 32 bits
+  if (const auto* narrow = std::get_if<int32_t>(&it->second)) {
+    *out = *narrow;
+    return true;
+  }
+  const auto* value = std::get_if<int64_t>(&it->second);
+  if (value == nullptr) return false;
+  *out = *value;
+  return true;
+}
+
+// A menu's ampersand marks the letter after it as a key, unless doubled.
+std::wstring EscapeMenu(const std::wstring& text) {
+  std::wstring out;
+  for (const wchar_t c : text) {
+    out += c;
+    if (c == L'&') out += c;
+  }
+  return out;
+}
+
 NOTIFYICONDATAW TrayData(HWND hwnd) {
   NOTIFYICONDATAW data = {};
   data.cbSize = sizeof(data);
@@ -187,8 +214,27 @@ bool FlutterWindow::OnCreate() {
               !MapString(*map, "toggle", &content.toggle) ||
               !MapBool(*map, "toggleEnabled", &content.toggle_enabled) ||
               !MapString(*map, "show", &content.show) ||
-              !MapString(*map, "quit", &content.quit)) {
+              !MapString(*map, "quit", &content.quit) ||
+              !MapString(*map, "profiles", &content.profiles)) {
             result->Error("invalid_args", "expected the tray's view");
+            return;
+          }
+          const auto items = map->find(flutter::EncodableValue("items"));
+          const auto* list =
+              items == map->end()
+                  ? nullptr
+                  : std::get_if<flutter::EncodableList>(&items->second);
+          bool listed = list != nullptr && list->size() <= kMaxProfiles;
+          for (size_t i = 0; listed && i < list->size(); i++) {
+            const auto* item = std::get_if<flutter::EncodableMap>(&(*list)[i]);
+            TrayProfile profile;
+            listed = item != nullptr && MapInt(*item, "id", &profile.id) &&
+                     MapString(*item, "name", &profile.name) &&
+                     MapBool(*item, "checked", &profile.checked);
+            if (listed) content.items.push_back(std::move(profile));
+          }
+          if (!listed) {
+            result->Error("invalid_args", "expected the tray's profiles");
             return;
           }
           tray_ = std::move(content);
@@ -437,7 +483,7 @@ void FlutterWindow::ShowFromTray(HWND hwnd) {
 void FlutterWindow::ShowTrayMenu(HWND hwnd) {
   HMENU menu = ::CreatePopupMenu();
   if (menu == nullptr) return;
-  ::AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, tray_.header.c_str());
+  ::AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, EscapeMenu(tray_.header).c_str());
   if (!tray_.mode.empty()) {
     ::AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, tray_.mode.c_str());
   }
@@ -445,6 +491,28 @@ void FlutterWindow::ShowTrayMenu(HWND hwnd) {
   UINT toggle_flags = MF_STRING;
   if (!tray_.toggle_enabled) toggle_flags |= MF_GRAYED;
   ::AppendMenuW(menu, toggle_flags, kMenuToggle, tray_.toggle.c_str());
+  // the menu's own copy: the window may say another view while it is open
+  const std::vector<TrayProfile> profiles = tray_.items;
+  if (!profiles.empty()) {
+    HMENU submenu = ::CreatePopupMenu();
+    if (submenu != nullptr) {
+      UINT place = kMenuFirstProfile;
+      for (const TrayProfile& profile : profiles) {
+        ::AppendMenuW(submenu,
+                      MF_STRING | (profile.checked ? MF_CHECKED : MF_UNCHECKED),
+                      place, EscapeMenu(profile.name).c_str());
+        if (profile.checked) {
+          ::CheckMenuRadioItem(submenu, place, place, place, MF_BYCOMMAND);
+        }
+        place++;
+      }
+      // destroyed with the menu once it is in it
+      if (!::AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(submenu),
+                         EscapeMenu(tray_.profiles).c_str())) {
+        ::DestroyMenu(submenu);
+      }
+    }
+  }
   ::AppendMenuW(menu, MF_STRING, kMenuShow, tray_.show.c_str());
   ::AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
   ::AppendMenuW(menu, MF_STRING, kMenuQuit, tray_.quit.c_str());
@@ -469,6 +537,11 @@ void FlutterWindow::ShowTrayMenu(HWND hwnd) {
     // the window only: nikod is a service of the system's and stays
     quitting_ = true;
     ::PostMessageW(hwnd, WM_CLOSE, 0, 0);
+  } else if (command >= kMenuFirstProfile &&
+             command - kMenuFirstProfile < profiles.size() && window_channel_) {
+    window_channel_->InvokeMethod(
+        "trayProfile", std::make_unique<flutter::EncodableValue>(
+                           profiles[command - kMenuFirstProfile].id));
   }
 }
 

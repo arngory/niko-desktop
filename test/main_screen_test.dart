@@ -235,9 +235,11 @@ class MemoryDaemon implements Daemon {
     yield* storeEvents.stream;
   }
 
+  bool profilesUnread = false;
   @override
-  Future<List<ProfileRow>> profiles({int groupId = 0}) async =>
-      [for (final p in profileRows) if (groupId == 0 || p.groupId == groupId) p];
+  Future<List<ProfileRow>> profiles({int groupId = 0}) async => profilesUnread
+      ? throw GrpcError.internal('the store is busy')
+      : [for (final p in profileRows) if (groupId == 0 || p.groupId == groupId) p];
   int _nextId = 100;
   void _changed(StoreKind kind, List<int> ids) => storeEvents.add(StoreChange(revision: ++_revision, kind: kind, ids: ids));
 
@@ -305,6 +307,15 @@ class MemoryDaemon implements Daemon {
     return 'socks5://shared.example:1080/#$id';
   }
 
+  /// What ExportConfig answers with instead of a config.
+  Object? exportError;
+
+  @override
+  Future<String> exportConfig(int id) async {
+    if (exportError case final error?) throw error;
+    return '{"outbounds": [$id]}';
+  }
+
   /// A subscription's import makes a group of one profile, with what its provider said; the updates the window asked.
   final refreshed = <int>[];
   @override
@@ -356,6 +367,15 @@ class MemoryDaemon implements Daemon {
   var ruleChecks = 0;
 
   @override
+  Stream<NodeCheckStep> checkNode(String id) {
+    checkedNodes.add(id);
+    return nodeCheck.stream;
+  }
+
+  final checkedNodes = <String>[];
+  var nodeCheck = StreamController<NodeCheckStep>();
+
+  @override
   Future<NodeRulesInfo> nodeRules(String id) async {
     if (nodeRulesError case final e?) throw e;
     return nodeRulesOf[id] ?? NodeRulesInfo(nodeId: id);
@@ -375,6 +395,10 @@ class MemoryDaemon implements Daemon {
     if (answer == null) throw const AdminError(code: 'unimplemented');
     return answer(body)! as Map<String, Object?>;
   }
+
+  @override
+  Future<void> clearTraffic(int groupId) async => trafficCleared.add(groupId);
+  final trafficCleared = <int>[];
 
   @override
   Future<void> checkNodeRules() async => ruleChecks++;
@@ -553,7 +577,8 @@ class MemoryDaemon implements Daemon {
   }
 
   @override
-  Future<List<GroupRow>> groups() async => groupRows;
+  Future<List<GroupRow>> groups() async => groupsUnread ? throw GrpcError.internal('the store is busy') : groupRows;
+  bool groupsUnread = false;
 
   /// A group the window saved (NikoService.SaveGroup): a new one gets the next id, one of its id is changed where it
   /// is; a subscription's address that is no http(s) URL is refused, as the daemon refuses it.
@@ -2109,6 +2134,176 @@ void main() {
     expect(find.text('Домашний узел'), findsNothing);
   });
 
+  testWidgets('Узлы: the traffic of each profile and of the group, followed, and forgotten on a press', (tester) async {
+    await show(tester, brightness: Brightness.light, api: 22);
+    await core(tester, ServicePhase.idle);
+    Future<void> settle() async {
+      for (var i = 0; i < 10; i++) {
+        await tester.pump();
+      }
+    }
+
+    void carried(int up, int down) => daemon.profileRows = [
+          ProfileRow(id: 4, groupId: 1, order: 1, type: 'naive', name: 'Хельсинки', address: '203.0.113.7:443', up: up, down: down),
+          const ProfileRow(id: 5, groupId: 1, order: 2, type: 'socks', name: 'Рига', address: 'a-very-long-name-of-a-server.example.com:1080', up: 1536, down: 5 << 30),
+          const ProfileRow(id: 6, groupId: 1, order: 3, type: 'socks', name: 'Новый', address: '192.0.2.9:1080'),
+        ];
+    daemon.groupRows = [const GroupRow(id: 1, name: '', ungrouped: true, profiles: 3)];
+    carried(0, 0);
+    daemon.storeEvents.add(const StoreChange(revision: 98, reset: true));
+    await tester.tap(find.text('Узлы'));
+    await settle();
+    expect(find.text('↓ 5.0 GB ↑ 1.5 KB'), findsOneWidget);
+    carried(12 << 20, 340 << 20);
+    daemon.storeEvents.add(const StoreChange(revision: 99, kind: StoreKind.traffic, ids: [4]));
+    await settle();
+    expect(find.text('↓ 340 MB ↑ 12 MB'), findsOneWidget);
+    expect(find.textContaining('↑'), findsNWidgets(3), reason: 'nothing of a profile that carried nothing');
+    expect(find.text('Трафик группы: ↓ 5.3 GB ↑ 12 MB'), findsOneWidget);
+    await picture('profiles_traffic_light');
+    // a narrow window: the traffic goes under the address, nothing overflows
+    final size = tester.view.physicalSize;
+    for (final width in [420.0, 480.0, 560.0]) {
+      tester.view.physicalSize = Size(width, 720);
+      await settle();
+      expect(tester.takeException(), isNull, reason: 'at $width');
+      expect(find.text('↓ 340 MB ↑ 12 MB'), findsOneWidget);
+    }
+    tester.view.physicalSize = const Size(480, 720);
+    await settle();
+    await picture('profiles_traffic_narrow');
+    tester.view.physicalSize = size;
+    await settle();
+    // what was not read stays said while the traffic goes on, until it is read
+    daemon.groupsUnread = true;
+    daemon.storeEvents.add(const StoreChange(revision: 100, kind: StoreKind.groups, ids: [1]));
+    await settle();
+    expect(find.text('Профили не прочитаны'), findsOneWidget);
+    daemon.groupsUnread = false;
+    daemon.storeEvents.add(const StoreChange(revision: 101, kind: StoreKind.traffic, ids: [4]));
+    await settle();
+    expect(find.text('Профили не прочитаны'), findsOneWidget);
+    daemon.storeEvents.add(const StoreChange(revision: 102, kind: StoreKind.groups, ids: [1]));
+    await settle();
+    expect(find.text('Профили не прочитаны'), findsNothing);
+    // one read of the traffic failed: the next is in seconds, and nothing is said of it
+    daemon.profilesUnread = true;
+    daemon.storeEvents.add(const StoreChange(revision: 103, kind: StoreKind.traffic, ids: [4]));
+    await settle();
+    expect(find.text('Профили не прочитаны'), findsNothing);
+    daemon.profilesUnread = false;
+    await tester.tap(find.text('Сбросить'));
+    await settle();
+    expect(daemon.trafficCleared, [1]);
+
+    daemon.settingValues['profileTrafficStatistics'] = true;
+    await tester.tap(find.text('Настройки'));
+    await settle();
+    await tester.ensureVisible(find.text('Трафик по профилям'));
+    await settle();
+    await tester.tap(find.text('Трафик по профилям'));
+    await settle();
+    expect(daemon.settingsChanged.last, {'profileTrafficStatistics': false});
+  });
+
+  testWidgets("Узлы: the check of a node's channel, asked for after a word of who sees it", (tester) async {
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String?;
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    await show(tester, brightness: Brightness.light, api: 21);
+    await core(tester, ServicePhase.idle);
+    Future<void> settle() async {
+      for (var i = 0; i < 10; i++) {
+        await tester.pump();
+      }
+    }
+
+    daemon.groupRows = [const GroupRow(id: 5, name: 'Домашний узел', profiles: 3, nodeId: 'n1')];
+    daemon.profileRows = const [
+      ProfileRow(id: 7, groupId: 5, order: 1, type: 'vless', name: 'REALITY', address: '203.0.113.7:443'),
+      ProfileRow(id: 8, groupId: 5, order: 2, type: 'hysteria2', name: 'Hysteria2', address: '203.0.113.7:443'),
+      ProfileRow(id: 9, groupId: 5, order: 3, type: 'yggdrasil', name: 'Yggdrasil', address: '203.0.113.7:443'),
+    ];
+    daemon.nodeRows = const [
+      NodeRow(id: 'n1', host: '203.0.113.7', name: 'Домашний узел', groupId: 5, profiles: 3, subscription: true, updated: 1790000000),
+    ];
+    daemon.storeEvents.add(const StoreChange(revision: 99, reset: true));
+    await tester.tap(find.text('Узлы'));
+    await settle();
+    await tester.tap(find.text('Проверить канал'));
+    await settle();
+    expect(find.textContaining('speed.cloudflare.com'), findsOneWidget);
+    expect(find.textContaining('1.1.1.1'), findsOneWidget);
+    expect(daemon.checkedNodes, isEmpty, reason: 'nothing is sent before the user agrees');
+    await picture('node_check_ask_light');
+
+    await tester.tap(find.text('Проверить'));
+    await settle();
+    expect(daemon.checkedNodes, ['n1']);
+    expect(find.text('Идёт проверка, готово профилей: 0 из 3'), findsOneWidget);
+    daemon.nodeCheck
+      ..add(const NodeWay(carrier: 'udp', udp: true, udpMtu: 1100))
+      ..add(const NodeChannel(profileId: 7, tcpOk: true, kbps: 48200, firstByteMs: 84, udp: true, udpOk: true, udpLossPct: 3.3, udpRttMs: 61.4))
+      ..add(const NodeChannel(profileId: 8, error: 'timeout', udp: true));
+    await settle();
+    expect(find.text('Отвечает по UDP. Пакеты UDP проходят до 1100 байт: для QUIC мало, нужно 1200'), findsOneWidget);
+    expect(find.text('TCP 48.2 Мбит/с, первый байт за 84 мс. UDP: потери 3 %, задержка 61 мс'), findsOneWidget);
+    expect(find.text('TCP не работает: timeout. UDP не работает'), findsOneWidget);
+    expect(find.text('Идёт проверка, готово профилей: 2 из 3'), findsOneWidget);
+    daemon.nodeCheck.add(const NodeChannel(profileId: 9, skipped: ChannelSkip.keyInUse, error: 'in use'));
+    unawaited(daemon.nodeCheck.close());
+    await settle();
+    expect(find.textContaining('Не проверялся'), findsOneWidget);
+    await picture('node_check_light');
+    await tester.tap(find.text('Скопировать результат'));
+    await settle();
+    expect(copied, startsWith('Канал до узла «Домашний узел»\nУзел из этой сети: Отвечает по UDP'));
+    expect(copied!.split('\n'), hasLength(5));
+    expect(copied, isNot(contains('203.0.113.7')));
+    expect(find.text('Результат скопирован'), findsOneWidget);
+
+    // another user's daemon: in words that say who can
+    daemon.nodeCheck = StreamController();
+    await tester.tap(find.text('Проверить ещё раз'));
+    await settle();
+    expect(find.textContaining('Не проверялся'), findsNothing);
+    daemon.nodeCheck.addError(const GrpcError.permissionDenied('owner'));
+    await settle();
+    expect(find.textContaining('который подключал Niko последним'), findsOneWidget);
+
+    // closed while it runs: the call ends
+    daemon.nodeCheck = StreamController();
+    await tester.tap(find.text('Проверить ещё раз'));
+    await settle();
+    expect(daemon.nodeCheck.hasListener, isTrue);
+    await tester.tap(find.text('Остановить'));
+    await settle();
+    expect(daemon.nodeCheck.hasListener, isFalse);
+    expect(find.textContaining('Канал до'), findsNothing);
+
+    // a node without a name is called by its address, which the copied result does not hold; and a stall says where
+    daemon.nodeRows = const [
+      NodeRow(id: 'n1', host: '203.0.113.7', name: 'raycontrol · 203.0.113.7', groupId: 5, profiles: 3, subscription: true, updated: 1790000000),
+    ];
+    daemon.storeEvents.add(const StoreChange(revision: 100, reset: true));
+    await settle();
+    daemon.nodeCheck = StreamController();
+    await tester.tap(find.text('Проверить канал'));
+    await settle();
+    await tester.tap(find.text('Проверить'));
+    await settle();
+    daemon.nodeCheck.add(const NodeChannel(profileId: 8, stalledAt: 20480, error: 'stalled'));
+    unawaited(daemon.nodeCheck.close());
+    await settle();
+    expect(find.text('TCP встаёт после 20 КБ'), findsOneWidget);
+    await tester.tap(find.text('Скопировать результат'));
+    await settle();
+    expect(copied, 'Канал до узла «raycontrol · …»\nHysteria2: TCP встаёт после 20 КБ');
+  });
+
   testWidgets('Узлы: the admin panel of a node this computer is an admin of (P-Admin)', (tester) async {
     await show(tester, brightness: Brightness.light, api: 17);
     await core(tester, ServicePhase.idle);
@@ -2540,7 +2735,7 @@ void main() {
       return null;
     });
     addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
-    await show(tester, brightness: Brightness.light);
+    await show(tester, brightness: Brightness.light, api: 23);
     await core(tester, ServicePhase.idle);
     daemon.groupRows = [const GroupRow(id: 1, name: '', ungrouped: true, profiles: 1)];
     daemon.profileRows = [
@@ -2568,6 +2763,25 @@ void main() {
     await settle();
     expect(copied, 'socks5://shared.example:1080/#4');
     expect(find.text('Скопировано'), findsOneWidget);
+
+    // the config: said that its keys are in it, copied and never shown
+    expect(find.textContaining('В нём пароли и ключи профиля'), findsOneWidget);
+    await tester.tap(find.text('Скопировать конфиг'));
+    await settle();
+    expect(copied, '{"outbounds": [4]}');
+    expect(find.text('Конфиг скопирован'), findsOneWidget);
+    expect(find.text('Скопировано'), findsNothing);
+    expect(find.textContaining('outbounds'), findsNothing);
+    daemon.exportError = GrpcError.failedPrecondition('profile 9 is a raycontrol node\'s');
+    await tester.tap(find.text('Скопировать конфиг'));
+    await settle();
+    expect(find.textContaining('был бы профиль узла raycontrol'), findsOneWidget);
+    expect(find.text('Конфиг скопирован'), findsNothing);
+    await tester.ensureVisible(find.text('Копировать'));
+    await settle();
+    await tester.tap(find.text('Копировать'));
+    await settle();
+    expect(find.textContaining('был бы профиль узла raycontrol'), findsNothing);
     await tester.tap(find.text('Закрыть'));
     await settle();
     expect(find.byType(ShareDialog), findsNothing);
@@ -2594,6 +2808,7 @@ void main() {
     expect(find.text('Ссылку на этот профиль дать нельзя'), findsOneWidget);
     expect(find.text('profile 4\'s secrets cannot be opened here'), findsOneWidget);
     expect(find.text('Показать'), findsNothing);
+    expect(find.text('Скопировать конфиг'), findsNothing, reason: 'a daemon that builds none');
     await tester.tap(find.text('Закрыть'));
     await settle();
     expect(find.byType(ShareDialog), findsNothing);

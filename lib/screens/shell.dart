@@ -594,6 +594,7 @@ class _NikoShellState extends State<NikoShell> {
                   values: _settings,
                   honestOff: state.connection?.honestOff,
                   switchesWays: _profiles.choosesBest,
+                  countsTraffic: _profiles.countsTraffic,
                   updates: _updates,
                   openAbout: _about,
                   window: widget.settings,

@@ -179,10 +179,14 @@ class TracedDaemon implements Daemon {
   @override
   Future<void> deleteNode(String id) => _inner.deleteNode(id);
   @override
+  Stream<NodeCheckStep> checkNode(String id) => _inner.checkNode(id);
+  @override
   Future<NodeRulesInfo> nodeRules(String id) => _inner.nodeRules(id);
   @override
   Future<Map<String, Object?>> nodeAdmin(String id, String method, [Map<String, Object?> body = const {}]) =>
       _inner.nodeAdmin(id, method, body);
+  @override
+  Future<void> clearTraffic(int groupId) => _inner.clearTraffic(groupId);
   @override
   Future<void> checkNodeRules() => _inner.checkNodeRules();
   @override
@@ -223,6 +227,9 @@ class TracedDaemon implements Daemon {
   Future<void> deleteProfiles(List<int> ids) => _inner.deleteProfiles(ids);
   @override
   Future<String> shareLink(int id) => _inner.shareLink(id);
+
+  @override
+  Future<String> exportConfig(int id) => _inner.exportConfig(id);
   @override
   Future<void> connect(int profileId, {ConnectMode? mode}) {
     note('connect $profileId');

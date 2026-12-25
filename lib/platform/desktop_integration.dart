@@ -8,9 +8,29 @@ import 'links.dart';
 /// The tray icon's state: the connection as the window shows it, in four.
 enum TrayState { off, connecting, on, error }
 
+/// A profile in the tray's menu.
+@immutable
+class TrayItem {
+  const TrayItem(this.id, this.name, {this.checked = false});
+
+  final int id;
+  final String name;
+
+  /// The selected one.
+  final bool checked;
+
+  @override
+  bool operator ==(Object other) =>
+      other is TrayItem && other.id == id && other.name == name && other.checked == checked;
+
+  @override
+  int get hashCode => Object.hash(id, name, checked);
+}
+
 /// What the tray shows: its icon by [state], its tooltip, and the compact menu's words. The menu, from the top:
 /// [header] (the status, not pressable), [mode] (the current mode, not pressable; empty: no line), [toggle] (Connect
-/// or Disconnect, pressable where [toggleEnabled]), [show] and [quit].
+/// or Disconnect, pressable where [toggleEnabled]), [profiles] (a submenu of [items]; none: no line), [show] and
+/// [quit].
 @immutable
 class TrayView {
   const TrayView({
@@ -22,6 +42,8 @@ class TrayView {
     required this.toggleEnabled,
     required this.show,
     required this.quit,
+    this.profiles = '',
+    this.items = const [],
   });
 
   final TrayState state;
@@ -32,6 +54,8 @@ class TrayView {
   final bool toggleEnabled;
   final String show;
   final String quit;
+  final String profiles;
+  final List<TrayItem> items;
 
   /// The arguments of `updateTray` on the channel: every key there, of its one type, as the runners check them.
   Map<String, Object> toArguments() => {
@@ -43,6 +67,10 @@ class TrayView {
     'toggleEnabled': toggleEnabled,
     'show': show,
     'quit': quit,
+    'profiles': profiles,
+    'items': [
+      for (final item in items) {'id': item.id, 'name': item.name, 'checked': item.checked},
+    ],
   };
 
   @override
@@ -55,10 +83,12 @@ class TrayView {
       other.toggle == toggle &&
       other.toggleEnabled == toggleEnabled &&
       other.show == show &&
-      other.quit == quit;
+      other.quit == quit &&
+      other.profiles == profiles &&
+      listEquals(other.items, items);
 
   @override
-  int get hashCode => Object.hash(state, tooltip, header, mode, toggle, toggleEnabled, show, quit);
+  int get hashCode => Object.hash(state, tooltip, header, mode, toggle, toggleEnabled, show, quit, profiles, Object.hashAll(items));
 }
 
 /// The window's side of what its runner does beside the Flutter view, over the `niko/window` channel
@@ -69,6 +99,7 @@ class TrayView {
 /// (bool), `notify` ({title, body}), `showWindow`, and the system's file pickers: `pickFile` ({title, filter, all,
 /// extensions}) and `pickFolder` ({title, initial}), each answering the path chosen or null. From the runner:
 /// `trayAction` with `toggle` (the menu's Connect or Disconnect; Show window and Quit the runner does itself),
+/// `trayProfile` (int: the id of the profile chosen in the menu),
 /// `trayAvailable` (bool: a tray host came or went; on Linux the StatusNotifierWatcher) and `openLink` (a link the
 /// system handed to a second launch of the window, forwarded to this one; taken only as [acceptLink] says). A runner
 /// without these (a test, another system) answers nothing, and the window behaves as without a tray and pickers.
@@ -81,6 +112,9 @@ class DesktopIntegration {
 
   /// The menu's Connect or Disconnect was pressed.
   VoidCallback? onToggle;
+
+  /// A profile was chosen in the menu.
+  ValueChanged<int>? onProfile;
 
   /// A link of Niko's came from the system ([acceptLink] took it); one that came before anybody listened waits here
   /// and is given as this is set.
@@ -110,6 +144,8 @@ class DesktopIntegration {
     switch (call.method) {
       case 'trayAction':
         if (call.arguments == 'toggle') onToggle?.call();
+      case 'trayProfile':
+        if (call.arguments case final int id) onProfile?.call(id);
       case 'trayAvailable':
         final available = call.arguments;
         if (available is bool) _trayAvailable.value = available;
@@ -190,6 +226,7 @@ class DesktopIntegration {
   void dispose() {
     _channel.setMethodCallHandler(null);
     onToggle = null;
+    onProfile = null;
     _onLink = null;
     _waitingLink = null;
     _trayAvailable.dispose();

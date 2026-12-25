@@ -132,6 +132,7 @@ class ProfilesFeed extends ChangeNotifier {
     // the dialogs are of the screen that is left
     sharing = null;
     groupForm = null;
+    checkedNode = null;
     openedRule = null;
     listsOpen = false;
     _link.removeListener(_sync);
@@ -188,7 +189,8 @@ class ProfilesFeed extends ChangeNotifier {
       if (all ||
           change.kind == StoreKind.profiles ||
           change.kind == StoreKind.groups ||
-          change.kind == StoreKind.tests) {
+          change.kind == StoreKind.tests ||
+          change.kind == StoreKind.traffic) {
         // a group chosen meanwhile (a subscription's import shows its group) reads its own
         final shown = groupId;
         final read = shown == 0 ? const <ProfileRow>[] : await daemon.profiles(groupId: shown);
@@ -217,10 +219,12 @@ class ProfilesFeed extends ChangeNotifier {
         }
       }
       loaded = true;
-      // rules that were not read are said, not taken for none
-      error = _rulesUnread;
+      // rules that were not read are said, not taken for none; the traffic, told every few seconds, says nothing of an
+      // error shown
+      if (change.kind != StoreKind.traffic || all) error = _rulesUnread;
     } catch (e) {
-      error = '$e';
+      // the traffic is read again in seconds, and nothing else would take the word of one failed read off
+      if (change.kind != StoreKind.traffic || !loaded) error = '$e';
     }
     if (!_disposed) notifyListeners();
   }
@@ -266,6 +270,24 @@ class ProfilesFeed extends ChangeNotifier {
   void openRule(int? index) {
     openedRule = index;
     notifyListeners();
+  }
+
+  /// The daemon's API that checks a node's channel (NikoService.CheckNode).
+  static const checkApi = 21;
+
+  bool get checkable => _link.nikoApi >= checkApi;
+
+  /// The node whose check is open; null: none.
+  NodeRow? checkedNode;
+
+  void openCheck(NodeRow? node) {
+    checkedNode = node;
+    if (!_disposed) notifyListeners();
+  }
+
+  Stream<NodeCheckStep> checkNode(NodeRow node) {
+    final daemon = _link.daemon;
+    return daemon == null ? Stream.error(StateError('no daemon')) : daemon.checkNode(node.id);
   }
 
   void openLists({required bool open}) {
@@ -455,6 +477,27 @@ class ProfilesFeed extends ChangeNotifier {
     }
     refreshingAll = false;
     _notice(failed.isEmpty ? TaskResult(line: done(count)) : TaskResult(code: 2, error: failed.join('; ')));
+  }
+
+  /// The daemon's API that counts the profiles' traffic (Profile.up, ClearTraffic).
+  /// The daemon builds a profile's config to take elsewhere (NikoService.ExportConfig).
+  static const exportApi = 23;
+  bool get exportsConfig => _link.nikoApi >= exportApi;
+
+  static const trafficApi = 22;
+  bool get countsTraffic => _link.nikoApi >= trafficApi;
+
+  /// Forgets the traffic of the group shown.
+  Future<void> clearTraffic() async {
+    final daemon = _link.daemon;
+    if (daemon == null || groupId == 0) return;
+    try {
+      await daemon.clearTraffic(groupId);
+      error = '';
+    } catch (e) {
+      error = daemonError(e);
+    }
+    if (!_disposed) notifyListeners();
   }
 
   /// The daemon's API that chooses the best profile of a group (Group.auto_select).
@@ -786,6 +829,13 @@ class ProfilesFeed extends ChangeNotifier {
     final daemon = _link.daemon;
     if (daemon == null) return Future.error(StateError('no daemon'));
     return daemon.shareLink(row.id);
+  }
+
+  /// A profile's config for another sing-box; as [linkOf] otherwise.
+  Future<String> configOf(ProfileRow row) {
+    final daemon = _link.daemon;
+    if (daemon == null) return Future.error(StateError('no daemon'));
+    return daemon.exportConfig(row.id);
   }
 
   /// Puts the profile deleted last back where it was, selected again if it was.

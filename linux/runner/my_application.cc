@@ -75,6 +75,33 @@ bool is_map(FlValue* args) {
   return args != nullptr && fl_value_get_type(args) == FL_VALUE_TYPE_MAP;
 }
 
+// The profiles of the tray's menu; the menu's ids are 32 bits wide.
+bool map_profiles(FlValue* map,
+                  const char* key,
+                  std::vector<TrayProfile>* out) {
+  constexpr size_t kMaxProfiles = 64;
+  FlValue* list = fl_value_lookup_string(map, key);
+  if (list == nullptr || fl_value_get_type(list) != FL_VALUE_TYPE_LIST ||
+      fl_value_get_length(list) > kMaxProfiles) {
+    return false;
+  }
+  for (size_t i = 0; i < fl_value_get_length(list); i++) {
+    FlValue* item = fl_value_get_list_value(list, i);
+    if (!is_map(item)) return false;
+    FlValue* id = fl_value_lookup_string(item, "id");
+    TrayProfile profile;
+    if (id == nullptr || fl_value_get_type(id) != FL_VALUE_TYPE_INT ||
+        fl_value_get_int(id) <= 0 || fl_value_get_int(id) > 1000000000 ||
+        !map_string(item, "name", &profile.name) ||
+        !map_bool(item, "checked", &profile.checked)) {
+      return false;
+    }
+    profile.id = static_cast<gint32>(fl_value_get_int(id));
+    out->push_back(profile);
+  }
+  return true;
+}
+
 // |key| of the map |args| as a list of extensions: each of 1 to kMaxExtension
 // ASCII letters and digits, at most kMaxExtensions of them.
 bool map_extensions(FlValue* args,
@@ -136,6 +163,13 @@ static void tray_action(MyApplication* self, const char* action) {
     fl_method_channel_invoke_method(self->window_channel, "trayAction", arg,
                                     nullptr, nullptr, nullptr);
   }
+}
+
+static void tray_profile(MyApplication* self, gint32 id) {
+  if (self->window_channel == nullptr) return;
+  g_autoptr(FlValue) arg = fl_value_new_int(id);
+  fl_method_channel_invoke_method(self->window_channel, "trayProfile", arg,
+                                  nullptr, nullptr, nullptr);
 }
 
 static void tray_available(MyApplication* self, bool available) {
@@ -343,7 +377,9 @@ static void window_method_call_cb(FlMethodChannel* /*channel*/,
         !map_string(args, "toggle", &content.toggle) ||
         !map_bool(args, "toggleEnabled", &content.toggle_enabled) ||
         !map_string(args, "show", &content.show) ||
-        !map_string(args, "quit", &content.quit)) {
+        !map_string(args, "quit", &content.quit) ||
+        !map_string(args, "profiles", &content.profiles) ||
+        !map_profiles(args, "items", &content.items)) {
       response = invalid("expected the tray's view");
     } else {
       GDBusConnection* bus =
@@ -351,6 +387,7 @@ static void window_method_call_cb(FlMethodChannel* /*channel*/,
       if (self->tray == nullptr && bus != nullptr) {
         self->tray = new LinuxTray(
             bus, [self](const char* action) { tray_action(self, action); },
+            [self](gint32 id) { tray_profile(self, id); },
             [self](bool available) { tray_available(self, available); });
       }
       if (self->tray != nullptr) self->tray->Update(content);

@@ -539,7 +539,7 @@ class RouteVerdict {
 }
 
 /// What a change of the daemon's store is of (NikoService.Watch).
-enum StoreKind { other, profiles, groups, selected, settings, task, rules, ruleSets, nodes, tests, nodeRules, connection }
+enum StoreKind { other, profiles, groups, selected, settings, task, rules, ruleSets, nodes, tests, nodeRules, connection, traffic }
 
 /// A change of the daemon's store (NikoService.Watch): what it is of and the ids it touched, added, changed or
 /// removed (none: all of that kind). [reset]: the first change, and one after changes were lost: all that is shown is
@@ -947,6 +947,8 @@ class ProfileRow {
     required this.name,
     required this.address,
     this.test,
+    this.up = 0,
+    this.down = 0,
   });
 
   final int id;
@@ -960,6 +962,10 @@ class ProfileRow {
 
   /// Its last test (NikoService.TestProfiles, D-MAIN-12); null: never tested.
   final ProfileTest? test;
+
+  /// The bytes that went through it, until they are forgotten (API 22).
+  final int up;
+  final int down;
 }
 
 /// How a profile's test went (NikoService's ProfileTest.Status, the app's ProxyEntity.status).
@@ -982,6 +988,71 @@ class ProfileTest {
   final bool url;
 
   bool get available => status == TestStatus.available;
+}
+
+/// A step of a node's check (NikoService.CheckNode).
+sealed class NodeCheckStep {
+  const NodeCheckStep();
+}
+
+/// Why the size of datagrams was not measured.
+enum UdpMiss { measured, notOpened, busy, spent }
+
+/// The way to the node itself, around the TUN.
+class NodeWay extends NodeCheckStep {
+  const NodeWay({this.carrier = '', this.udp = false, this.udpMtu = 0, this.udpMiss = UdpMiss.measured, this.error = ''});
+
+  /// "udp" or "tcp": what opened the node's port; empty: no answer came.
+  final String carrier;
+
+  /// The node echoes datagrams: the largest that came back is [udpMtu], 0: none.
+  final bool udp;
+  final int udpMtu;
+  final UdpMiss udpMiss;
+
+  /// Why nothing was sent.
+  final String error;
+}
+
+/// Why a profile was not measured: the connection uses its Yggdrasil key; the node measures for another request.
+enum ChannelSkip { none, keyInUse, nodeBusy }
+
+/// The channel through one of the node's profiles.
+class NodeChannel extends NodeCheckStep {
+  const NodeChannel({
+    required this.profileId,
+    this.skipped = ChannelSkip.none,
+    this.atNode = false,
+    this.tcpOk = false,
+    this.kbps = 0,
+    this.firstByteMs = 0,
+    this.stalledAt = -1,
+    this.error = '',
+    this.udp = false,
+    this.udpOk = false,
+    this.udpLossPct = 0,
+    this.udpRttMs = 0,
+  });
+
+  final int profileId;
+
+  final ChannelSkip skipped;
+
+  /// Measured at the node, not at the services outside.
+  final bool atNode;
+  final bool tcpOk;
+  final int kbps;
+  final int firstByteMs;
+
+  /// The bytes after which the download stalled; -1: it did not.
+  final int stalledAt;
+  final String error;
+
+  /// UDP was asked for.
+  final bool udp;
+  final bool udpOk;
+  final double udpLossPct;
+  final double udpRttMs;
 }
 
 /// What an input is (NikoService.Recognize): a raycontrol node's invite or package is a [node], which comes with the
@@ -1279,6 +1350,9 @@ abstract interface class Daemon {
   /// Deletes a group and its profiles (NikoService.DeleteGroup); not the ungrouped one (FAILED_PRECONDITION).
   Future<void> deleteGroup(int id);
 
+  /// Forgets the traffic of a group's profiles (NikoService.ClearTraffic, API 22).
+  Future<void> clearTraffic(int groupId);
+
   /// The selected profile's id; 0: none (NikoService.GetSelected).
   Future<int> selected();
 
@@ -1308,6 +1382,9 @@ abstract interface class Daemon {
 
   /// The link to share a profile by, as the app writes it (NikoService.ShareProfile, D-PROFILE-07).
   Future<String> shareLink(int id);
+
+  /// The core's config of a profile, as JSON (NikoService.ExportConfig, API 23). It holds the profile's credentials.
+  Future<String> exportConfig(int id);
 
   /// Starts the core with a stored profile ([profileId] 0: the selected one) in a [mode] (null: the settings'), its
   /// config built by the daemon for this computer with its settings (NikoService.Connect, D-MAIN-04). Fails with the
@@ -1358,6 +1435,10 @@ abstract interface class Daemon {
 
   /// Updates a node's subscription (D-NODE-02).
   Future<TaskResult> refreshNode(String id);
+
+  /// Checks the channel to a node (NikoService.CheckNode, API 21): the way to it, then through each of its profiles. It
+  /// ends with the stream.
+  Stream<NodeCheckStep> checkNode(String id);
 
   /// Removes a node with its group and key (D-NODE-07).
   Future<void> deleteNode(String id);
@@ -1498,6 +1579,9 @@ class GrpcDaemon implements Daemon {
 
   // the profiles' test: the daemon's own limit is 10 minutes
   static final _tests = CallOptions(timeout: const Duration(minutes: 11));
+
+  // the daemon ends the check itself after 15 minutes
+  static final _checks = CallOptions(timeout: const Duration(minutes: 16));
 
   // the rule-sets' update: two minutes a list, one after another (an hour holds 30 slow ones); the daemon goes on
   // without the window
@@ -1905,6 +1989,7 @@ class GrpcDaemon implements Daemon {
             niko.Change_Kind.TESTS => StoreKind.tests,
             niko.Change_Kind.NODE_RULES => StoreKind.nodeRules,
             niko.Change_Kind.CONNECTION => StoreKind.connection,
+            niko.Change_Kind.TRAFFIC => StoreKind.traffic,
             _ => StoreKind.other,
           },
           ids: List.unmodifiable(change.ids.map((id) => id.toInt())),
@@ -1924,6 +2009,8 @@ class GrpcDaemon implements Daemon {
           name: p.name,
           address: p.address,
           test: p.hasTest() ? _test(p.test) : null,
+          up: p.up.toInt(),
+          down: p.down.toInt(),
         ),
       ),
     );
@@ -1942,19 +2029,67 @@ class GrpcDaemon implements Daemon {
         url: t.mode == niko.TestRequest_Mode.URL_TEST,
       );
 
+  // no async* below: its subscription's cancel waits for the next step, and the daemon would go on with this one
+
   @override
-  Stream<ProfileTest> testProfiles({int groupId = 0, List<int> ids = const [], bool url = false}) async* {
+  Stream<ProfileTest> testProfiles({int groupId = 0, List<int> ids = const [], bool url = false}) {
     final request = niko.TestRequest(
       mode: url ? niko.TestRequest_Mode.URL_TEST : niko.TestRequest_Mode.TCP_PING,
       groupId: Int64(groupId),
       ids: ids.map(Int64.new),
     );
     // each profile's result as it comes, then the task's: a failed one is the stream's error
-    await for (final progress in _niko.testProfiles(request, options: _tests)) {
-      if (progress.hasTest()) yield _test(progress.test);
-      if (progress.done && progress.code != StatusCode.ok) throw GrpcError.custom(progress.code, progress.error);
-    }
+    return _niko.testProfiles(request, options: _tests).transform(
+          StreamTransformer.fromHandlers(
+            handleData: (progress, sink) {
+              if (progress.hasTest()) sink.add(_test(progress.test));
+              if (progress.done && progress.code != StatusCode.ok) {
+                sink
+                  ..addError(GrpcError.custom(progress.code, progress.error))
+                  ..close();
+              }
+            },
+          ),
+        );
   }
+
+  @override
+  Stream<NodeCheckStep> checkNode(String id) => _niko
+      .checkNode(niko.NodeId(id: id), options: _checks)
+      .where((step) => step.hasWay() || step.hasChannel())
+      .map((step) => step.hasWay() ? _nodeWay(step.way) : _nodeChannel(step.channel));
+
+  static NodeWay _nodeWay(niko.NodeWay way) => NodeWay(
+        carrier: way.carrier,
+        udp: way.udp,
+        udpMtu: way.udpMtu,
+        udpMiss: switch (way.udpMiss) {
+          niko.NodeWay_UdpMiss.NOT_OPENED => UdpMiss.notOpened,
+          niko.NodeWay_UdpMiss.BUSY => UdpMiss.busy,
+          niko.NodeWay_UdpMiss.SPENT => UdpMiss.spent,
+          _ => UdpMiss.measured,
+        },
+        error: way.error,
+      );
+
+  static NodeChannel _nodeChannel(niko.NodeChannel c) => NodeChannel(
+        profileId: c.profileId.toInt(),
+        skipped: switch (c.skipped) {
+          niko.NodeChannel_Skip.KEY_IN_USE => ChannelSkip.keyInUse,
+          niko.NodeChannel_Skip.NODE_BUSY => ChannelSkip.nodeBusy,
+          _ => ChannelSkip.none,
+        },
+        atNode: c.atNode,
+        tcpOk: c.tcpOk,
+        kbps: c.kbps.toInt(),
+        firstByteMs: c.firstByteMs,
+        stalledAt: c.stalledAt.toInt(),
+        error: c.error,
+        udp: c.udp,
+        udpOk: c.udpOk,
+        udpLossPct: c.udpLossPct,
+        udpRttMs: c.udpRttMs,
+      );
 
   static GroupRow _group(niko.Group g) => GroupRow(
         id: g.id.toInt(),
@@ -2020,6 +2155,10 @@ class GrpcDaemon implements Daemon {
   Future<void> deleteGroup(int id) => _niko.deleteGroup(niko.GroupId(id: Int64(id)), options: _short);
 
   @override
+  Future<void> clearTraffic(int groupId) =>
+      _niko.clearTraffic(niko.GroupId(id: Int64(groupId)), options: _short);
+
+  @override
   Future<int> selected() async => (await _niko.getSelected(niko.Empty(), options: _short)).id.toInt();
 
   @override
@@ -2033,6 +2172,8 @@ class GrpcDaemon implements Daemon {
         name: p.name,
         address: p.address,
         test: p.hasTest() ? _test(p.test) : null,
+        up: p.up.toInt(),
+        down: p.down.toInt(),
       );
 
   @override
@@ -2086,6 +2227,10 @@ class GrpcDaemon implements Daemon {
   @override
   Future<void> deleteProfiles(List<int> ids) =>
       _niko.deleteProfiles(niko.ProfileIds(ids: ids.map(Int64.new)), options: _short);
+
+  @override
+  Future<String> exportConfig(int id) async =>
+      (await _niko.exportConfig(niko.ProfileId(id: Int64(id)), options: _short)).config;
 
   @override
   Future<String> shareLink(int id) async =>

@@ -6,6 +6,7 @@
 #include <flutter/flutter_view_controller.h>
 #include <flutter/method_channel.h>
 
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
@@ -41,6 +42,11 @@ class FlutterWindow : public Win32Window {
 
   // The tray icon (Shell_NotifyIconW) and its menu, as the window last said
   // (lib/platform/desktop_integration.dart, TrayView).
+  struct TrayProfile {
+    int64_t id = 0;
+    std::wstring name;
+    bool checked = false;
+  };
   struct TrayContent {
     std::wstring tooltip;
     std::wstring header;
@@ -49,6 +55,9 @@ class FlutterWindow : public Win32Window {
     bool toggle_enabled = false;
     std::wstring show;
     std::wstring quit;
+    // the submenu of profiles: its title; none without items
+    std::wstring profiles;
+    std::vector<TrayProfile> items;
   };
   TrayContent tray_;
   // the window asked for the icon: put back when the taskbar comes again

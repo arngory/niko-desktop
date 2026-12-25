@@ -2,7 +2,7 @@ import 'dart:ui' show Locale;
 
 import 'package:grpc/grpc.dart' show StatusCode;
 
-import '../daemon/daemon.dart' show EchoOutcome, NatBehaviour, TraceEnd, TraceNode;
+import '../daemon/daemon.dart' show ChannelSkip, EchoOutcome, NatBehaviour, NodeChannel, NodeWay, TraceEnd, TraceNode, UdpMiss;
 import '../platform/config_backup.dart' show BackupItem, BackupProblem;
 import '../platform/links.dart' show LinksFileProblem;
 import '../state/updates.dart' show UpdateProblem;
@@ -227,6 +227,87 @@ class NikoStrings {
   String get mainSelectedNotConnected => _ru ? 'не подключён' : 'not connected';
   /// Under a naive profile of a node that takes proven phones only (app-attest-v1).
   String get nodeProvenOnly => _ru ? 'Узел не пускает неподтверждённые устройства' : 'The node takes proven devices only';
+  String get nodeCheck => _ru ? 'Проверить канал' : 'Check the channel';
+  String nodeCheckTitle(String name) => _ru ? 'Канал до узла «$name»' : 'The channel to “$name”';
+  String get nodeCheckAbout => _ru
+      ? 'Niko проверит из этой сети, отвечает ли узел, и измерит скорость и потери через каждый профиль. '
+          'На профиль уйдёт до 30 секунд и до 8 МБ трафика.\n\n'
+          'Если узел не умеет отвечать на такие проверки, данные скачиваются через него с speed.cloudflare.com, а запросы '
+          'DNS идут на 1.1.1.1. Эти сервисы увидят адрес узла.'
+      : 'Niko checks from this network whether the node answers, and measures the speed and the loss through each '
+          'profile. A profile takes up to 30 seconds and 8 MB of traffic.\n\n'
+          'Where the node cannot answer such checks itself, the data comes through it from speed.cloudflare.com, and DNS '
+          'queries go to 1.1.1.1. These services see the node\'s address.';
+  String get nodeCheckStart => _ru ? 'Проверить' : 'Check';
+  String get nodeCheckAgain => _ru ? 'Проверить ещё раз' : 'Check again';
+  String get nodeCheckStop => _ru ? 'Остановить' : 'Stop';
+  String nodeCheckRunning(int done, int all) =>
+      _ru ? 'Идёт проверка, готово профилей: $done из $all' : 'Checking, profiles done: $done of $all';
+  String get nodeCheckFailed => _ru ? 'Проверка не удалась' : 'The check failed';
+  String get nodeCheckNotOwner => _ru
+      ? 'Проверять канал может только пользователь, который подключал Niko последним'
+      : 'Only the user who connected Niko last can check the channel';
+  String get nodeCheckBusy => _ru
+      ? 'Уже идёт другая проверка профилей. Дождитесь её конца'
+      : 'Another test of the profiles is running. Wait until it ends';
+  String get nodeCheckCopy => _ru ? 'Скопировать результат' : 'Copy the result';
+  String get nodeCheckCopied => _ru ? 'Результат скопирован' : 'The result is copied';
+  String get nodeCheckWay => _ru ? 'Узел из этой сети' : 'The node from this network';
+  String nodeCheckWayResult(NodeWay way) {
+    if (way.error.isNotEmpty) return _ru ? 'Проверить не удалось: ${way.error}' : 'Could not be checked: ${way.error}';
+    if (way.carrier.isEmpty) return _ru ? 'Не отвечает ни по UDP, ни по TCP' : 'No answer over UDP or TCP';
+    final by = way.carrier.toUpperCase();
+    final size = !way.udp
+        ? ''
+        : switch (way.udpMiss) {
+            UdpMiss.busy => _ru
+                ? '. Размер пакетов UDP не измерен: идёт другой замер этого устройства'
+                : '. The size of UDP packets was not measured: another probe of this device runs',
+            UdpMiss.spent => _ru
+                ? '. Размер пакетов UDP не измерен: суточный объём замеров исчерпан'
+                : '. The size of UDP packets was not measured: the day\'s volume of probes is spent',
+            UdpMiss.notOpened => _ru ? '. Размер пакетов UDP не измерен' : '. The size of UDP packets was not measured',
+            UdpMiss.measured when way.udpMtu == 0 => _ru ? '. Пакеты UDP не проходят' : '. UDP packets do not pass',
+            UdpMiss.measured when way.udpMtu < 1200 => _ru
+                ? '. Пакеты UDP проходят до ${way.udpMtu} байт: для QUIC мало, нужно 1200'
+                : '. UDP packets pass up to ${way.udpMtu} bytes: too little for QUIC, which needs 1200',
+            UdpMiss.measured =>
+              _ru ? '. Пакеты UDP проходят до ${way.udpMtu} байт' : '. UDP packets pass up to ${way.udpMtu} bytes',
+          };
+    return (_ru ? 'Отвечает по $by' : 'Answers over $by') + size;
+  }
+
+  String nodeCheckChannelResult(NodeChannel c) {
+    switch (c.skipped) {
+      case ChannelSkip.none:
+        break;
+      case ChannelSkip.keyInUse:
+        return _ru
+            ? 'Не проверялся: профиль с Yggdrasil нельзя проверить, пока Niko подключён'
+            : 'Not checked: a profile with Yggdrasil cannot be checked while Niko is connected';
+      case ChannelSkip.nodeBusy:
+        return _ru
+            ? 'Не проверялся: узел занят другим замером этого устройства, или суточный объём замеров исчерпан'
+            : 'Not checked: the node measures for another request of this device, or the day\'s volume is spent';
+    }
+    final speed = (c.kbps / 1000).toStringAsFixed(1);
+    // a stall first: the download that stalled did not work either, and where it did is what tells a DPI
+    final tcp = c.stalledAt >= 0
+        ? (_ru ? 'TCP встаёт после ${c.stalledAt ~/ 1024} КБ' : 'TCP stalls after ${c.stalledAt ~/ 1024} KB')
+        : !c.tcpOk
+            ? (_ru ? 'TCP не работает: ${c.error}' : 'TCP does not work: ${c.error}')
+            : (_ru
+                ? 'TCP $speed Мбит/с, первый байт за ${c.firstByteMs} мс'
+                : 'TCP $speed Mbit/s, the first byte in ${c.firstByteMs} ms');
+    if (!c.udp) return tcp;
+    final loss = c.udpLossPct.toStringAsFixed(0);
+    final rtt = c.udpRttMs.toStringAsFixed(0);
+    final udp = c.udpOk
+        ? (_ru ? 'UDP: потери $loss %, задержка $rtt мс' : 'UDP: $loss % lost, $rtt ms round trip')
+        : (_ru ? 'UDP не работает' : 'UDP does not work');
+    return '$tcp. $udp';
+  }
+
   String get nodeManage => _ru ? 'Управление узлом' : 'Manage the node';
   String get nodeDelete => _ru ? 'Удалить узел' : 'Remove the node';
   String nodeDeleteConfirm(String name) => _ru
@@ -300,6 +381,24 @@ class NikoStrings {
   String get profilePrivateKey => _ru ? 'Закрытый ключ' : 'Private key';
   String get profilePeerKey => _ru ? 'Открытый ключ пира' : 'The peer\'s public key';
   String get profilePsk => _ru ? 'Общий ключ (PSK)' : 'Pre-shared key';
+  String get profileTrojanGoNetwork => _ru ? 'Поверх TLS' : 'Over TLS';
+  String get profileMux => _ru ? 'Мультиплексирование' : 'Multiplexing';
+  String get profileTrojanGoSs => _ru ? 'Шифровать ещё и Shadowsocks' : 'Shadowsocks inside as well';
+  String get profileMieruPattern => _ru ? 'Шаблон трафика (из ссылки mierus://)' : 'Traffic pattern (from a mierus:// link)';
+  String get profileMieruMultiplexing => _ru ? 'Мультиплексирование' : 'Multiplexing';
+  String get profileMieruHandshake => _ru ? 'Рукопожатие' : 'Handshake';
+  String get profileMieruDefault => _ru ? 'обычное' : 'default';
+  String get profileMieruOff => _ru ? 'нет' : 'off';
+  String get profileMieruLow => _ru ? 'низкое' : 'low';
+  String get profileMieruMiddle => _ru ? 'среднее' : 'middle';
+  String get profileMieruHigh => _ru ? 'высокое' : 'high';
+  String get profileMieruStandard => _ru ? 'с ответом' : 'standard';
+  String get profileMieruNoWait => _ru ? 'без ожидания' : 'no wait';
+  String get profileAuth => _ru ? 'Вход' : 'Authentication';
+  String get profileAuthBy => _ru ? 'Чем входить' : 'With';
+  String get profileAuthKey => _ru ? 'Ключ' : 'Key';
+  String get profileKeyPassphrase => _ru ? 'Парольная фраза ключа' : 'The key\'s passphrase';
+  String get profileSshHostKey => _ru ? 'Открытый ключ сервера' : 'The server\'s public key';
   String get profileJson => _ru ? 'JSON профиля' : 'The profile\'s JSON';
   String get profileJsonSub => _ru ? 'все поля, как их хранит служба' : 'every field, as the service keeps it';
   String get profileJsonOnly => _ru
@@ -547,6 +646,7 @@ class NikoStrings {
 
   /// The tray's menu (D-TRAY) and the notifications: the window's short words, a profile's name at most.
   String get trayShow => _ru ? 'Показать окно' : 'Show window';
+  String get trayProfiles => _ru ? 'Профиль' : 'Profile';
   String get trayQuit => _ru ? 'Выйти' : 'Quit';
   String trayMode(String mode) => _ru ? 'Режим: $mode' : 'Mode: $mode';
   String get noticeOff => _ru ? 'Отключено' : 'Disconnected';
@@ -562,6 +662,12 @@ class NikoStrings {
   String get setIpv6Only => _ru ? 'Только' : 'Only';
   String get setInsecure => _ru ? 'Не проверять сертификаты' : 'Do not check certificates';
   String get setDangerous => _ru ? 'Опасно' : 'Dangerous';
+  String get setProfileTraffic => _ru ? 'Трафик по профилям' : 'Traffic of each profile';
+  String get setProfileTrafficSub => _ru
+      ? 'Считать, сколько прошло через каждый профиль. Счётчики хранятся только на этом компьютере'
+      : 'Count what goes through each profile. The counts stay on this computer';
+  String groupTraffic(String traffic) => _ru ? 'Трафик группы: $traffic' : 'The group\'s traffic: $traffic';
+  String get groupTrafficClear => _ru ? 'Сбросить' : 'Reset';
   String get setAutoSwitch => _ru ? 'Автосмена способов' : 'Switch ways automatically';
   String get setAutoSwitchSub => _ru
       ? 'Если способ узла перестал работать, подключится другой его способ, который работает'
@@ -1006,6 +1112,22 @@ class NikoStrings {
   String shareQrLabel(String name) => _ru ? 'QR-код ссылки на «$name»' : 'QR code of the link to “$name”';
   String get shareQrTooLong => _ru ? 'Ссылка слишком длинная для QR-кода: скопируйте её' : 'The link is too long for a QR code: copy it';
   String get shareCopyFailed => _ru ? 'Не скопировано' : 'Not copied';
+
+  String get shareConfig => _ru ? 'Скопировать конфиг' : 'Copy the config';
+  String get shareConfigSub => _ru
+      ? 'Конфиг sing-box с вашими правилами и настройками. В нём пароли и ключи профиля.'
+      : 'A sing-box config with your rules and settings. The profile\'s passwords and keys are in it.';
+  String get shareConfigCopied => _ru ? 'Конфиг скопирован' : 'The config is copied';
+
+  /// What the window says of an ExportConfig that failed, as [shareFailure].
+  String shareConfigFailure(int? code) => switch (code) {
+        StatusCode.failedPrecondition => _ru
+            ? 'Конфиг дать нельзя: в нём был бы профиль узла raycontrol с ключами этого компьютера'
+            : 'No config to give: a raycontrol node\'s profile with this computer\'s keys would be in it',
+        StatusCode.invalidArgument || StatusCode.unimplemented =>
+          _ru ? 'Из этого профиля конфиг не собрать' : 'No config can be built of this profile',
+        _ => shareFailure(code),
+      };
 
   /// What the window says of a ShareProfile that failed, by the code the daemon answered it with; its sentence stands
   /// under it.
