@@ -104,12 +104,17 @@ class ProfileBean {
 
   void _setShadowsocks(String method, String password) => fields['encryption'] = 'ss;$method:$password';
 
-  /// The layer on, with the method Trojan-Go takes for none named, or off; on again keeps what is there.
+  /// The layer that was turned off here, for a switch turned on again.
+  (String, String)? _shadowsocksOff;
+
+  /// The layer on, as it was before it was off, else with the method Trojan-Go takes for none named; or off.
   void setShadowsocks(bool on) {
     if (!on) {
+      _shadowsocksOff = _shadowsocks ?? _shadowsocksOff;
       fields['encryption'] = 'none';
     } else if (!hasShadowsocks) {
-      _setShadowsocks('AES-128-GCM', '');
+      final (method, password) = _shadowsocksOff ?? ('AES-128-GCM', '');
+      _setShadowsocks(method, password);
     }
   }
 
@@ -147,8 +152,12 @@ class ProfileBean {
   /// One of a choice's values (a string's or a number's).
   void choose(String key, Object value) => fields[key] = value;
 
-  /// mieru's choice [key] as the form's: a link keeps "MULTIPLEXING_HIGH" where the form has "high"; empty: mieru's own.
-  String mieru(String key) => text(key).trim().replaceFirst(RegExp('^(MULTIPLEXING|HANDSHAKE)_'), '').toLowerCase();
+  /// mieru's choice [key] as the form's: a link has "MULTIPLEXING_HIGH" or "no-wait" where the form has "high" and
+  /// "no_wait"; empty: mieru's own, which a link may name "MULTIPLEXING_DEFAULT".
+  String mieru(String key) {
+    final value = text(key).trim().replaceFirst(RegExp('^(MULTIPLEXING|HANDSHAKE)_'), '').toLowerCase().replaceAll('-', '_');
+    return value == 'default' ? '' : value;
+  }
 }
 
 /// What the editor opens: a stored profile ([id], its type and bean as NikoService.GetProfile gave them), or a new one
