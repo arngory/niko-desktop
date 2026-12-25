@@ -155,6 +155,11 @@ class Change_Kind extends $pb.ProtobufEnum {
   static const Change_Kind NODE_RULES =
       Change_Kind._(10, _omitEnumNames ? '' : 'NODE_RULES');
 
+  /// Info.connection, changed by the daemon itself: the group's choice moved to another of its profiles, or the
+  /// daemon to another profile of the node (raycontrol_auto_switch)
+  static const Change_Kind CONNECTION =
+      Change_Kind._(11, _omitEnumNames ? '' : 'CONNECTION');
+
   static const $core.List<Change_Kind> values = <Change_Kind>[
     KIND_UNSPECIFIED,
     PROFILES,
@@ -167,10 +172,11 @@ class Change_Kind extends $pb.ProtobufEnum {
     SELECTED,
     TASK,
     NODE_RULES,
+    CONNECTION,
   ];
 
   static final $core.List<Change_Kind?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 10);
+      $pb.ProtobufEnum.$_initByValueList(values, 11);
   static Change_Kind? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 
