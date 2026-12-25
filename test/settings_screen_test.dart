@@ -584,7 +584,7 @@ void main() {
       notice: ('Нет связи со службой', ''),
       size: const Size(1040, 720),
     );
-    expect(find.text('Niko 0.1.0'), findsOneWidget);
+    expect(find.text('Niko 0.2.0'), findsOneWidget);
     expect(find.text('sing-box 1.14.4-niko'), findsOneWidget);
     expect(find.text('nikod 1.58.0'), findsOneWidget);
     expect(find.text('minisign 0DCF3D8664BAC261'), findsOneWidget);
@@ -594,7 +594,7 @@ void main() {
 
     // without daemon versions, sing-box/nikod lines are omitted while window version and signing key remain
     await show(tester, defaults(), notice: ('Нет связи со службой', ''), size: const Size(1040, 720));
-    expect(find.text('Niko 0.1.0'), findsOneWidget);
+    expect(find.text('Niko 0.2.0'), findsOneWidget);
     expect(find.textContaining('sing-box'), findsNothing);
     expect(find.textContaining('nikod'), findsNothing);
     expect(find.text('minisign 0DCF3D8664BAC261'), findsOneWidget);
