@@ -8,6 +8,10 @@ import 'secret_file.dart';
 const backupFormat = 'niko-desktop-backup';
 const backupVersion = 1;
 
+/// The version of a file with a group that goes through a profile before or after its servers, from 1.73.0 on: a window
+/// before it would add the group without a word of them, and its profiles would connect past the hop.
+const backupVersionHops = 2;
+
 /// The largest file an import reads: a backup of thousands of profiles is far smaller.
 const backupMaxBytes = 4 * 1024 * 1024;
 
@@ -100,7 +104,7 @@ class BackupException implements Exception {
 
 /// What an export wrote and what it left out: raycontrol nodes' groups ([nodes]; another computer takes an invite of
 /// its own) and [other] items it could not carry (a profile whose bean is not readable here, a subscription whose
-/// address was sealed on another machine, a rule naming a profile that is not in the file).
+/// address was sealed on another machine; a rule, a chain or a group that goes through a profile that is not in the file).
 class BackupWritten {
   const BackupWritten({
     this.path = '',
@@ -125,20 +129,36 @@ class BackupWritten {
 
 /// A group of the file: the ungrouped one, one of the user's by its name, or a subscription by its address.
 class _GroupEntry {
-  const _GroupEntry({required this.name, this.ungrouped = false, this.subscription, this.autoSelect});
+  const _GroupEntry({
+    required this.name,
+    this.ungrouped = false,
+    this.subscription,
+    this.autoSelect,
+    this.front,
+    this.landing,
+  });
 
   final String name;
   final bool ungrouped;
   final SubscriptionInfo? subscription;
   final bool? autoSelect;
+
+  /// The profiles before and after its servers, by their places in the file; null: none.
+  final int? front;
+  final int? landing;
+
+  bool get hops => front != null || landing != null;
 }
 
 class _ProfileEntry {
-  const _ProfileEntry(this.group, this.type, this.beanJson);
+  const _ProfileEntry(this.group, this.type, this.beanJson, this.hops);
 
   final int group;
   final String type;
   final String beanJson;
+
+  /// A chain's profiles, by their places in the file; null: no chain.
+  final List<int>? hops;
 }
 
 class _RuleEntry {
@@ -199,6 +219,13 @@ String _outboundName(int outbound) => switch (outbound) {
   _ => 'proxy',
 };
 
+Map<String, Object?> _decoded(String beanJson) => {...jsonDecode(beanJson) as Map<String, Object?>};
+
+/// The profiles a chain goes through, by their ids; null: no chain.
+List<int>? _hops(SavedProfile saved) => saved.row.type != 'chain'
+    ? null
+    : [for (final id in _decoded(saved.beanJson)['proxies'] as List<Object?>? ?? const []) id as int];
+
 /// The backup of what the daemon keeps for the user, as the file's JSON: the user's groups, subscriptions (their
 /// addresses and settings; their profiles come with their updates), the profiles' beans, the rules and the settings of
 /// [carriedSettings]. Never in it: raycontrol nodes' groups and profiles, and the device keys and invites, which are
@@ -206,11 +233,47 @@ String _outboundName(int outbound) => switch (outbound) {
 Future<(Map<String, Object?>, BackupWritten)> buildBackup(Daemon daemon, {DateTime? now}) async {
   final groups = <Map<String, Object?>>[];
   final profiles = <Map<String, Object?>>[];
-  final profileIndex = <int, int>{};
+  final groupIndex = <int, int>{};
   var subscriptions = 0, nodes = 0, other = 0;
 
+  // what goes into the file: what is left out takes along whatever goes through it
+  final stored = await daemon.groups();
+  final written = {
+    for (final g in stored)
+      if (g.nodeId.isEmpty && (!g.subscription || (g.info?.link ?? '').isNotEmpty)) g.id,
+  };
+  final beans = <int, SavedProfile>{};
+  for (final g in stored.where((g) => g.nodeId.isEmpty && !g.subscription)) {
+    for (final row in await daemon.profiles(groupId: g.id)) {
+      try {
+        beans[row.id] = await daemon.profile(row.id);
+      } catch (_) {
+        // a bean this computer cannot read (sealed elsewhere): left out
+        other++;
+      }
+    }
+  }
+  final readable = beans.length;
+  for (var before = -1; before != written.length + beans.length;) {
+    before = written.length + beans.length;
+    written.removeAll([
+      for (final g in stored)
+        if ([g.frontProxy ?? 0, g.landingProxy ?? 0].any((id) => id != 0 && !beans.containsKey(id))) g.id,
+    ]);
+    beans.removeWhere((_, saved) => !written.contains(saved.row.groupId));
+    for (final MapEntry(key: id, value: saved) in beans.entries.toList()) {
+      if (_hops(saved)?.any((hop) => !beans.containsKey(hop)) ?? false) beans.remove(id);
+    }
+  }
+  other += readable - beans.length;
+  final profileIndex = {for (final (i, id) in beans.keys.indexed) id: i};
+  Map<String, Object?> hopsOf(GroupRow g) => {
+    'frontProfileIndex': ?profileIndex[g.frontProxy],
+    'landingProfileIndex': ?profileIndex[g.landingProxy],
+  };
+
   var since19 = false;
-  for (final g in await daemon.groups()) {
+  for (final g in stored) {
     since19 = since19 || g.autoSelect != null;
     if (g.nodeId.isNotEmpty) {
       nodes++;
@@ -218,7 +281,7 @@ Future<(Map<String, Object?>, BackupWritten)> buildBackup(Daemon daemon, {DateTi
     }
     if (g.subscription) {
       final info = g.info;
-      if (info == null || info.link.isEmpty) {
+      if (info == null || !written.contains(g.id)) {
         other++;
         continue;
       }
@@ -227,6 +290,7 @@ Future<(Map<String, Object?>, BackupWritten)> buildBackup(Daemon daemon, {DateTi
         'name': g.name,
         'subscription': true,
         if (g.autoSelect ?? false) 'autoSelect': true,
+        ...hopsOf(g),
         'info': {
           'link': info.link,
           'autoUpdate': info.autoUpdate,
@@ -239,22 +303,23 @@ Future<(Map<String, Object?>, BackupWritten)> buildBackup(Daemon daemon, {DateTi
       });
       continue;
     }
-    final index = groups.length;
+    if (!written.contains(g.id)) continue;
+    groupIndex[g.id] = groups.length;
     groups.add({
       'name': g.ungrouped ? '' : g.name,
       'ungrouped': g.ungrouped,
       if (g.autoSelect ?? false) 'autoSelect': true,
+      ...hopsOf(g),
     });
-    for (final row in await daemon.profiles(groupId: g.id)) {
-      try {
-        final saved = await daemon.profile(row.id);
-        profileIndex[row.id] = profiles.length;
-        profiles.add({'groupIndex': index, 'type': saved.row.type, 'beanJson': saved.beanJson});
-      } catch (_) {
-        // a bean this computer cannot read (sealed elsewhere): left out
-        other++;
-      }
-    }
+  }
+  for (final saved in beans.values) {
+    final hops = _hops(saved);
+    profiles.add({
+      'groupIndex': groupIndex[saved.row.groupId],
+      'type': saved.row.type,
+      if (hops != null) 'hops': [for (final id in hops) profileIndex[id]],
+      'beanJson': hops == null ? saved.beanJson : jsonEncode(_decoded(saved.beanJson)..remove('proxies')),
+    });
   }
 
   final rules = <Map<String, Object?>>[];
@@ -298,7 +363,9 @@ Future<(Map<String, Object?>, BackupWritten)> buildBackup(Daemon daemon, {DateTi
 
   final payload = <String, Object?>{
     'format': backupFormat,
-    'version': backupVersion,
+    'version': groups.any((g) => g.containsKey('frontProfileIndex') || g.containsKey('landingProfileIndex'))
+        ? backupVersionHops
+        : backupVersion,
     'exportedAt': (now ?? DateTime.now()).toUtc().toIso8601String(),
     'groups': groups,
     'profiles': profiles,
@@ -329,7 +396,7 @@ T _field<T>(Map<String, Object?> map, String key, T absent) =>
 List<Object?> _list(Map<String, Object?> map, String key) => _field<List<Object?>>(map, key, const []);
 
 /// Reads a backup's [text] and checks all of it, nothing applied: the plan of its import. Refuses another format, a
-/// version other than [backupVersion], and a file whose groups, profiles or rules are not as an export writes them;
+/// version later than [backupVersionHops], and a file whose groups, profiles or rules are not as an export writes them;
 /// a setting not carried is skipped and counted. Its errors are [BackupException]s, never with the file's words.
 BackupPlan parseBackup(String text) {
   final Object? decoded;
@@ -343,7 +410,7 @@ BackupPlan parseBackup(String text) {
   }
   final version = decoded['version'];
   if (version is! int || version < 1) throw const BackupException(BackupProblem.malformed);
-  if (version != backupVersion) throw const BackupException(BackupProblem.newerVersion);
+  if (version > backupVersionHops) throw const BackupException(BackupProblem.newerVersion);
 
   final groups = <_GroupEntry>[
     for (final raw in _list(decoded, 'groups'))
@@ -352,11 +419,15 @@ BackupPlan parseBackup(String text) {
         final name = _field<String>(entry, 'name', '').trim();
         // the choice of the best profile, from 1.73.0's window on: for the groups made anew
         final best = _field<bool>(entry, 'autoSelect', false) ? true : null;
+        final front = _field<int?>(entry, 'frontProfileIndex', null);
+        final landing = _field<int?>(entry, 'landingProfileIndex', null);
         if (_field<bool>(entry, 'subscription', false)) {
           final info = _field<Map<String, Object?>>(entry, 'info', const {});
           return _GroupEntry(
             name: name,
             autoSelect: best,
+            front: front,
+            landing: landing,
             subscription: SubscriptionInfo(
               link: _field<String>(info, 'link', '').trim(),
               autoUpdate: _field<bool>(info, 'autoUpdate', false),
@@ -368,7 +439,13 @@ BackupPlan parseBackup(String text) {
             ),
           );
         }
-        return _GroupEntry(name: name, autoSelect: best, ungrouped: _field<bool>(entry, 'ungrouped', false));
+        return _GroupEntry(
+          name: name,
+          autoSelect: best,
+          front: front,
+          landing: landing,
+          ungrouped: _field<bool>(entry, 'ungrouped', false),
+        );
       }(),
   ];
 
@@ -382,9 +459,18 @@ BackupPlan parseBackup(String text) {
         final type = _field<String>(entry, 'type', '').trim();
         final bean = _field<String>(entry, 'beanJson', '');
         if (type.isEmpty || bean.trim().isEmpty) _malformed();
-        return _ProfileEntry(group, type, bean);
+        final hops = type == 'chain' ? [for (final hop in _list(entry, 'hops')) _as<int>(hop)] : null;
+        if (hops != null && _bean(bean) == null) _malformed();
+        return _ProfileEntry(group, type, bean, hops);
       }(),
   ];
+  // whatever goes through a profile names it by its place in the file
+  for (final place in [
+    for (final g in groups) ...[?g.front, ?g.landing],
+    for (final p in profiles) ...?p.hops,
+  ]) {
+    if (place < 0 || place >= profiles.length) _malformed();
+  }
 
   final rules = <_RuleEntry>[
     for (final raw in _list(decoded, 'rules'))
@@ -442,6 +528,14 @@ BackupPlan parseBackup(String text) {
   return BackupPlan._(groups, profiles, rules, settings, skipped);
 }
 
+Map<String, Object?>? _bean(String json) {
+  try {
+    return _decoded(json);
+  } catch (_) {
+    return null;
+  }
+}
+
 /// A bean as one text whatever the order of its keys: the same profile found in a group.
 String _canonical(String json) {
   Object? sorted(Object? value) => switch (value) {
@@ -455,6 +549,8 @@ String _canonical(String json) {
     return json.trim();
   }
 }
+
+String _keyOf(_ProfileEntry entry) => '${entry.type}\n${_canonical(entry.beanJson)}';
 
 String _ruleKey(RuleRow r) => jsonEncode([
   r.name,
@@ -481,14 +577,44 @@ String _ruleKey(RuleRow r) => jsonEncode([
 /// again; a subscription of the same address, and a rule the same in all its fields, are not added again. The
 /// ungrouped group takes the file's choice of its best profile only while it is empty. The settings are written
 /// together, and where the daemon refuses them, one by one.
+///
+/// Nothing is added that would connect past a profile it goes through in the file: a group that has one before or after
+/// its servers goes into one of the same name with the same, or is made anew, and is taken back with its profiles where
+/// the daemon does not take the hop; a chain without one of its links is not added.
 Future<BackupApplied> applyBackup(Daemon daemon, BackupPlan plan) async {
   final applied = BackupApplied();
   final existingGroups = await daemon.groups();
   final ungrouped = existingGroups.where((g) => g.ungrouped).firstOrNull?.id ?? 0;
-  final groupByName = <String, int>{
-    for (final g in existingGroups)
-      if (!g.ungrouped && !g.subscription && g.nodeId.isEmpty) g.name: g.id,
-  };
+  Future<String?> keyOf(int id) async {
+    try {
+      final saved = await daemon.profile(id);
+      return '${saved.row.type}\n${_canonical(saved.beanJson)}';
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // the group's profiles go through the same as those of the file's; where the file's go through none, whatever the
+  // user has set for the group here
+  Future<bool> sameHops(GroupRow g, _GroupEntry entry) async {
+    if (!entry.hops) return true;
+    for (final (id, place) in [(g.frontProxy ?? 0, entry.front), (g.landingProxy ?? 0, entry.landing)]) {
+      if (place == null ? id != 0 : id == 0 || await keyOf(id) != _keyOf(plan._profiles[place])) return false;
+    }
+    return true;
+  }
+
+  // the groups of a name, made by this import among them
+  final made = <String, int>{};
+  Future<int?> groupLike(_GroupEntry entry) async {
+    if (!entry.hops && made.containsKey(entry.name)) return made[entry.name];
+    for (final g in existingGroups) {
+      if (g.ungrouped || g.subscription || g.nodeId.isNotEmpty || g.name != entry.name) continue;
+      if (await sameHops(g, entry)) return g.id;
+    }
+    return null;
+  }
+
   final links = <String>{
     for (final g in existingGroups)
       if (g.subscription && (g.info?.link ?? '').isNotEmpty) g.info!.link,
@@ -497,6 +623,8 @@ Future<BackupApplied> applyBackup(Daemon daemon, BackupPlan plan) async {
 
   // the file's group by its place: the daemon's group, or null where it was not made
   final groupIds = <int, int>{};
+  // those whose hops are not set yet
+  final unhopped = <int>[];
   for (final (index, entry) in plan._groups.indexed) {
     final subscription = entry.subscription;
     if (subscription != null) {
@@ -504,6 +632,8 @@ Future<BackupApplied> applyBackup(Daemon daemon, BackupPlan plan) async {
         applied.existing++;
         continue;
       }
+      // one that goes through a profile waits for it
+      if (entry.hops) continue;
       try {
         await daemon.saveGroup(GroupRow(id: 0, name: entry.name, subscription: true, info: subscription, autoSelect: entry.autoSelect));
         links.add(subscription.link);
@@ -514,25 +644,32 @@ Future<BackupApplied> applyBackup(Daemon daemon, BackupPlan plan) async {
       continue;
     }
     if (entry.ungrouped || entry.name.isEmpty) {
-      groupIds[index] = ungrouped;
-      if ((entry.autoSelect ?? false) && ungrouped != 0) {
-        try {
-          if ((await daemon.profiles(groupId: ungrouped)).isEmpty) {
-            await daemon.saveGroup(GroupRow(id: ungrouped, name: '', ungrouped: true, autoSelect: true));
+      final own = existingGroups.where((g) => g.id == ungrouped).firstOrNull;
+      try {
+        final empty = own != null && (await daemon.profiles(groupId: ungrouped)).isEmpty;
+        if (own != null && !await sameHops(own, entry)) {
+          if (!empty) {
+            applied._refuse(BackupItem.group);
+            continue;
           }
-        } catch (_) {
-          applied._refuse(BackupItem.group);
+          unhopped.add(index);
+        } else if ((entry.autoSelect ?? false) && empty) {
+          await daemon.saveGroup(GroupRow(id: ungrouped, name: '', ungrouped: true, autoSelect: true));
         }
+        groupIds[index] = ungrouped;
+      } catch (_) {
+        applied._refuse(BackupItem.group);
       }
       continue;
     }
-    if (groupByName[entry.name] case final id?) {
+    if (await groupLike(entry) case final id?) {
       groupIds[index] = id;
       continue;
     }
     try {
       final saved = await daemon.saveGroup(GroupRow(id: 0, name: entry.name, autoSelect: entry.autoSelect));
-      groupIds[index] = groupByName[entry.name] = saved.id;
+      groupIds[index] = saved.id;
+      entry.hops ? unhopped.add(index) : made[entry.name] = saved.id;
       applied.groups++;
     } catch (_) {
       applied._refuse(BackupItem.group);
@@ -561,19 +698,19 @@ Future<BackupApplied> applyBackup(Daemon daemon, BackupPlan plan) async {
   }
 
   final profileIds = <int, int>{};
-  for (final (index, entry) in plan._profiles.indexed) {
+  Future<void> add(int index, _ProfileEntry entry) async {
     final groupId = groupIds[entry.group];
     if (groupId == null) {
       // its group was refused
       applied._refuse(BackupItem.profile);
-      continue;
+      return;
     }
     final beans = await knownIn(groupId);
-    final key = '${entry.type}\n${_canonical(entry.beanJson)}';
+    final key = _keyOf(entry);
     if (beans[key] case final id?) {
       profileIds[index] = id;
       applied.existing++;
-      continue;
+      return;
     }
     try {
       final id = await daemon.addProfile(groupId: groupId, type: entry.type, beanJson: entry.beanJson);
@@ -582,6 +719,86 @@ Future<BackupApplied> applyBackup(Daemon daemon, BackupPlan plan) async {
     } catch (_) {
       applied._refuse(BackupItem.profile);
     }
+  }
+
+  for (final (index, entry) in plan._profiles.indexed) {
+    if (entry.hops == null) await add(index, entry);
+  }
+
+  // [entry]'s group with its hops, saved and read back: a daemon before API 24 leaves them out without a word
+  Future<bool> saveHops(_GroupEntry entry, {required int id}) async {
+    final front = entry.front == null ? 0 : profileIds[entry.front];
+    final landing = entry.landing == null ? 0 : profileIds[entry.landing];
+    if (front == null || landing == null) return false;
+    try {
+      final saved = await daemon.saveGroup(GroupRow(
+        id: id,
+        name: entry.name,
+        ungrouped: id != 0 && id == ungrouped,
+        subscription: entry.subscription != null,
+        info: entry.subscription,
+        autoSelect: entry.autoSelect,
+        frontProxy: front,
+        landingProxy: landing,
+      ));
+      if (saved.frontProxy == front && saved.landingProxy == landing) return true;
+      if (id == 0) await daemon.deleteGroup(saved.id);
+    } catch (_) {
+      // refused
+    }
+    return false;
+  }
+
+  for (final index in unhopped) {
+    final id = groupIds[index]!;
+    if (await saveHops(plan._groups[index], id: id)) continue;
+    groupIds.remove(index);
+    applied._refuse(BackupItem.group);
+    final added = [
+      for (final MapEntry(key: place, value: profile) in profileIds.entries.toList())
+        if (plan._profiles[place].group == index) (place, profile),
+    ];
+    for (final (place, profile) in added) {
+      profileIds.remove(place);
+      applied.profiles--;
+      applied._refuse(BackupItem.profile);
+      if (id == ungrouped) await daemon.deleteProfiles([profile]);
+    }
+    if (id != ungrouped) {
+      applied.groups--;
+      await daemon.deleteGroup(id);
+    }
+  }
+  for (final entry in plan._groups) {
+    final link = entry.subscription?.link;
+    if (link == null || !entry.hops || links.contains(link)) continue;
+    if (await saveHops(entry, id: 0)) {
+      links.add(link);
+      applied.subscriptions++;
+    } else {
+      applied._refuse(BackupItem.subscription);
+    }
+  }
+
+  // the chains, each once the profiles it goes through are there, a chain inside it among them
+  final chains = {
+    for (final (index, entry) in plan._profiles.indexed)
+      if (entry.hops != null) index: entry,
+  };
+  while (true) {
+    final ready = [
+      for (final MapEntry(key: index, value: entry) in chains.entries)
+        if (entry.hops!.every(profileIds.containsKey)) index,
+    ];
+    if (ready.isEmpty) break;
+    for (final index in ready) {
+      final entry = chains.remove(index)!;
+      final bean = _decoded(entry.beanJson)..['proxies'] = [for (final hop in entry.hops!) profileIds[hop]];
+      await add(index, _ProfileEntry(entry.group, entry.type, jsonEncode(bean), entry.hops));
+    }
+  }
+  for (final _ in chains.keys) {
+    applied._refuse(BackupItem.profile);
   }
 
   if (plan._rules.isNotEmpty) {

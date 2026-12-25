@@ -20,6 +20,7 @@ import 'package:protobuf/well_known_types/google/protobuf/empty.pb.dart';
 import 'package:niko_desktop/daemon/daemon.dart';
 import 'package:niko_desktop/daemon/endpoint.dart';
 import 'package:niko_desktop/gen/daemon/managed_service.pbgrpc.dart';
+import 'package:niko_desktop/platform/config_backup.dart';
 import 'package:niko_desktop/screens/profile_editor.dart';
 import 'package:niko_desktop/state/connection_controller.dart';
 import 'package:niko_desktop/state/connections_feed.dart';
@@ -763,6 +764,25 @@ void main() {
       final after = await daemon.profile(id);
       expect(ProfileBean.decode(after.beanJson), {...before, 'sni': 'www.example.com', 'serverPort': 8443});
       expect((await daemon.profiles()).map((row) => row.id), containsAll(stored.values));
+
+      // the file the phone writes for a computer: everything in it taken, and nothing the second time
+      final phone = parseBackup(await File('$niko/shared/golden/backup/desktop.json').readAsString());
+      final first = await applyBackup(daemon, phone);
+      expect(first.refused, isEmpty);
+      expect(first.refusedSettings, isEmpty);
+      expect((first.groups, first.subscriptions, first.profiles, first.rules),
+          (phone.groups, phone.subscriptions, phone.profiles, phone.rules));
+      final groups = await daemon.groups();
+      final profiles = await daemon.profiles();
+      final hop = groups.singleWhere((g) => g.name == 'Через первый').frontProxy;
+      expect(profiles.where((p) => p.id == hop), hasLength(1));
+      expect(groups.singleWhere((g) => g.name == 'Подписка через первый').landingProxy, hop);
+      final outer = profiles.singleWhere((p) => p.type == 'chain' && p.name == 'Цепочка');
+      expect(ProfileBean('chain', ProfileBean.decode((await daemon.profile(outer.id)).beanJson)).hops,
+          [profiles.singleWhere((p) => p.type == 'chain' && p.name == 'Внутри').id, hop]);
+      final second = await applyBackup(daemon, phone);
+      expect((second.groups, second.subscriptions, second.profiles, second.rules), (0, 0, 0, 0));
+      expect(second.refused, isEmpty);
       // ignore: avoid_print
       print('profiles: ${stored.length} kinds taken as written (${stored.keys.join(', ')}); VLESS $id edited in place');
     },
