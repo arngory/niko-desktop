@@ -845,6 +845,8 @@ class NodeRuleRow {
     this.setCountry = '',
     this.setNames = const [],
     this.own,
+    this.relayWay = '',
+    this.relayCountry = '',
   });
 
   final String set;
@@ -852,6 +854,16 @@ class NodeRuleRow {
   /// block, node, direct or relay; [fallback] is the relay's: none or node.
   final String action;
   final String fallback;
+
+  /// Of a relay's rule: entry (it leads to the relay from this computer), proof (the relay takes proven phones alone) or
+  /// none (the relay is not used from here); empty with a daemon before API 25, which uses none.
+  final String relayWay;
+
+  /// The relay's country, empty when not known.
+  final String relayCountry;
+
+  /// The rule leads to its relay; the fallback is for where the relay does not take a connection.
+  bool get relayed => action == 'relay' && relayWay == 'entry';
 
   /// ok, waiting, not-found or dropped, and why where it is not ok.
   final String state;
@@ -2434,6 +2446,8 @@ class GrpcDaemon implements Daemon {
         set: r.set,
         action: r.action,
         fallback: r.fallback,
+        relayWay: r.relayWay,
+        relayCountry: r.relayCountry,
         state: r.state,
         reason: r.reason,
         setKind: r.setKind,

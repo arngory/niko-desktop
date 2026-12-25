@@ -2500,6 +2500,8 @@ void main() {
             NodeRuleRow(set: 'own:acme', action: 'node', own: OwnSetSize(names: 3, subnets: 1, ipv4: 0.5)),
             NodeRuleRow(set: 'ru.bank', action: 'relay', fallback: 'node', setNames: ['Банк']),
             NodeRuleRow(set: 'cdn-test', action: 'direct', setKind: 'cdn', state: 'dropped', reason: 'cdn'),
+            NodeRuleRow(set: 'ru.post', action: 'relay', fallback: 'none', setNames: ['Почта'], relayWay: 'entry', relayCountry: 'ru'),
+            NodeRuleRow(set: 'ru.taxi', action: 'relay', fallback: 'none', setNames: ['Такси'], relayWay: 'proof', relayCountry: 'ru'),
           ],
           lists: RuleListsInfo(
             version: 12,
@@ -2555,6 +2557,26 @@ void main() {
     await open(RegExp('^Адреса CDN: test'));
     expect(find.text('Набор для проверки ретрансляторов.'), findsOneWidget);
     expect(find.text('Эти сервисы видят ваш настоящий адрес, а не адрес узла.'), findsNothing, reason: 'it is not in force');
+    await tester.tap(find.text('Закрыть'));
+    await settle();
+
+    // a relay's rule: to the relay, or why not from here and what is done instead
+    expect(find.bySemanticsLabel(RegExp('Почта.*Действует, Ретранслятор · RU')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Такси.*Действует, Блок')), findsOneWidget);
+    await open(RegExp('Почта'));
+    expect(find.text('Ретранслятор · Россия'), findsOneWidget);
+    expect(find.text('Если ретранслятор недоступен'), findsOneWidget);
+    expect(find.text('Ретранслятор в этой стране видит, куда идёт этот трафик.'), findsOneWidget);
+    await picture('node_rule_relay_light');
+    await tester.tap(find.text('Закрыть'));
+    await settle();
+    await open(RegExp('Такси'));
+    expect(find.text('Узел просит'), findsOneWidget);
+    expect(find.textContaining('Ретранслятор пускает только подтверждённые телефоны.'), findsOneWidget);
+    await tester.tap(find.text('Закрыть'));
+    await settle();
+    await open(RegExp('Банк'));
+    expect(find.textContaining('Служба Niko на этом компьютере старше окна'), findsOneWidget);
     await tester.tap(find.text('Закрыть'));
     await settle();
 

@@ -1283,6 +1283,7 @@ class NikoStrings {
   String get nodeRulesFreshExpired => _ru ? 'устарели' : 'out of date';
   String get nodeRuleDoBlock => _ru ? 'Блок' : 'Block';
   String get nodeRuleDoNode => _ru ? 'Через узел' : 'Through the node';
+  String nodeRuleDoRelay(String a) => _ru ? 'Ретранслятор · $a' : 'Relay · $a';
   String get nodeRuleDoRelayUnknown => _ru ? 'Ретранслятор' : 'Relay';
   String get nodeRuleDoDirect => _ru ? 'Напрямую' : 'Direct';
   String get nodeRuleDoDropped => _ru ? 'Отброшено' : 'Dropped';
@@ -1340,9 +1341,22 @@ class NikoStrings {
       : 'This computer\'s lists have no such set: update the node, or write to its administrator.';
   String get nodeRuleNoteDropped => _ru ? 'Напишите администратору узла.' : 'Write to the node\'s administrator.';
   String get nodeRuleRelayAsked => _ru ? 'Узел просит' : 'The node asks for';
+  String get nodeRuleFallback => _ru ? 'Если ретранслятор недоступен' : 'If the relay is unavailable';
+  String get nodeRuleNoteRelay => _ru
+      ? 'Через ретранслятор идёт то, что есть в наборе. Если он куда-то не пускает, правило делает то, что задано на случай, когда ретранслятор недоступен.'
+      : 'What is in the set goes to the relay. Where the relay does not let it through, the rule does what it is set to do when the relay is unavailable.';
+  String get nodeRuleNoteRelaySees => _ru
+      ? 'Ретранслятор в этой стране видит, куда идёт этот трафик.'
+      : 'The relay in this country sees where this traffic goes.';
+  String get nodeRuleNoteRelayProof => _ru
+      ? 'Ретранслятор пускает только подтверждённые телефоны. На компьютере правило делает то, что задано на случай, когда ретранслятор недоступен.'
+      : 'The relay lets in only proven phones. On a computer the rule does what it is set to do when the relay is unavailable.';
+  String get nodeRuleNoteRelayNone => _ru
+      ? 'С этого компьютера ретранслятор для правил не используется, поэтому правило делает то, что задано на случай, когда он недоступен.'
+      : 'This computer cannot use the relay for rules, so the rule does what it is set to do when the relay is unavailable.';
   String get nodeRuleNoteRelayLater => _ru
-      ? 'Ретрансляторы для правил появятся в следующей версии. Пока правило делает то, что задано на случай, когда ретранслятор недоступен.'
-      : 'Relays for rules come in a later version. Until then this rule does what it is set to do when the relay is unavailable.';
+      ? 'Служба Niko на этом компьютере старше окна и ретрансляторы для правил не использует. Обновите Niko. До этого правило делает то, что задано на случай, когда ретранслятор недоступен.'
+      : 'The Niko service on this computer is older than the window and does not use relays for rules. Update Niko. Until then the rule does what it is set to do when the relay is unavailable.';
   String get nodeRuleNoteDirect => _ru
       ? 'Эти сервисы видят ваш настоящий адрес, а не адрес узла.'
       : 'These services see your real address, not the node\'s.';
