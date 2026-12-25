@@ -612,7 +612,9 @@ class Info extends $pb.GeneratedMessage {
   /// traffic (Profile.up and down, ClearTraffic), the setting profile_traffic_statistics; 23: a profile's config as a
   /// file (ExportConfig); 24: chains and ShadowTLS (Profile.type), Group.front_proxy and landing_proxy;
   /// 25: the relay of a node's rule (NodeRule.relay_way, relay_country); 26: the user's devices on a node's LAN
-  /// (Node.lan, ShowOnNodeLan), the setting lan_inbound_ports
+  /// (Node.lan, ShowOnNodeLan), the setting lan_inbound_ports; 27: the user's own mesh node (the settings yggdrasil_…);
+  /// 28: the direct link in a trusted network (GetHomeNetworks, TrustHomeNetwork, ForgetHomeNetwork), the setting
+  /// lan_direct
   @$pb.TagNumber(4)
   $core.int get api => $_getIZ(3);
   @$pb.TagNumber(4)
@@ -4651,6 +4653,7 @@ class Settings extends $pb.GeneratedMessage {
     $core.bool? yggdrasilTlsChrome,
     $core.String? yggdrasilInboundPorts,
     $core.String? yggdrasilAddress,
+    $core.bool? lanDirect,
   }) {
     final result = Settings._();
     if (serviceMode != null) result.serviceMode = serviceMode;
@@ -4713,6 +4716,7 @@ class Settings extends $pb.GeneratedMessage {
     if (yggdrasilInboundPorts != null)
       result.yggdrasilInboundPorts = yggdrasilInboundPorts;
     if (yggdrasilAddress != null) result.yggdrasilAddress = yggdrasilAddress;
+    if (lanDirect != null) result.lanDirect = lanDirect;
     return result;
   }
 
@@ -4775,6 +4779,7 @@ class Settings extends $pb.GeneratedMessage {
     ..aOB(43, _omitFieldNames ? '' : 'yggdrasilTlsChrome')
     ..aOS(44, _omitFieldNames ? '' : 'yggdrasilInboundPorts')
     ..aOS(45, _omitFieldNames ? '' : 'yggdrasilAddress')
+    ..aOB(46, _omitFieldNames ? '' : 'lanDirect')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -5276,6 +5281,17 @@ class Settings extends $pb.GeneratedMessage {
   $core.bool hasYggdrasilAddress() => $_has(44);
   @$pb.TagNumber(45)
   void clearYggdrasilAddress() => $_clearField(45);
+
+  /// in a network the user trusts (GetHomeNetworks) their devices on the nodes' LANs link to each other directly. Off by
+  /// default; a change of it, of the network or of the trusted ones starts nothing again
+  @$pb.TagNumber(46)
+  $core.bool get lanDirect => $_getBF(45);
+  @$pb.TagNumber(46)
+  set lanDirect($core.bool value) => $_setBool(45, value);
+  @$pb.TagNumber(46)
+  $core.bool hasLanDirect() => $_has(45);
+  @$pb.TagNumber(46)
+  void clearLanDirect() => $_clearField(46);
 }
 
 class SettingsUpdate extends $pb.GeneratedMessage {
@@ -6437,6 +6453,238 @@ class NodeLan extends $pb.GeneratedMessage {
   $core.bool hasRestartNeeded() => $_has(6);
   @$pb.TagNumber(7)
   void clearRestartNeeded() => $_clearField(7);
+}
+
+class HomeNetwork extends $pb.GeneratedMessage {
+  factory HomeNetwork({
+    $core.String? key,
+    $core.String? name,
+  }) {
+    final result = HomeNetwork._();
+    if (key != null) result.key = key;
+    if (name != null) result.name = name;
+    return result;
+  }
+
+  HomeNetwork._();
+
+  factory HomeNetwork.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      HomeNetwork()..mergeFromBuffer(data, registry);
+  factory HomeNetwork.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      HomeNetwork()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'HomeNetwork',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'niko.v1'),
+      createEmptyInstance: HomeNetwork.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'key')
+    ..aOS(2, _omitFieldNames ? '' : 'name')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  HomeNetwork clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  HomeNetwork copyWith(void Function(HomeNetwork) updates) =>
+      super.copyWith((message) => updates(message as HomeNetwork))
+          as HomeNetwork;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use HomeNetwork() / HomeNetwork.new instead')
+  static HomeNetwork create() => HomeNetwork._();
+  static $pb.GeneratedMessage $_createMessage() => HomeNetwork._();
+  @$core.override
+  HomeNetwork createEmptyInstance() => HomeNetwork._();
+  @$core.pragma('dart2js:noInline')
+  static HomeNetwork getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<HomeNetwork>(
+          HomeNetwork.$_createMessage);
+  static HomeNetwork? _defaultInstance;
+
+  /// what it is known by: its router, a hash
+  @$pb.TagNumber(1)
+  $core.String get key => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set key($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasKey() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearKey() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get name => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set name($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasName() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearName() => $_clearField(2);
+}
+
+class HomeNetworkKey extends $pb.GeneratedMessage {
+  factory HomeNetworkKey({
+    $core.String? key,
+  }) {
+    final result = HomeNetworkKey._();
+    if (key != null) result.key = key;
+    return result;
+  }
+
+  HomeNetworkKey._();
+
+  factory HomeNetworkKey.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      HomeNetworkKey()..mergeFromBuffer(data, registry);
+  factory HomeNetworkKey.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      HomeNetworkKey()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'HomeNetworkKey',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'niko.v1'),
+      createEmptyInstance: HomeNetworkKey.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'key')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  HomeNetworkKey clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  HomeNetworkKey copyWith(void Function(HomeNetworkKey) updates) =>
+      super.copyWith((message) => updates(message as HomeNetworkKey))
+          as HomeNetworkKey;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use HomeNetworkKey() / HomeNetworkKey.new instead')
+  static HomeNetworkKey create() => HomeNetworkKey._();
+  static $pb.GeneratedMessage $_createMessage() => HomeNetworkKey._();
+  @$core.override
+  HomeNetworkKey createEmptyInstance() => HomeNetworkKey._();
+  @$core.pragma('dart2js:noInline')
+  static HomeNetworkKey getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<HomeNetworkKey>(
+          HomeNetworkKey.$_createMessage);
+  static HomeNetworkKey? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get key => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set key($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasKey() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearKey() => $_clearField(1);
+}
+
+class HomeNetworks extends $pb.GeneratedMessage {
+  factory HomeNetworks({
+    $core.Iterable<HomeNetwork>? networks,
+    $core.String? interface,
+    $core.String? router,
+    $core.String? key,
+    $core.bool? active,
+  }) {
+    final result = HomeNetworks._();
+    if (networks != null) result.networks.addAll(networks);
+    if (interface != null) result.interface = interface;
+    if (router != null) result.router = router;
+    if (key != null) result.key = key;
+    if (active != null) result.active = active;
+    return result;
+  }
+
+  HomeNetworks._();
+
+  factory HomeNetworks.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      HomeNetworks()..mergeFromBuffer(data, registry);
+  factory HomeNetworks.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      HomeNetworks()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'HomeNetworks',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'niko.v1'),
+      createEmptyInstance: HomeNetworks.$_createMessage)
+    ..pPM<HomeNetwork>(1, _omitFieldNames ? '' : 'networks',
+        subBuilder: HomeNetwork.$_createMessage)
+    ..aOS(2, _omitFieldNames ? '' : 'interface')
+    ..aOS(3, _omitFieldNames ? '' : 'router')
+    ..aOS(4, _omitFieldNames ? '' : 'key')
+    ..aOB(5, _omitFieldNames ? '' : 'active')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  HomeNetworks clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  HomeNetworks copyWith(void Function(HomeNetworks) updates) =>
+      super.copyWith((message) => updates(message as HomeNetworks))
+          as HomeNetworks;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use HomeNetworks() / HomeNetworks.new instead')
+  static HomeNetworks create() => HomeNetworks._();
+  static $pb.GeneratedMessage $_createMessage() => HomeNetworks._();
+  @$core.override
+  HomeNetworks createEmptyInstance() => HomeNetworks._();
+  @$core.pragma('dart2js:noInline')
+  static HomeNetworks getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<HomeNetworks>(
+          HomeNetworks.$_createMessage);
+  static HomeNetworks? _defaultInstance;
+
+  /// the trusted ones, in the order they were added
+  @$pb.TagNumber(1)
+  $pb.PbList<HomeNetwork> get networks => $_getList(0);
+
+  /// the network this computer is in: its interface, "" for none, and its router's address
+  @$pb.TagNumber(2)
+  $core.String get interface => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set interface($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasInterface() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearInterface() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get router => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set router($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasRouter() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearRouter() => $_clearField(3);
+
+  /// its key; "" for a network that cannot be told from another (no IPv4 router, or one without a hardware address: a
+  /// modem, another VPN), which cannot be trusted
+  @$pb.TagNumber(4)
+  $core.String get key => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set key($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasKey() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearKey() => $_clearField(4);
+
+  /// the running core looks for the user's devices there now
+  @$pb.TagNumber(5)
+  $core.bool get active => $_getBF(4);
+  @$pb.TagNumber(5)
+  set active($core.bool value) => $_setBool(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasActive() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearActive() => $_clearField(5);
 }
 
 class NodeLanDevice extends $pb.GeneratedMessage {

@@ -283,6 +283,33 @@ class NikoServiceClient extends $grpc.Client {
     return $createUnaryCall(_$showOnNodeLan, request, options: options);
   }
 
+  /// The networks the user trusts, where their devices on a node's LAN link to each other directly (28), and the network
+  /// this computer is in now. The link itself is the setting lan_direct; Watch says SETTINGS for a change of these, of the
+  /// network and of the link.
+  $grpc.ResponseFuture<$0.HomeNetworks> getHomeNetworks(
+    $0.Empty request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$getHomeNetworks, request, options: options);
+  }
+
+  /// Trusts the network this computer is in, or gives a trusted one another name. FAILED_PRECONDITION where key is neither:
+  /// the computer has left it since. INVALID_ARGUMENT for a name of nothing or of more than 64 characters.
+  $grpc.ResponseFuture<$0.HomeNetworks> trustHomeNetwork(
+    $0.HomeNetwork request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$trustHomeNetwork, request, options: options);
+  }
+
+  /// NOT_FOUND.
+  $grpc.ResponseFuture<$0.HomeNetworks> forgetHomeNetwork(
+    $0.HomeNetworkKey request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$forgetHomeNetwork, request, options: options);
+  }
+
   /// The rules a node's subscription enforces (raycontrol's rules-v1, 17): what its administrator set above the user's
   /// own rules, each with what it does on this computer now, and the lists they stand on (RuleLists, one state for all
   /// of the caller's nodes). On a computer a rule matches by its set's names and subnets, never by a program
@@ -638,6 +665,21 @@ class NikoServiceClient extends $grpc.Client {
           '/niko.v1.NikoService/ShowOnNodeLan',
           ($0.NodeLanRequest value) => value.writeToBuffer(),
           $0.Empty.fromBuffer);
+  static final _$getHomeNetworks =
+      $grpc.ClientMethod<$0.Empty, $0.HomeNetworks>(
+          '/niko.v1.NikoService/GetHomeNetworks',
+          ($0.Empty value) => value.writeToBuffer(),
+          $0.HomeNetworks.fromBuffer);
+  static final _$trustHomeNetwork =
+      $grpc.ClientMethod<$0.HomeNetwork, $0.HomeNetworks>(
+          '/niko.v1.NikoService/TrustHomeNetwork',
+          ($0.HomeNetwork value) => value.writeToBuffer(),
+          $0.HomeNetworks.fromBuffer);
+  static final _$forgetHomeNetwork =
+      $grpc.ClientMethod<$0.HomeNetworkKey, $0.HomeNetworks>(
+          '/niko.v1.NikoService/ForgetHomeNetwork',
+          ($0.HomeNetworkKey value) => value.writeToBuffer(),
+          $0.HomeNetworks.fromBuffer);
   static final _$getNodeRules = $grpc.ClientMethod<$0.NodeId, $0.NodeRules>(
       '/niko.v1.NikoService/GetNodeRules',
       ($0.NodeId value) => value.writeToBuffer(),
@@ -897,6 +939,27 @@ abstract class NikoServiceBase extends $grpc.Service {
         false,
         ($core.List<$core.int> value) => $0.NodeLanRequest.fromBuffer(value),
         ($0.Empty value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.Empty, $0.HomeNetworks>(
+        'GetHomeNetworks',
+        getHomeNetworks_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) => $0.Empty.fromBuffer(value),
+        ($0.HomeNetworks value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.HomeNetwork, $0.HomeNetworks>(
+        'TrustHomeNetwork',
+        trustHomeNetwork_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) => $0.HomeNetwork.fromBuffer(value),
+        ($0.HomeNetworks value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.HomeNetworkKey, $0.HomeNetworks>(
+        'ForgetHomeNetwork',
+        forgetHomeNetwork_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) => $0.HomeNetworkKey.fromBuffer(value),
+        ($0.HomeNetworks value) => value.writeToBuffer()));
     $addMethod($grpc.ServiceMethod<$0.NodeId, $0.NodeRules>(
         'GetNodeRules',
         getNodeRules_Pre,
@@ -1221,6 +1284,30 @@ abstract class NikoServiceBase extends $grpc.Service {
 
   $async.Future<$0.Empty> showOnNodeLan(
       $grpc.ServiceCall call, $0.NodeLanRequest request);
+
+  $async.Future<$0.HomeNetworks> getHomeNetworks_Pre(
+      $grpc.ServiceCall $call, $async.Future<$0.Empty> $request) async {
+    return getHomeNetworks($call, await $request);
+  }
+
+  $async.Future<$0.HomeNetworks> getHomeNetworks(
+      $grpc.ServiceCall call, $0.Empty request);
+
+  $async.Future<$0.HomeNetworks> trustHomeNetwork_Pre(
+      $grpc.ServiceCall $call, $async.Future<$0.HomeNetwork> $request) async {
+    return trustHomeNetwork($call, await $request);
+  }
+
+  $async.Future<$0.HomeNetworks> trustHomeNetwork(
+      $grpc.ServiceCall call, $0.HomeNetwork request);
+
+  $async.Future<$0.HomeNetworks> forgetHomeNetwork_Pre($grpc.ServiceCall $call,
+      $async.Future<$0.HomeNetworkKey> $request) async {
+    return forgetHomeNetwork($call, await $request);
+  }
+
+  $async.Future<$0.HomeNetworks> forgetHomeNetwork(
+      $grpc.ServiceCall call, $0.HomeNetworkKey request);
 
   $async.Future<$0.NodeRules> getNodeRules_Pre(
       $grpc.ServiceCall $call, $async.Future<$0.NodeId> $request) async {
