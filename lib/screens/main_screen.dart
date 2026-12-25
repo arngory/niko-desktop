@@ -91,6 +91,23 @@ class _MainScreenState extends State<MainScreen> {
   ExitAddress? _exit;
   String _exitError = '';
 
+  // the service taken over from another user, or why it was not
+  bool _takingOver = false;
+  String _takeOverError = '';
+
+  Future<void> _takeOver() async {
+    setState(() {
+      _takingOver = true;
+      _takeOverError = '';
+    });
+    final error = await widget.controller.takeOver();
+    if (!mounted) return;
+    setState(() {
+      _takingOver = false;
+      _takeOverError = error ?? '';
+    });
+  }
+
   @override
   void initState() {
     super.initState();
@@ -404,7 +421,16 @@ class _MainScreenState extends State<MainScreen> {
                   const SizedBox(height: NikoSpace.s6),
                   NikoBanner(icon: NikoIcons.alert, title: strings.noServiceTitle),
                 ],
-                if (state.link == LinkPhase.lost) ...[
+                if (state.link == LinkPhase.lost && state.ownedByOther) ...[
+                  const SizedBox(height: NikoSpace.s6),
+                  NikoBanner(
+                    icon: NikoIcons.alert,
+                    title: strings.serviceOfOther,
+                    text: _takeOverError.isEmpty ? strings.serviceOfOtherText : _takeOverError,
+                    action: strings.takeOver,
+                    onAction: _takingOver ? null : _takeOver,
+                  ),
+                ] else if (state.link == LinkPhase.lost) ...[
                   const SizedBox(height: NikoSpace.s6),
                   NikoBanner(
                     icon: NikoIcons.alert,

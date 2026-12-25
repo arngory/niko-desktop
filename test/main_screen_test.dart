@@ -63,6 +63,25 @@ class MemoryDaemon implements Daemon {
 
   @override
   Future<String> version() async => '1.14.4-niko';
+  ServiceOwner whose = ServiceOwner.me;
+  int claims = 0;
+  int takeOvers = 0;
+  @override
+  Future<ServiceOwner> owner() async => whose;
+  @override
+  Future<void> claim() async {
+    claims++;
+    if (claimFails case final error?) throw error;
+    whose = ServiceOwner.me;
+  }
+
+  GrpcError? claimFails;
+  @override
+  Future<void> takeOver() async {
+    takeOvers++;
+    whose = ServiceOwner.me;
+  }
+
   @override
   Stream<ServiceState> serviceStatus() => status.stream;
   @override
@@ -955,6 +974,28 @@ void main() {
     controller.busy = false;
     expect((controller.setWithoutService(false), way.on, stopped), (true, false, 1));
     await tester.pump();
+  });
+
+  testWidgets('another user\'s service: said, and taken over at a press alone', (tester) async {
+    tester.view.physicalSize = const Size(1100, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final daemon = MemoryDaemon()..whose = ServiceOwner.other;
+    final controller = ConnectionController(daemon: daemon, loadConfig: null)..attach();
+    await tester.pumpWidget(
+      NikoApp(controller: controller, settings: WindowSettings.memory(), locale: const Locale('ru')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Службой пользуется другой пользователь'), findsOneWidget);
+    expect(find.text('Служба не отвечает'), findsNothing);
+    expect((daemon.takeOvers, daemon.claims), (0, 0));
+    await tester.ensureVisible(find.text('Забрать'));
+    await tester.tap(find.text('Забрать'));
+    await tester.pumpAndSettle();
+    expect((daemon.takeOvers, controller.link, controller.ownedByOther), (1, LinkPhase.ready, false));
+    expect(find.text('Забрать'), findsNothing);
+    controller.dispose();
+    await tester.pump(const Duration(seconds: 3));
   });
 
   testWidgets('the portable archive: its own daemon alone, no way to the service and no switch', (tester) async {

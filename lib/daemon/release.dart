@@ -132,6 +132,9 @@ Future<int> checkDaemon(Daemon? daemon, IOSink out, IOSink err) async {
       err.writeln('the daemon did not name this caller: it has no store for it');
       return 1;
     }
+    // what the window asks next, for the owner alone
+    if (await daemon.owner() == ServiceOwner.nobody) await daemon.claim();
+    await daemon.serviceStatus().first.timeout(const Duration(seconds: 30));
     return 0;
   } catch (error) {
     err.writeln('the daemon cannot be reached: ${daemonError(error)}');

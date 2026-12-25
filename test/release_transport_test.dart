@@ -11,6 +11,7 @@ import 'package:grpc/grpc.dart';
 import 'package:http2/transport.dart' as http2;
 import 'package:niko_desktop/daemon/daemon.dart';
 import 'package:niko_desktop/daemon/release.dart';
+import 'package:niko_desktop/gen/daemon/started_service.pbgrpc.dart';
 import 'package:niko_desktop/gen/experimental/boxdd/desktop_service.pbgrpc.dart';
 import 'package:niko_desktop/gen/niko/v1/niko_service.pbgrpc.dart' as niko;
 import 'package:protobuf/well_known_types/google/protobuf/empty.pb.dart';
@@ -22,7 +23,33 @@ Uint8List _bytes(int length) {
 
 class _Desktop extends DesktopServiceBase {
   @override
-  Future<DaemonInfo> getDaemonInfo(ServiceCall call, Empty request) async => DaemonInfo(version: '1.14.4-worker');
+  Future<DaemonInfo> getDaemonInfo(ServiceCall call, Empty request) async => DaemonInfo(version: '1.14.4-worker', ownership: _ownership);
+
+  // a new installation's service has no owner until the window claims it
+  var _ownership = DaemonOwnership.DAEMON_OWNERSHIP_AVAILABLE;
+
+  @override
+  Future<Empty> claimService(ServiceCall call, Empty request) async {
+    _ownership = DaemonOwnership.DAEMON_OWNERSHIP_CALLER;
+    return Empty();
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => throw GrpcError.unimplemented();
+}
+
+class _Started extends StartedServiceBase {
+  _Started(this._desktop);
+
+  final _Desktop _desktop;
+
+  @override
+  Stream<ServiceStatus> subscribeServiceStatus(ServiceCall call, Empty request) async* {
+    if (_desktop._ownership != DaemonOwnership.DAEMON_OWNERSHIP_CALLER) {
+      throw GrpcError.permissionDenied('the service has no owner');
+    }
+    yield ServiceStatus(status: ServiceStatus_Type.IDLE);
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => throw GrpcError.unimplemented();
@@ -44,7 +71,12 @@ class _FakeWorker {
   final String path;
   final Uint8List secret;
   final bool lying;
-  final grpc = Server.create(services: [_Desktop(), _Niko()]);
+  static List<Service> _services() {
+    final desktop = _Desktop();
+    return [desktop, _Started(desktop), _Niko()];
+  }
+
+  final grpc = Server.create(services: _services());
   late final ServerSocket _listener;
 
   /// Connections that passed the worker's check of the window's MAC, and those that did not.

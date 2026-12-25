@@ -51,6 +51,11 @@ class NikoStrings {
       };
   String get noServiceTitle => _ru ? 'Служба не установлена' : 'The service is not installed';
   String get serviceSilentTitle => _ru ? 'Служба не отвечает' : 'The service does not answer';
+  String get serviceOfOther => _ru ? 'Службой пользуется другой пользователь' : 'Another user uses the service';
+  String get serviceOfOtherText => _ru
+      ? 'Служба на компьютере одна. Если забрать её, подключение другого пользователя закончится.'
+      : 'The computer has one service. Taking it over ends the other user\'s connection.';
+  String get takeOver => _ru ? 'Забрать' : 'Take over';
   String get withoutService => _ru ? 'Без службы' : 'Without the service';
   String get withoutServiceOffer => _ru
       ? 'Можно работать без службы: только режим «Прокси» и пока открыто окно. Профили у него свои.'

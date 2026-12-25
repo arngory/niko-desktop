@@ -63,6 +63,9 @@ class ConnectionController extends ChangeNotifier {
   /// Why the link is [LinkPhase.lost].
   String linkError = '';
 
+  /// The link is [LinkPhase.lost] because the service is another user's: [takeOver] makes it this one's.
+  bool ownedByOther = false;
+
   /// How many times a working link dropped: each is asked again at once, and said only if that fails too.
   int drops = 0;
 
@@ -175,6 +178,26 @@ class ConnectionController extends ChangeNotifier {
         if (e.code != StatusCode.unimplemented && _loadConfig == null) rethrow;
       }
       if (_stale(generation)) return;
+      // the status, the start and the stop are the owner's alone, and a service just installed has no owner
+      var owner = await daemon.owner();
+      if (_stale(generation)) return;
+      if (owner == ServiceOwner.nobody) {
+        try {
+          await daemon.claim();
+        } on GrpcError catch (e) {
+          // another user's window was first
+          if (e.code != StatusCode.aborted) rethrow;
+          owner = ServiceOwner.other;
+        }
+        if (_stale(generation)) return;
+      }
+      if (owner == ServiceOwner.other) {
+        _quickSpent = true;
+        ownedByOther = true;
+        _lost(generation, '');
+        return;
+      }
+      ownedByOther = false;
       daemonVersion = version;
       nikoApi = info?.api ?? 0;
       nikoVersion = info?.nikoVersion ?? '';
@@ -191,8 +214,24 @@ class ConnectionController extends ChangeNotifier {
             cancelOnError: true,
           );
     } catch (error) {
+      if (!_stale(generation)) ownedByOther = false;
       _lost(generation, daemonError(error));
     }
+  }
+
+  /// Makes the service this user's: the other user's connection ends. Why it did not, or null.
+  Future<String?> takeOver() async {
+    final daemon = _daemon;
+    if (daemon == null || !ownedByOther) return null;
+    try {
+      await daemon.takeOver();
+    } catch (error) {
+      return daemonError(error);
+    }
+    if (_disposed) return null;
+    _retryTimer?.cancel();
+    unawaited(_connect());
+    return null;
   }
 
   bool _stale(int generation) => _disposed || generation != _generation;

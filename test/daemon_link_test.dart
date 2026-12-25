@@ -6,6 +6,7 @@ import 'package:grpc/grpc.dart' show GrpcError;
 import 'package:niko_desktop/daemon/daemon.dart';
 import 'package:niko_desktop/daemon/endpoint.dart';
 import 'package:niko_desktop/gen/daemon/started_service.pb.dart';
+import 'package:niko_desktop/gen/experimental/boxdd/desktop_service.pbenum.dart';
 import 'package:niko_desktop/gen/niko/v1/niko_service.pb.dart' as nk;
 import 'package:niko_desktop/state/connection_controller.dart';
 
@@ -39,6 +40,15 @@ void main() {
   tearDown(() async {
     controller.dispose();
     await server.shutdown();
+  });
+
+  test('a new installation: the service that has no owner is claimed and answers', () async {
+    controller = link(server.port)..attach();
+    await until(() => controller.link == LinkPhase.ready, 'the daemon');
+    expect(server.ownership, DaemonOwnership.DAEMON_OWNERSHIP_CALLER);
+    await until(() => server.statusAsked > 0, 'the status asked');
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect((controller.link, controller.drops), (LinkPhase.ready, 0));
   });
 
   test('the button starts the config, the status and the rates follow, a second press stops', () async {
