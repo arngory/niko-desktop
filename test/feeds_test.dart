@@ -179,6 +179,8 @@ class TracedDaemon implements Daemon {
   @override
   Future<void> deleteNode(String id) => _inner.deleteNode(id);
   @override
+  Future<void> showOnNodeLan(String id, {required bool show}) => _inner.showOnNodeLan(id, show: show);
+  @override
   Stream<NodeCheckStep> checkNode(String id) => _inner.checkNode(id);
   @override
   Future<NodeRulesInfo> nodeRules(String id) => _inner.nodeRules(id);

@@ -737,6 +737,7 @@ class NodeRow {
     this.unreadable = false,
     this.admin = false,
     this.provenOnly = false,
+    this.lan,
   });
 
   final String id;
@@ -747,6 +748,9 @@ class NodeRow {
 
   /// Its naive takes proven phones only (app-attest-v1): refused to a computer, which proves nothing.
   final bool provenOnly;
+
+  /// The user's devices on it (API 26); null where it offers no such network and the user never chose.
+  final NodeLan? lan;
 
   /// Its admin's name for it, else «raycontrol · host»; what its owner tells its users.
   final String name;
@@ -781,6 +785,44 @@ class NodeRow {
 
   /// Its keys were sealed elsewhere: to be imported again.
   final bool unreadable;
+}
+
+/// The user's devices on a node (NikoService's NodeLan, raycontrol lan-v1).
+class NodeLan {
+  const NodeLan({
+    this.offered = false,
+    this.show = false,
+    this.listed = false,
+    this.ready = false,
+    this.relayMbps = 0,
+    this.devices = const [],
+  });
+
+  /// The node's administrator allows it for the user.
+  final bool offered;
+
+  /// The user shows this computer; [listed]: the node has it on the list.
+  final bool show;
+  final bool listed;
+
+  /// The profile the network runs on is there.
+  final bool ready;
+
+  /// The ceiling of what goes through the node; 0: nothing does.
+  final int relayMbps;
+
+  /// The user's other devices.
+  final List<LanDevice> devices;
+}
+
+class LanDevice {
+  const LanDevice({required this.name, this.host = '', this.address = ''});
+
+  final String name;
+
+  /// Where it answers, by name and by address.
+  final String host;
+  final String address;
 }
 
 /// The node's refusal of a call ([code] is Connect's, [message] the node's words), or a call whose answer was [lost]: it
@@ -1469,6 +1511,9 @@ abstract interface class Daemon {
 
   /// Removes a node with its group and key (D-NODE-07).
   Future<void> deleteNode(String id);
+
+  /// Shows this computer to the user's other devices on a node, or hides it (NikoService.ShowOnNodeLan, API 26).
+  Future<void> showOnNodeLan(String id, {required bool show});
 
   /// The rules a node's subscription enforces here (NikoService.GetNodeRules, API 17).
   Future<NodeRulesInfo> nodeRules(String id);
@@ -2394,6 +2439,16 @@ class GrpcDaemon implements Daemon {
           unreadable: n.unreadable,
           admin: n.admin,
           provenOnly: n.provenOnly,
+          lan: !n.hasLan()
+              ? null
+              : NodeLan(
+                  offered: n.lan.offered,
+                  show: n.lan.show,
+                  listed: n.lan.listed,
+                  ready: n.lan.ready,
+                  relayMbps: n.lan.relayMbps,
+                  devices: [for (final d in n.lan.devices) LanDevice(name: d.name, host: d.host, address: d.address)],
+                ),
         ),
       ),
     );
@@ -2409,6 +2464,10 @@ class GrpcDaemon implements Daemon {
 
   @override
   Future<void> deleteNode(String id) => _niko.deleteNode(niko.NodeId(id: id), options: _short);
+
+  @override
+  Future<void> showOnNodeLan(String id, {required bool show}) =>
+      _niko.showOnNodeLan(niko.NodeLanRequest(nodeId: id, show: show), options: _short);
 
   @override
   Future<NodeRulesInfo> nodeRules(String id) async {

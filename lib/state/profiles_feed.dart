@@ -285,6 +285,38 @@ class ProfilesFeed extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
+  /// The id of the node whose network of the user's devices is open; null: none.
+  String? lanNode;
+
+  void openLan(String? id) {
+    lanNode = id;
+    if (!_disposed) notifyListeners();
+  }
+
+  /// Shows this computer on the node's network or hides it: null once the daemon has the choice, else its reason. What
+  /// the node says to it comes with the node's next state (Change NODES).
+  Future<String?> showOnLan(String id, {required bool show}) => _told((daemon) => daemon.showOnNodeLan(id, show: show));
+
+  /// The ports this computer opens to the user's devices, one setting for all the nodes.
+  Future<String> lanPorts() async {
+    final daemon = _link.daemon;
+    if (daemon == null) throw StateError('daemon unavailable');
+    return '${(await daemon.settings())['lanInboundPorts'] ?? ''}';
+  }
+
+  Future<String?> openLanPorts(String ports) => _told((daemon) => daemon.updateSettings({'lanInboundPorts': ports}));
+
+  Future<String?> _told(Future<void> Function(Daemon daemon) call) async {
+    final daemon = _link.daemon;
+    if (daemon == null) return 'daemon unavailable';
+    try {
+      await call(daemon);
+      return null;
+    } catch (e) {
+      return daemonError(e);
+    }
+  }
+
   Stream<NodeCheckStep> checkNode(NodeRow node) {
     final daemon = _link.daemon;
     return daemon == null ? Stream.error(StateError('no daemon')) : daemon.checkNode(node.id);

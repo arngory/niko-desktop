@@ -57,7 +57,7 @@ const _sinceApi18 = {'connectionTestURL', 'honestConnect', 'raycontrolDnsttResol
 /// The settings never carried, neither written nor applied (named here for the tests and the reader; whatever is
 /// not in [carriedSettings] is not carried, these or a field added later): the certificates' checks off; the local
 /// proxy's port, login and access from the LAN; the computer's mode and its system proxy; the forwards; the programs
-/// (paths of this computer); the ICMP through a raycontrol node, whose nodes are this computer's alone.
+/// (paths of this computer); the ports opened to the user's devices; the ICMP through a raycontrol node, whose nodes are this computer's alone.
 const neverCarriedSettings = {
   'globalAllowInsecure',
   'allowAccess',
@@ -70,6 +70,7 @@ const neverCarriedSettings = {
   'programs',
   'programsMode',
   'icmpThroughNode',
+  'lanInboundPorts',
 };
 
 bool _fits(SettingKind kind, Object? value) => switch (kind) {
