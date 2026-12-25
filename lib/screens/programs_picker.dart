@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:flutter/widgets.dart';
 
@@ -50,11 +51,18 @@ class _ProgramsPickerState extends State<ProgramsPicker> {
     });
   }
 
+  // Windows knows a program by its name in any case, and by one typed without its .exe (niko's nikoconf/desktop.go)
+  static String _key(String program) {
+    if (!Platform.isWindows) return program;
+    final key = program.toLowerCase();
+    return programName(key).contains('.') ? key : '$key.exe';
+  }
+
   List<String> get _lines => widget.text.split('\n').map((line) => line.trim()).where((line) => line.isNotEmpty).toList();
 
   void _set((String, String) program, bool on) {
     final (name, path) = program;
-    final others = _lines.where((line) => line != name && line != path);
+    final others = _lines.where((line) => _key(line) != _key(name) && _key(line) != _key(path));
     widget.onChanged([...others, if (on) name].join('\n'));
   }
 
@@ -71,7 +79,7 @@ class _ProgramsPickerState extends State<ProgramsPicker> {
     }
     final query = _query.trim().toLowerCase();
     final shown = [for (final p in programs) if (p.$2.toLowerCase().contains(query)) p];
-    final chosen = _lines.toSet();
+    final chosen = _lines.map(_key).toSet();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -87,7 +95,7 @@ class _ProgramsPickerState extends State<ProgramsPicker> {
               itemBuilder: (context, i) => NikoSwitchRow(
                 title: shown[i].$1,
                 sub: shown[i].$2,
-                on: chosen.contains(shown[i].$1) || chosen.contains(shown[i].$2),
+                on: chosen.contains(_key(shown[i].$1)) || chosen.contains(_key(shown[i].$2)),
                 divider: i > 0,
                 onChanged: (on) => _set(shown[i], on),
               ),
