@@ -223,7 +223,8 @@ class ProfilesFeed extends ChangeNotifier {
       // error shown
       if (change.kind != StoreKind.traffic || all) error = _rulesUnread;
     } catch (e) {
-      error = '$e';
+      // the traffic is read again in seconds, and nothing else would take the word of one failed read off
+      if (change.kind != StoreKind.traffic || !loaded) error = '$e';
     }
     if (!_disposed) notifyListeners();
   }
