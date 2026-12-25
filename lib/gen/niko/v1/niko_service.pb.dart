@@ -610,7 +610,8 @@ class Info extends $pb.GeneratedMessage {
   /// a group's best profile (Group.auto_select, Connection.auto_select), the setting raycontrol_auto_switch; 20:
   /// the window's updates (CheckUpdate, FetchUpdate); 21: the check of a node's channel (CheckNode); 22: the profiles'
   /// traffic (Profile.up and down, ClearTraffic), the setting profile_traffic_statistics; 23: a profile's config as a
-  /// file (ExportConfig); 24: chains and ShadowTLS (Profile.type), Group.front_proxy and landing_proxy
+  /// file (ExportConfig); 24: chains and ShadowTLS (Profile.type), Group.front_proxy and landing_proxy;
+  /// 25: the relay of a node's rule (NodeRule.relay_way, relay_country)
   @$pb.TagNumber(4)
   $core.int get api => $_getIZ(3);
   @$pb.TagNumber(4)
@@ -6561,6 +6562,8 @@ class NodeRule extends $pb.GeneratedMessage {
     $core.String? setCountry,
     $core.Iterable<$core.String>? setNames,
     OwnSet? own,
+    $core.String? relayWay,
+    $core.String? relayCountry,
   }) {
     final result = NodeRule._();
     if (set != null) result.set = set;
@@ -6576,6 +6579,8 @@ class NodeRule extends $pb.GeneratedMessage {
     if (setCountry != null) result.setCountry = setCountry;
     if (setNames != null) result.setNames.addAll(setNames);
     if (own != null) result.own = own;
+    if (relayWay != null) result.relayWay = relayWay;
+    if (relayCountry != null) result.relayCountry = relayCountry;
     return result;
   }
 
@@ -6606,6 +6611,8 @@ class NodeRule extends $pb.GeneratedMessage {
     ..pPS(12, _omitFieldNames ? '' : 'setNames')
     ..aOM<OwnSet>(13, _omitFieldNames ? '' : 'own',
         subBuilder: OwnSet.$_createMessage)
+    ..aOS(14, _omitFieldNames ? '' : 'relayWay')
+    ..aOS(15, _omitFieldNames ? '' : 'relayCountry')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -6748,6 +6755,28 @@ class NodeRule extends $pb.GeneratedMessage {
   void clearOwn() => $_clearField(13);
   @$pb.TagNumber(13)
   OwnSet ensureOwn() => $_ensure(12);
+
+  /// of an action relay: "entry" where the rule leads to the relay's entry from this computer, and does is what happens
+  /// where the entry does not take a connection; else does is all it does, "proof": the entry takes proven phones alone,
+  /// or "none": the relay is not the node's now, or has no entry this computer uses
+  @$pb.TagNumber(14)
+  $core.String get relayWay => $_getSZ(13);
+  @$pb.TagNumber(14)
+  set relayWay($core.String value) => $_setString(13, value);
+  @$pb.TagNumber(14)
+  $core.bool hasRelayWay() => $_has(13);
+  @$pb.TagNumber(14)
+  void clearRelayWay() => $_clearField(14);
+
+  /// the relay's country, two lower-case letters; empty when not known
+  @$pb.TagNumber(15)
+  $core.String get relayCountry => $_getSZ(14);
+  @$pb.TagNumber(15)
+  set relayCountry($core.String value) => $_setString(14, value);
+  @$pb.TagNumber(15)
+  $core.bool hasRelayCountry() => $_has(14);
+  @$pb.TagNumber(15)
+  void clearRelayCountry() => $_clearField(15);
 }
 
 class OwnSet extends $pb.GeneratedMessage {
