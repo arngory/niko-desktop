@@ -604,15 +604,29 @@ Future<BackupApplied> applyBackup(Daemon daemon, BackupPlan plan) async {
     return true;
   }
 
-  // the groups of a name, made by this import among them
-  final made = <String, int>{};
-  Future<int?> groupLike(_GroupEntry entry) async {
-    if (!entry.hops && made.containsKey(entry.name)) return made[entry.name];
+  bool named(GroupRow g, _GroupEntry entry) => !g.ungrouped && !g.subscription && g.nodeId.isEmpty && g.name == entry.name;
+
+  // the groups here that the file's groups with hops are, each of one alone
+  final same = <int, int>{};
+  for (final (index, entry) in plan._groups.indexed) {
+    if (!entry.hops || entry.ungrouped || entry.name.isEmpty || entry.subscription != null) continue;
     for (final g in existingGroups) {
-      if (g.ungrouped || g.subscription || g.nodeId.isNotEmpty || g.name != entry.name) continue;
-      if (await sameHops(g, entry)) return g.id;
+      if (!named(g, entry) || same.containsValue(g.id) || !await sameHops(g, entry)) continue;
+      same[index] = g.id;
+      break;
     }
-    return null;
+  }
+
+  // the groups that the file's groups without hops are, by name: one without hops first, else one the user gave hops
+  // here; made by this import among them
+  final plain = <String, int>{};
+  int? groupLike(int index, _GroupEntry entry) {
+    if (entry.hops) return same[index];
+    if (plain[entry.name] case final id?) return id;
+    final alike = existingGroups.where((g) => named(g, entry) && !same.containsValue(g.id));
+    final found = alike.where((g) => (g.frontProxy ?? 0) == 0 && (g.landingProxy ?? 0) == 0).firstOrNull ?? alike.firstOrNull;
+    if (found != null) plain[entry.name] = found.id;
+    return found?.id;
   }
 
   final links = <String>{
@@ -662,14 +676,14 @@ Future<BackupApplied> applyBackup(Daemon daemon, BackupPlan plan) async {
       }
       continue;
     }
-    if (await groupLike(entry) case final id?) {
+    if (groupLike(index, entry) case final id?) {
       groupIds[index] = id;
       continue;
     }
     try {
       final saved = await daemon.saveGroup(GroupRow(id: 0, name: entry.name, autoSelect: entry.autoSelect));
       groupIds[index] = saved.id;
-      entry.hops ? unhopped.add(index) : made[entry.name] = saved.id;
+      entry.hops ? unhopped.add(index) : plain[entry.name] = saved.id;
       applied.groups++;
     } catch (_) {
       applied._refuse(BackupItem.group);
@@ -749,25 +763,43 @@ Future<BackupApplied> applyBackup(Daemon daemon, BackupPlan plan) async {
     return false;
   }
 
-  for (final index in unhopped) {
-    final id = groupIds[index]!;
-    if (await saveHops(plan._groups[index], id: id)) continue;
-    groupIds.remove(index);
+  // a group whose hops are not taken goes with its profiles: they would connect past them
+  Future<void> takeBack(int index, {required bool hopped}) async {
+    final id = groupIds.remove(index)!;
     applied._refuse(BackupItem.group);
     final added = [
       for (final MapEntry(key: place, value: profile) in profileIds.entries.toList())
         if (plan._profiles[place].group == index) (place, profile),
     ];
+    final gone = <int>{};
     for (final (place, profile) in added) {
       profileIds.remove(place);
-      applied.profiles--;
+      // one that is twice in the file was added once
+      gone.add(profile) ? applied.profiles-- : applied.existing--;
       applied._refuse(BackupItem.profile);
-      if (id == ungrouped) await daemon.deleteProfiles([profile]);
     }
-    if (id != ungrouped) {
+    if (id == ungrouped) {
+      if (gone.isNotEmpty) await daemon.deleteProfiles([...gone]);
+      if (hopped) await daemon.saveGroup(GroupRow(id: id, name: '', ungrouped: true, frontProxy: 0, landingProxy: 0));
+    } else {
       applied.groups--;
       await daemon.deleteGroup(id);
     }
+  }
+
+  final hopped = <int>[];
+  for (final index in unhopped) {
+    await saveHops(plan._groups[index], id: groupIds[index]!) ? hopped.add(index) : await takeBack(index, hopped: false);
+  }
+  // one that goes through a profile of a group taken back goes too
+  while (true) {
+    final broken = hopped.where((index) {
+      final entry = plan._groups[index];
+      return [entry.front, entry.landing].nonNulls.any((place) => !profileIds.containsKey(place));
+    }).firstOrNull;
+    if (broken == null) break;
+    hopped.remove(broken);
+    await takeBack(broken, hopped: true);
   }
   for (final entry in plan._groups) {
     final link = entry.subscription?.link;

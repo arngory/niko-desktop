@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:grpc/grpc.dart';
 import 'package:niko_desktop/daemon/daemon.dart';
 import 'package:niko_desktop/daemon/endpoint.dart';
 import 'package:niko_desktop/gen/niko/v1/niko_service.pb.dart' as nk;
@@ -20,6 +21,15 @@ class BackupDaemon extends MemoryDaemon {
     final id = await super.addProfile(groupId: groupId, type: type, beanJson: beanJson);
     profileBeans[id] = beanJson;
     return id;
+  }
+}
+
+/// A daemon that takes no profile of 192.0.2.66.
+class _Refusing extends BackupDaemon {
+  @override
+  Future<int> addProfile({required int groupId, required String type, required String beanJson}) async {
+    if (beanJson.contains('192.0.2.66')) throw const GrpcError.invalidArgument('no');
+    return super.addProfile(groupId: groupId, type: type, beanJson: beanJson);
   }
 }
 
@@ -349,6 +359,64 @@ void main() {
       expect(old.profileRows.map((p) => old.profileBeans[p.id]), [socks(10)]);
       expect(less.refused, {BackupItem.group: 1, BackupItem.subscription: 1, BackupItem.profile: 4, BackupItem.rule: 1});
       expect((less.groups, less.profiles), (0, 1));
+    });
+
+    group('groups with hops', () {
+      Map<String, Object?> socks(int group, int n) => {
+        'groupIndex': group,
+        'type': 'socks',
+        'beanJson': '{"serverAddress":"192.0.2.$n","serverPort":1080}',
+      };
+      BackupDaemon empty([BackupDaemon? daemon]) => (daemon ?? BackupDaemon())
+        ..api = 24
+        ..groupRows = [const GroupRow(id: 1, name: '', ungrouped: true, frontProxy: 0, landingProxy: 0)];
+      BackupPlan plan(List<Map<String, Object?>> groups, List<Map<String, Object?>> profiles) => parseBackup(
+        backupJson(version: 2, groups: [
+          {'name': '', 'ungrouped': true},
+          ...groups,
+        ], profiles: profiles),
+      );
+
+      for (final (what, groups) in [
+        ('a hop and none', [
+          {'name': 'X', 'frontProfileIndex': 0},
+          {'name': 'X'},
+        ]),
+        ('none and a hop', [
+          {'name': 'X'},
+          {'name': 'X', 'frontProfileIndex': 0},
+        ]),
+        ('the same hop', [
+          {'name': 'X', 'frontProfileIndex': 0},
+          {'name': 'X', 'frontProfileIndex': 0},
+        ]),
+      ]) {
+        test('two of one name, $what: each its own, and nothing the second time', () async {
+          final file = plan(groups, [socks(0, 1), socks(1, 2), socks(2, 3)]);
+          final daemon = empty();
+          final applied = await applyBackup(daemon, file);
+          expect((applied.groups, applied.profiles), (2, 3));
+          final fronts = [for (final g in daemon.groupRows.skip(1)) (g.frontProxy ?? 0) != 0];
+          expect(fronts, [for (final g in groups) g.containsKey('frontProfileIndex')]);
+          final again = await applyBackup(daemon, file);
+          expect((again.groups, again.profiles, again.existing), (0, 0, 3));
+        });
+      }
+
+      test('one whose hop was not taken goes, and one that goes through its profile too; each profile counted once', () async {
+        final daemon = empty(_Refusing());
+        final applied = await applyBackup(
+          daemon,
+          plan([
+            {'name': 'A', 'frontProfileIndex': 1},
+            {'name': 'B', 'frontProfileIndex': 3},
+          ], [socks(1, 1), socks(2, 2), socks(2, 2), socks(0, 66)]),
+        );
+        expect(daemon.groupRows.map((g) => g.id), [1]);
+        expect(daemon.profileRows, isEmpty);
+        expect((applied.groups, applied.profiles, applied.existing), (0, 0, 0));
+        expect(applied.refused, {BackupItem.group: 2, BackupItem.profile: 4});
+      });
     });
 
     test('a hop that is no place in the file: refused', () {
