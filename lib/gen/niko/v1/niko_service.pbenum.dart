@@ -14,6 +14,57 @@ import 'dart:core' as $core;
 
 import 'package:protobuf/protobuf.dart' as $pb;
 
+class NodeWay_UdpMiss extends $pb.ProtobufEnum {
+  static const NodeWay_UdpMiss MEASURED =
+      NodeWay_UdpMiss._(0, _omitEnumNames ? '' : 'MEASURED');
+  static const NodeWay_UdpMiss NOT_OPENED =
+      NodeWay_UdpMiss._(1, _omitEnumNames ? '' : 'NOT_OPENED');
+  static const NodeWay_UdpMiss BUSY =
+      NodeWay_UdpMiss._(2, _omitEnumNames ? '' : 'BUSY');
+  static const NodeWay_UdpMiss SPENT =
+      NodeWay_UdpMiss._(3, _omitEnumNames ? '' : 'SPENT');
+
+  static const $core.List<NodeWay_UdpMiss> values = <NodeWay_UdpMiss>[
+    MEASURED,
+    NOT_OPENED,
+    BUSY,
+    SPENT,
+  ];
+
+  static final $core.List<NodeWay_UdpMiss?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 3);
+  static NodeWay_UdpMiss? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const NodeWay_UdpMiss._(super.value, super.name);
+}
+
+class NodeChannel_Skip extends $pb.ProtobufEnum {
+  static const NodeChannel_Skip NOT_SKIPPED =
+      NodeChannel_Skip._(0, _omitEnumNames ? '' : 'NOT_SKIPPED');
+
+  /// a core runs, and may hold the profile's Yggdrasil key: a second core would take it away
+  static const NodeChannel_Skip KEY_IN_USE =
+      NodeChannel_Skip._(1, _omitEnumNames ? '' : 'KEY_IN_USE');
+
+  /// the node measures for another request of the device, or the day's volume is spent
+  static const NodeChannel_Skip NODE_BUSY =
+      NodeChannel_Skip._(2, _omitEnumNames ? '' : 'NODE_BUSY');
+
+  static const $core.List<NodeChannel_Skip> values = <NodeChannel_Skip>[
+    NOT_SKIPPED,
+    KEY_IN_USE,
+    NODE_BUSY,
+  ];
+
+  static final $core.List<NodeChannel_Skip?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 2);
+  static NodeChannel_Skip? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const NodeChannel_Skip._(super.value, super.name);
+}
+
 /// how this copy of the window was installed: which of the release's files is its update
 class UpdateRequest_Kind extends $pb.ProtobufEnum {
   static const UpdateRequest_Kind KIND_UNSPECIFIED =
@@ -186,6 +237,10 @@ class Change_Kind extends $pb.ProtobufEnum {
   static const Change_Kind CONNECTION =
       Change_Kind._(11, _omitEnumNames ? '' : 'CONNECTION');
 
+  /// the traffic of these profiles grew, told every ten seconds at most, or was forgotten (ClearTraffic)
+  static const Change_Kind TRAFFIC =
+      Change_Kind._(12, _omitEnumNames ? '' : 'TRAFFIC');
+
   static const $core.List<Change_Kind> values = <Change_Kind>[
     KIND_UNSPECIFIED,
     PROFILES,
@@ -199,10 +254,11 @@ class Change_Kind extends $pb.ProtobufEnum {
     TASK,
     NODE_RULES,
     CONNECTION,
+    TRAFFIC,
   ];
 
   static final $core.List<Change_Kind?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 11);
+      $pb.ProtobufEnum.$_initByValueList(values, 12);
   static Change_Kind? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 
