@@ -441,6 +441,15 @@ class MemoryDaemon implements Daemon {
     return TaskResult(line: 'Домашний узел: 2 profiles', nodeId: id);
   }
 
+  /// The choices of this computer's showing on the nodes' networks.
+  final lanChoices = <(String, bool)>[];
+
+  @override
+  Future<void> showOnNodeLan(String id, {required bool show}) async {
+    if (refused.contains('lan')) throw GrpcError.failedPrecondition('the node has no subscription');
+    lanChoices.add((id, show));
+  }
+
   @override
   Future<void> deleteNode(String id) async {
     nodesDeleted.add(id);
@@ -2207,6 +2216,104 @@ void main() {
     await tester.tap(find.text('Трафик по профилям'));
     await settle();
     expect(daemon.settingsChanged.last, {'profileTrafficStatistics': false});
+  });
+
+  testWidgets("Узлы: the user's devices on a node, shown to each other, and the ports they reach here", (tester) async {
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String?;
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    await show(tester, brightness: Brightness.light, api: 26);
+    await core(tester, ServicePhase.idle);
+    Future<void> settle() async {
+      for (var i = 0; i < 10; i++) {
+        await tester.pump();
+      }
+    }
+
+    NodeRow node(NodeLan? lan, String error, bool refused) => NodeRow(
+        id: 'n1', host: '203.0.113.7', name: 'Домашний узел', groupId: 5, profiles: 1, subscription: true, updated: 1790000000,
+        lan: lan, error: error, refused: refused);
+    Future<void> says(NodeLan? lan, {String error = '', bool refused = false}) async {
+      daemon.nodeRows = [node(lan, error, refused)];
+      daemon.storeEvents.add(const StoreChange(revision: 99, reset: true));
+      await settle();
+    }
+
+    daemon.settingValues['lanInboundPorts'] = '22';
+    daemon.groupRows = [const GroupRow(id: 5, name: 'Домашний узел', profiles: 1, nodeId: 'n1')];
+    daemon.profileRows = const [
+      ProfileRow(id: 7, groupId: 5, order: 1, type: 'vless', name: 'REALITY', address: '203.0.113.7:443'),
+    ];
+    await says(null);
+    await tester.tap(find.text('Узлы'));
+    await settle();
+    expect(find.text('Локальная сеть'), findsNothing, reason: 'the node offers none');
+
+    await says(const NodeLan(offered: true, ready: true, relayMbps: 20));
+    await tester.tap(find.text('Локальная сеть'));
+    await settle();
+    expect(find.textContaining('Мои устройства'), findsNothing);
+    await tester.tap(find.text('Показывать этот компьютер'));
+    await settle();
+    expect(daemon.lanChoices, [('n1', true)]);
+    await says(const NodeLan(offered: true, ready: true, relayMbps: 20, show: true));
+    expect(find.textContaining('в течение минуты'), findsOneWidget);
+    // the node did not answer: its reason in place of a promise, and a core that keeps the network before
+    await says(const NodeLan(offered: true, ready: true, relayMbps: 20, show: true, restartNeeded: true), error: 'no answer');
+    expect(find.textContaining('в течение минуты'), findsNothing);
+    expect(find.textContaining('no answer'), findsWidgets);
+    expect(find.textContaining('подключитесь заново'), findsNothing, reason: 'no core runs');
+    await core(tester, ServicePhase.started);
+    await settle();
+    expect(find.textContaining('подключитесь заново'), findsOneWidget);
+    await core(tester, ServicePhase.idle);
+    await settle();
+    await says(const NodeLan(offered: true, ready: true, relayMbps: 20, show: true, listed: true, devices: [
+      LanDevice(name: 'Телефон', host: 'phone.ams.niko.internal', address: '201:4444::4'),
+      LanDevice(name: 'nas', address: '202:5555::5'),
+    ]));
+    expect(find.textContaining('в течение минуты'), findsNothing);
+    expect(find.text('МОИ УСТРОЙСТВА · 2'), findsOneWidget);
+    await tester.tap(find.text('phone.ams.niko.internal'));
+    await settle();
+    expect(copied, 'phone.ams.niko.internal');
+    await picture('node_lan_light');
+
+    // the ports: kept only once the daemon has them
+    expect(find.text('Сохранить порты'), findsNothing);
+    Future<void> save() async {
+      await tester.ensureVisible(find.text('Сохранить порты'));
+      await settle();
+      await tester.tap(find.text('Сохранить порты'));
+      await settle();
+    }
+
+    await tester.enterText(find.byType(EditableText), '22, 8000-8100');
+    await settle();
+    daemon.refused.add('lanInboundPorts');
+    await save();
+    expect(find.textContaining('out of range'), findsOneWidget);
+    daemon.refused.clear();
+    await save();
+    expect(daemon.settingsChanged.last, {'lanInboundPorts': '22, 8000-8100'});
+    expect(find.text('Сохранить порты'), findsNothing);
+
+    await says(const NodeLan(show: true), refused: true);
+    expect(find.textContaining('нужно новое приглашение'), findsWidgets);
+    // the node offers it no more: this computer can still be hidden, and not shown again
+    await says(const NodeLan(show: true));
+    await tester.ensureVisible(find.text('Показывать этот компьютер'));
+    await settle();
+    await tester.tap(find.text('Показывать этот компьютер'));
+    await settle();
+    expect(daemon.lanChoices.last, ('n1', false));
+    await says(const NodeLan());
+    await tester.tap(find.text('Показывать этот компьютер'));
+    await settle();
+    expect(daemon.lanChoices, hasLength(2));
   });
 
   testWidgets("Узлы: the check of a node's channel, asked for after a word of who sees it", (tester) async {

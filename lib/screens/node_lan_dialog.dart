@@ -1,0 +1,197 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+
+import '../daemon/daemon.dart';
+import '../l10n/strings.dart';
+import '../theme/niko_theme.dart';
+import '../ui/banner.dart';
+import '../ui/dialog.dart';
+import '../ui/fields.dart';
+import '../ui/icons.dart';
+import '../ui/list.dart';
+
+/// The user's devices on a node (the phone's LanScreen): this computer shown to them or not, what the network waits for,
+/// the others by their names, and the ports they reach here. The ports are one setting for every node.
+class NodeLanDialog extends StatefulWidget {
+  const NodeLanDialog({
+    super.key,
+    required this.node,
+    required this.strings,
+    required this.onShow,
+    required this.ports,
+    required this.savePorts,
+    required this.copy,
+    required this.onClose,
+    this.running = false,
+  });
+
+  final NodeRow node;
+
+  /// A core runs: what it keeps of the network before is said.
+  final bool running;
+  final NikoStrings strings;
+
+  /// Shows this computer or hides it: null once the daemon has the choice, else its reason.
+  final Future<String?> Function(bool show) onShow;
+
+  /// The ports the daemon has, and their change: null once it has them, else its reason.
+  final Future<String> Function() ports;
+  final Future<String?> Function(String ports) savePorts;
+  final Future<void> Function(String text) copy;
+  final VoidCallback onClose;
+
+  @override
+  State<NodeLanDialog> createState() => _NodeLanDialogState();
+}
+
+class _NodeLanDialogState extends State<NodeLanDialog> {
+  // null until the daemon has said them: an empty field saved would close what is open
+  String? _kept;
+  var _typed = '';
+  var _busy = false;
+  var _error = '';
+  String? _copied;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_read());
+  }
+
+  Future<void> _read() async {
+    try {
+      final ports = await widget.ports();
+      if (mounted) setState(() => _kept = _typed = ports);
+    } catch (e) {
+      if (mounted) setState(() => _error = daemonError(e));
+    }
+  }
+
+  Future<void> _do(Future<String?> Function() change, [VoidCallback? done]) async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _error = '';
+    });
+    final error = await change();
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _error = error ?? '';
+      if (error == null) done?.call();
+    });
+  }
+
+  void _save() {
+    final typed = _typed;
+    final ports = typed.trim();
+    unawaited(_do(() => widget.savePorts(ports), () {
+      _kept = ports;
+      // what was typed meanwhile stays, still to be saved
+      if (_typed == typed) _typed = ports;
+    }));
+  }
+
+  Future<void> _copy(String host) async {
+    await widget.copy(host);
+    if (mounted) setState(() => _copied = host);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = NikoTheme.of(context);
+    final strings = widget.strings;
+    final lan = widget.node.lan ?? const NodeLan();
+    final kept = _kept;
+    final notes = [
+      strings.lanHelp,
+      if (lan.restartNeeded && widget.running) strings.lanRestart,
+      // the node's last word, or why it gave none
+      if (widget.node.error.isNotEmpty) strings.lanNodeError(widget.node.error),
+      if (!lan.offered)
+        switch (widget.node) {
+          NodeRow(refused: true) => strings.lanRefused,
+          NodeRow(:final traffic?) when traffic.exhausted => strings.lanExhausted,
+          _ => strings.lanNotOffered,
+        }
+      else ...[
+        if (!lan.ready)
+          strings.lanNoProfile
+        else if (lan.show && !lan.listed && widget.node.error.isEmpty)
+          strings.lanWaiting,
+        lan.relayMbps > 0 ? strings.lanRelay(lan.relayMbps) : strings.lanRelayOff,
+      ],
+    ];
+    return NikoDialog(
+      title: strings.lanTitle('\u2068${widget.node.name}\u2069'),
+      cancelLabel: strings.close,
+      saveLabel: kept != null && _typed.trim() != kept ? strings.lanPortsSave : null,
+      onSave: _busy ? null : _save,
+      onClose: widget.onClose,
+      errorTitle: strings.lanFailed,
+      error: _error,
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          NikoGroup(
+            rows: [
+              NikoSwitchRow(
+                title: strings.lanShow,
+                sub: strings.lanShowSub,
+                on: lan.show,
+                // hidden can be asked for though the node offers it no more
+                enabled: !_busy && (lan.show || lan.offered),
+                onChanged: (on) => unawaited(_do(() => widget.onShow(on))),
+              ),
+            ],
+          ),
+          const SizedBox(height: NikoSpace.s2),
+          for (final note in notes)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(NikoSpace.s4, 0, NikoSpace.s4, NikoSpace.s2),
+              child: Text(note, style: NikoType.bodySm.style(colors.ink2)),
+            ),
+          if (lan.listed) ...[
+            const SizedBox(height: NikoSpace.s3),
+            NikoSection(
+              overline: strings.lanDevices(lan.devices.length),
+              rows: [
+                if (lan.devices.isEmpty) NikoTextRow(title: strings.lanNone, sub: ''),
+                for (final (i, device) in lan.devices.indexed)
+                  NikoLinkRow(
+                    title: '\u2068${device.name}\u2069',
+                    sub: device.host.isEmpty ? device.address : device.host,
+                    value: strings.copy,
+                    divider: i > 0,
+                    onPressed: () => unawaited(_copy(device.host.isEmpty ? device.address : device.host)),
+                  ),
+              ],
+            ),
+            if (_copied case final host?) ...[
+              const SizedBox(height: NikoSpace.s2),
+              NikoBanner(icon: NikoIcons.copy, title: strings.lanCopied(host)),
+            ],
+          ],
+          if (kept != null) ...[
+            const SizedBox(height: NikoSpace.s4),
+            NikoField(
+              label: strings.lanPorts,
+              value: _typed,
+              mono: true,
+              onChanged: (value) => setState(() => _typed = value),
+              onSubmit: _typed.trim() == kept || _busy ? null : _save,
+            ),
+            const SizedBox(height: NikoSpace.s2),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: NikoSpace.s4),
+              child: Text(strings.lanPortsHelp, style: NikoType.bodySm.style(colors.ink2)),
+            ),
+          ],
+          const SizedBox(height: NikoSpace.s5),
+        ],
+      ),
+    );
+  }
+}

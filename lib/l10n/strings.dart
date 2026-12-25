@@ -247,6 +247,49 @@ class NikoStrings {
   String get mainSelectedNotConnected => _ru ? 'не подключён' : 'not connected';
   /// Under a naive profile of a node that takes proven phones only (app-attest-v1).
   String get nodeProvenOnly => _ru ? 'Узел не пускает неподтверждённые устройства' : 'The node takes proven devices only';
+  String get lan => _ru ? 'Локальная сеть' : 'Local network';
+  String lanTitle(String node) => _ru ? 'Локальная сеть: $node' : 'Local network: $node';
+  String get lanHelp => _ru
+      ? 'Ваши устройства на этом узле видят друг друга по имени через узел, со сквозным шифрованием (Yggdrasil). Другие пользователи узла их не видят, а устройство, которое себя не показывает, не видит и остальных.'
+      : 'Your devices on this node reach each other by name through the node, encrypted end to end (Yggdrasil). Other users of the node see none of them, and a device that is not shown sees none either.';
+  String get lanNotOffered => _ru
+      ? 'Узел больше не даёт вам локальной сети: её включает администратор узла.'
+      : 'The node offers you no local network any more: its administrator turns it on.';
+  String get lanRefused => _ru
+      ? 'Узел больше не принимает этот компьютер: нужно новое приглашение.'
+      : 'The node refuses this computer: a new invite is needed.';
+  String get lanExhausted => _ru
+      ? 'Трафик на узле исчерпан: локальная сеть вернётся вместе с ним.'
+      : 'The traffic on the node is used up: the local network comes back with it.';
+  String get lanRestart => _ru
+      ? 'Изменение ещё не действует в текущем подключении: Niko не смог его перезапустить. Чтобы оно подействовало сразу, подключитесь заново.'
+      : 'The change does not hold in the running connection yet: Niko could not start it again. Connect again for it to hold at once.';
+  String lanNodeError(String error) =>
+      _ru ? 'Последнее обращение к узлу не удалось: $error' : 'The last request to the node failed: $error';
+  String get lanNoProfile => _ru
+      ? 'В подписке узла нет профиля Yggdrasil для сети: обратитесь к администратору узла.'
+      : 'The node\'s subscription has no Yggdrasil profile for the network: ask its administrator.';
+  String get lanWaiting => _ru
+      ? 'Узел примет изменение в течение минуты, затем придёт список ваших устройств.'
+      : 'The node takes the change within a minute; the list of your devices follows.';
+  String lanRelay(int mbps) => _ru
+      ? 'Через узел: до $mbps Мбит/с на все ваши устройства вместе.'
+      : 'Through the node: up to $mbps Mbit/s for all your devices together.';
+  String get lanRelayOff => _ru
+      ? 'Узел не передаёт данные между вашими устройствами, а напрямую компьютер с ними пока не соединяется.'
+      : 'The node carries nothing between your devices, and a computer does not link to them directly yet.';
+  String get lanShow => _ru ? 'Показывать этот компьютер' : 'Show this computer';
+  String get lanShowSub => _ru ? 'Только моим устройствам на этом узле' : 'Only to my devices on this node';
+  String lanDevices(int count) => _ru ? 'Мои устройства · $count' : 'My devices · $count';
+  String get lanNone => _ru ? 'Других ваших устройств пока не видно' : 'No other device of yours is shown yet';
+  String lanCopied(String host) => _ru ? '$host — скопировано' : '$host copied';
+  String get lanPorts => _ru ? 'Порты, открытые моим устройствам' : 'Ports open to my devices';
+  String get lanPortsHelp => _ru
+      ? 'Например 22, 8000-8100; пусто — ни одного. Другие ваши устройства попадают на эти порты по адресу 127.0.0.1 этого компьютера, но никогда на порты самого Niko. Порты общие для всех узлов.'
+      : 'For example 22, 8000-8100; empty: none. Your other devices reach these ports on this computer\'s 127.0.0.1, never Niko\'s own. They are the same for every node.';
+  String get lanPortsSave => _ru ? 'Сохранить порты' : 'Save the ports';
+  String get lanFailed => _ru ? 'Не получилось' : 'It did not work';
+
   String get nodeCheck => _ru ? 'Проверить канал' : 'Check the channel';
   String nodeCheckTitle(String name) => _ru ? 'Канал до узла «$name»' : 'The channel to “$name”';
   String get nodeCheckAbout => _ru
