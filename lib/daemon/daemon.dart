@@ -796,6 +796,7 @@ class NodeLan {
     this.ready = false,
     this.relayMbps = 0,
     this.devices = const [],
+    this.restartNeeded = false,
   });
 
   /// The node's administrator allows it for the user.
@@ -813,6 +814,9 @@ class NodeLan {
 
   /// The user's other devices.
   final List<LanDevice> devices;
+
+  /// The running core still has the network as it was before the last change: the daemon could not start it again yet.
+  final bool restartNeeded;
 }
 
 class LanDevice {
@@ -2447,6 +2451,7 @@ class GrpcDaemon implements Daemon {
                   listed: n.lan.listed,
                   ready: n.lan.ready,
                   relayMbps: n.lan.relayMbps,
+                  restartNeeded: n.lan.restartNeeded,
                   devices: [for (final d in n.lan.devices) LanDevice(name: d.name, host: d.host, address: d.address)],
                 ),
         ),
