@@ -33,13 +33,19 @@ String nodeRuleTitle(NodeRuleRow rule, NikoStrings strings) {
   };
 }
 
-/// What is done with the rule's set, short. A relay is not dialled in this release: its rule does what it is set to do
-/// without one, and that is what is said.
+String _relayName(String country, NikoStrings strings) =>
+    country.isEmpty ? strings.nodeRuleDoRelayUnknown : strings.nodeRuleDoRelay(country);
+
+String _relayFallback(NodeRuleRow rule, NikoStrings strings) =>
+    rule.fallback == 'node' ? strings.nodeRuleDoNode : strings.nodeRuleDoBlock;
+
+/// What is done with the rule's set, short. A rule that does not lead to its relay from this computer does what it is set
+/// to do without one, and that is what is said.
 String nodeRuleDoes(NodeRuleRow rule, NikoStrings strings) => switch (rule.action) {
       'block' => strings.nodeRuleDoBlock,
       'node' => strings.nodeRuleDoNode,
       'direct' => strings.nodeRuleDoDirect,
-      'relay' => rule.fallback == 'node' ? strings.nodeRuleDoNode : strings.nodeRuleDoBlock,
+      'relay' => rule.relayed ? _relayName(rule.relayCountry.toUpperCase(), strings) : _relayFallback(rule, strings),
       final other => other,
     };
 
@@ -205,13 +211,20 @@ class NodeRuleDialog extends StatelessWidget {
     final state = nodeRuleState(rule, strings);
     final colon = state.indexOf(': ');
     final why = colon < 0 ? '' : '${state[colon + 2].toUpperCase()}${state.substring(colon + 3)}.';
+    final relayCountry = rule.relayCountry.isEmpty ? '' : strings.country(rule.relayCountry);
     final notes = [
       if (rule.state == 'waiting')
         rule.reason == 'direct-waits' ? strings.nodeRuleNoteDirectWaits : strings.nodeRuleNoteWaiting
       else if (rule.state == 'not-found')
         strings.nodeRuleNoteNotFound
       else if (rule.dropped) ...[if (why.isNotEmpty) why, strings.nodeRuleNoteDropped],
-      if (rule.state != 'dropped' && rule.action == 'relay') strings.nodeRuleNoteRelayLater,
+      if (rule.state != 'dropped' && rule.action == 'relay')
+        ...switch (rule.relayWay) {
+          'entry' => [strings.nodeRuleNoteRelay, strings.nodeRuleNoteRelaySees],
+          'proof' => [strings.nodeRuleNoteRelayProof],
+          'none' => [strings.nodeRuleNoteRelayNone],
+          _ => [strings.nodeRuleNoteRelayLater],
+        },
       if (rule.state != 'dropped' && rule.action == 'direct') strings.nodeRuleNoteDirect,
     ];
     return NikoDialog(
@@ -221,8 +234,18 @@ class NodeRuleDialog extends StatelessWidget {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          NikoTextRow(title: strings.nodeRulePath, sub: rule.dropped ? strings.nodeRuleDoDropped : nodeRuleDoes(rule, strings)),
-          if (rule.action == 'relay') NikoTextRow(title: strings.nodeRuleRelayAsked, sub: strings.nodeRuleDoRelayUnknown),
+          NikoTextRow(
+            title: strings.nodeRulePath,
+            sub: rule.dropped
+                ? strings.nodeRuleDoDropped
+                : rule.relayed
+                    ? _relayName(relayCountry, strings)
+                    : nodeRuleDoes(rule, strings),
+          ),
+          if (rule.relayed)
+            NikoTextRow(title: strings.nodeRuleFallback, sub: _relayFallback(rule, strings))
+          else if (rule.action == 'relay')
+            NikoTextRow(title: strings.nodeRuleRelayAsked, sub: _relayName(relayCountry, strings)),
           NikoTextRow(title: strings.nodeRuleStateTitle, sub: colon < 0 ? state : state.substring(0, colon)),
           NikoTextRow(title: strings.nodeRuleSetTitle, sub: rule.set, mono: true),
           if (rule.own case final own?) NikoTextRow(title: strings.nodeRuleOwnHolds, sub: ownSetHolds(own, strings)),
