@@ -48,6 +48,8 @@ Var ByService
 Var Ours
 ; 1: the folder was there when the installer began
 Var FolderWas
+; where Niko is, when that folder fits no more and another was taken
+Var LeftFolder
 
 Name "Niko"
 OutFile "${OUTPUT}"
@@ -246,6 +248,28 @@ FunctionEnd
   FileClose $0
 !macroend
 
+; A mark that stays says what is not so, and the next run would believe it: a scanner that holds one is waited for, ten
+; seconds. The file is on the stack; $0: 1 when it is gone
+Function Unmark
+  Exch $R9
+  StrCpy $R8 0
+  ${Do}
+    StrCpy $0 1
+    Delete "$R9"
+    ${IfNot} ${FileExists} "$R9"
+      ${ExitDo}
+    ${EndIf}
+    StrCpy $0 0
+    Sleep 500
+    IntOp $R8 $R8 + 1
+  ${LoopUntil} $R8 >= 20
+  Pop $R9
+FunctionEnd
+!macro Unmark FILE
+  Push "${FILE}"
+  Call Unmark
+!macroend
+
 ; What .moving says is on its way comes back, tried for ten seconds; $0: 1 when all is in its place
 Function TakeBack
   StrCpy $0 1
@@ -257,7 +281,9 @@ Function TakeBack
     Call MoveBack
     ${If} $0 == 1
       RMDir "${PREVIOUS}"
-      Delete "${MOVING}"
+      ; one that stays: all in the folder, nothing in .previous, which the next move aside begins from
+      !insertmacro Unmark "${MOVING}"
+      StrCpy $0 1
       Return
     ${EndIf}
     Sleep 500
@@ -288,6 +314,8 @@ Function SetAside
         ${EndIf}
       ${EndIf}
       ${If} $0 == 1
+        ; gone already where a move back was cut short after its last file
+        CreateDirectory "${PREVIOUS}"
         Call MoveAside
       ${EndIf}
     ${EndIf}
@@ -340,6 +368,16 @@ Function StartAgain
   ${AndIf} $HadService == 1
     nsExec::ExecToLog '"$INSTDIR\resources\daemon\niko-daemon.exe" service install'
     Pop $0
+  ${ElseIf} $LeftFolder != ""
+  ${AndIf} $HadService == 1
+    ; the version in the folder that was refused: its service was stopped all the same. One that will not have the
+    ; folder any more only starts the service as it is
+    nsExec::ExecToLog '"$LeftFolder\resources\daemon\niko-daemon.exe" service install'
+    Pop $0
+    ${If} $0 != 0
+      nsExec::ExecToLog '"$WINDIR\Sysnative\sc.exe" start niko-daemon'
+      Pop $0
+    ${EndIf}
   ${EndIf}
 FunctionEnd
 
@@ -369,7 +407,11 @@ Function PutBack
     ${IfNot} ${FileExists} "${MOVING}"
       Return
     ${EndIf}
-    Delete "${UNFINISHED}"
+    ; nothing comes back into a folder that the mark says may be emptied
+    !insertmacro Unmark "${UNFINISHED}"
+    ${If} $0 != 1
+      Return
+    ${EndIf}
   ${EndIf}
   Call TakeBack
   ${If} $0 != 1
@@ -454,6 +496,7 @@ Function FolderPageShown
   MessageBox MB_OK|MB_ICONEXCLAMATION "$INSTDIR$\r$\n$\r$\n$R3"
   StrCpy $Installed 0
   StrCpy $VersionBefore ""
+  StrCpy $LeftFolder "$INSTDIR"
   StrCpy $INSTDIR "$PROGRAMFILES64\Niko"
 FunctionEnd
 
@@ -570,7 +613,11 @@ Section "$(Program)" ProgramSection
     Call PutBack
     !insertmacro Fail "$(NotCopied)"
   ${EndIf}
-  Delete "${MOVING}"
+  !insertmacro Unmark "${MOVING}"
+  ${If} $0 != 1
+    Call PutBack
+    !insertmacro Fail "$(NotCopied)"
+  ${EndIf}
   ClearErrors
   SetOverwrite on
   SetOutPath "$INSTDIR"
@@ -580,7 +627,11 @@ Section "$(Program)" ProgramSection
     Call PutBack
     !insertmacro Fail "$(NotCopied)"
   ${EndIf}
-  Delete "${UNFINISHED}"
+  !insertmacro Unmark "${UNFINISHED}"
+  ${If} $0 != 1
+    Call PutBack
+    !insertmacro Fail "$(NotCopied)"
+  ${EndIf}
 
   ; in the list of programs before the service: an installation that ends here can be removed
   DeleteRegValue HKLM "${UNINSTALL_KEY}" "LastError"
