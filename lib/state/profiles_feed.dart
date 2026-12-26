@@ -457,6 +457,7 @@ class ProfilesFeed extends ChangeNotifier {
       groups = await daemon.groups();
       nodes = await daemon.nodes();
       if (result.groupId != 0) await choose(result.groupId);
+      await _selectFirst(daemon);
       _notice(result);
     }
     return result;
@@ -514,6 +515,7 @@ class ProfilesFeed extends ChangeNotifier {
     if (result.groupId == 0) throw StateError(result.error.isEmpty ? 'the subscription was not added' : result.error);
     groups = await daemon.groups();
     await choose(result.groupId);
+    await _selectFirst(daemon);
     _notice(result);
   }
 
@@ -737,7 +739,20 @@ class ProfilesFeed extends ChangeNotifier {
       final ungrouped = groups.where((g) => g.ungrouped).firstOrNull;
       if (ungrouped != null) await choose(ungrouped.id);
     }
+    await _selectFirst(daemon, ids.firstOrNull);
     return ids;
+  }
+
+  // Where no profile is selected, the first one added is: a computer's first node is connected by the button at once.
+  // [id]: that profile; null: the first of the group shown
+  Future<void> _selectFirst(Daemon daemon, [int? id]) async {
+    try {
+      if (await daemon.selected() != 0) return;
+      final first = id ?? (await daemon.profiles(groupId: groupId)).firstOrNull?.id;
+      if (first != null) await daemon.select(first);
+    } catch (e) {
+      error = '$e';
+    }
   }
 
   /// Whether profiles may be made by hand in the group shown: a group of the user's, not a subscription's or a node's
@@ -773,11 +788,12 @@ class ProfilesFeed extends ChangeNotifier {
       await daemon.saveProfile(id, type: type, beanJson: beanJson);
       return;
     }
-    await daemon.addProfile(groupId: groupId, type: type, beanJson: beanJson);
+    final added = await daemon.addProfile(groupId: groupId, type: type, beanJson: beanJson);
     if (groupId == 0) {
       final ungrouped = groups.where((g) => g.ungrouped).firstOrNull;
       if (ungrouped != null) await choose(ungrouped.id);
     }
+    await _selectFirst(daemon, added);
   }
 
   void search(String text) {
