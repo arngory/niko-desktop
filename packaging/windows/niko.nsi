@@ -470,6 +470,20 @@ FunctionEnd
     StrCpy $R3 "$(NotLocal)"
   ${Case} 13
     StrCpy $R3 "$(NotEmpty)"
+    ; a piece that an installer up to 0.2.1 left, cut short at its first files: its marks lie beside the folder, where
+    ; administrators alone write. The mark within says the same to the daemon and to SetAside
+    ${If} $INSTDIR == "$PROGRAMFILES64\Niko"
+      ${If} ${FileExists} "$INSTDIR.unfinished"
+      ${OrIf} ${FileExists} "$INSTDIR.old\niko.exe"
+        StrCpy $0 0
+        !if "${FLAG}" == ""
+          !insertmacro Mark "${UNFINISHED}"
+          nsExec::ExecToStack '"$Tool" service prepare-folder "$INSTDIR"'
+          Pop $0
+          Pop $R3
+        !endif
+      ${EndIf}
+    ${EndIf}
   ${CaseElse}
     StrCpy $R3 "$(NoFolder)$\r$\n$R3"
   ${EndSelect}

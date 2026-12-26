@@ -190,7 +190,7 @@ Set-Content "$install\piece.dll" 'x'
 Set-Content "$install.unfinished" ''
 $process = Start-Process -FilePath $Broken -ArgumentList '/S' -Wait -PassThru
 $after = (Get-ChildItem -Recurse -File $install).Count
-if ($process.ExitCode -ne 2 -or $after -ne $before) { throw "cut short by 0.2.1: exit $($process.ExitCode), $after files of $before" }
+if ($process.ExitCode -ne 2 -or $after -ne $before) { throw "cut short by 0.2.1: exit $($process.ExitCode), $after files of $before; $((Get-ItemProperty $key).LastError)" }
 Test-Installed 'after an update by 0.2.1 cut short'
 
 # cut short later, its files all written: what is in the place runs, and is what stays, not the one set aside before it
