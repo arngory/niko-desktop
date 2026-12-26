@@ -47,8 +47,24 @@ class _NikoDialogState extends State<NikoDialog> {
     super.initState();
     // autofocus is skipped when an outer scope (such as the header) already holds focus
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _scope.requestFocus();
+      if (!mounted) return;
+      _scope.requestFocus();
+      // a dialog with a field is opened to type in it
+      _scope.descendants.where((node) => _fieldOf(node) != null).firstOrNull?.requestFocus();
     });
+  }
+
+  static EditableText? _fieldOf(FocusNode node) =>
+      node.canRequestFocus ? node.context?.findAncestorWidgetOfExactType<EditableText>() : null;
+
+  // Enter in a field of one line is the dialog's own button
+  KeyEventResult _onKey(FocusNode _, KeyEvent event) {
+    final enter = event.logicalKey == LogicalKeyboardKey.enter || event.logicalKey == LogicalKeyboardKey.numpadEnter;
+    final at = _scope.focusedChild;
+    if (event is! KeyDownEvent || !enter || widget.onSave == null || at == null) return KeyEventResult.ignored;
+    if (_fieldOf(at)?.maxLines != 1) return KeyEventResult.ignored;
+    widget.onSave!();
+    return KeyEventResult.handled;
   }
 
   @override
@@ -73,6 +89,7 @@ class _NikoDialogState extends State<NikoDialog> {
               child: FocusScope(
                 node: _scope,
                 autofocus: true,
+                onKeyEvent: _onKey,
                 child: Semantics(
                   scopesRoute: true,
                   namesRoute: true,
@@ -87,27 +104,38 @@ class _NikoDialogState extends State<NikoDialog> {
                           color: colors.surface1,
                           borderRadius: BorderRadius.circular(NikoRadius.md),
                         ),
-                        child: SingleChildScrollView(
+                        child: Padding(
                           padding: const EdgeInsets.all(NikoSpace.s6),
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              Semantics(
-                                header: true,
-                                child: Text(widget.title, style: NikoType.headline.style(colors.ink)),
-                              ),
-                              const SizedBox(height: NikoSpace.s5),
-                              widget.body,
-                              if (widget.error.isNotEmpty) ...[
-                                NikoBanner(
-                                  icon: NikoIcons.alert,
-                                  title: widget.errorTitle,
-                                  text: widget.error,
-                                  danger: true,
+                              // what does not fit scrolls; the buttons stay in sight
+                              Flexible(
+                                child: SingleChildScrollView(
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                                    children: [
+                                      Semantics(
+                                        header: true,
+                                        child: Text(widget.title, style: NikoType.headline.style(colors.ink)),
+                                      ),
+                                      const SizedBox(height: NikoSpace.s5),
+                                      widget.body,
+                                      if (widget.error.isNotEmpty) ...[
+                                        NikoBanner(
+                                          icon: NikoIcons.alert,
+                                          title: widget.errorTitle,
+                                          text: widget.error,
+                                          danger: true,
+                                        ),
+                                        const SizedBox(height: NikoSpace.s4),
+                                      ],
+                                    ],
+                                  ),
                                 ),
-                                const SizedBox(height: NikoSpace.s4),
-                              ],
+                              ),
                               Row(
                                 mainAxisAlignment: MainAxisAlignment.end,
                                 children: [

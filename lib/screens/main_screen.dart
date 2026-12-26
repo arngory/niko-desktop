@@ -231,7 +231,11 @@ class _MainScreenState extends State<MainScreen> {
     // not read out of that sentence: Info.connection says it (below)
     final failure = state.failure;
     final connectFailed = failure != null && failure.connect;
-    final errorHead = connectFailed ? strings.connectFailure(failure.code) : strings.errorTitle;
+    final errorHead = connectFailed
+        ? failure.kept
+            ? strings.changeNotTaken
+            : strings.connectFailure(failure.code)
+        : strings.errorTitle;
     final error = connectFailed
         ? (failure.message.isEmpty ? (failure.code == null ? '' : StatusCode.name(failure.code!) ?? '') : failure.message)
         : phase == ServicePhase.fatal && state.service.error.isNotEmpty
@@ -281,6 +285,11 @@ class _MainScreenState extends State<MainScreen> {
                 const SizedBox(height: NikoSpace.s4),
                 // D-MAIN-02, D-MAIN-06
                 StatusBlock(label: status, detail: detail, tone: tone),
+                // D-MAIN-16: under the status, where it is seen with no scrolling
+                if (failed && error.isNotEmpty) ...[
+                  const SizedBox(height: NikoSpace.s6),
+                  NikoBanner(icon: NikoIcons.alert, title: errorHead, text: error, danger: true),
+                ],
                 if (off && first != null) ...[
                   const SizedBox(height: NikoSpace.s6),
                   NikoBanner(
@@ -437,11 +446,6 @@ class _MainScreenState extends State<MainScreen> {
                       ),
                     ],
                   ),
-                ],
-                // D-MAIN-16
-                if (failed && error.isNotEmpty) ...[
-                  const SizedBox(height: NikoSpace.s6),
-                  NikoBanner(icon: NikoIcons.alert, title: errorHead, text: error, danger: true),
                 ],
                 if (state.link == LinkPhase.none) ...[
                   const SizedBox(height: NikoSpace.s6),

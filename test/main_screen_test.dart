@@ -1442,6 +1442,30 @@ void main() {
       expect(find.text('не подключён'), findsOneWidget);
     });
 
+    testWidgets('a changed setting it does not start with: said on the main screen and in Settings, the rest as it was', (
+      tester,
+    ) async {
+      await shown(tester, runs: const Connected(running: true, profileId: 5, name: 'Старый', mode: 'vpn'));
+      await core(tester, ServicePhase.started);
+      daemon.onConnect = () async {
+        daemon.status.add(const ServiceState(ServicePhase.starting));
+        daemon.status.add(const ServiceState(ServicePhase.started));
+        throw GrpcError.unknown('start service: address already in use; connected again through Старый (id 5)');
+      };
+      controller.configChanged();
+      await tester.pump(ConnectionController.settle);
+      await settle(tester);
+      const said = 'С этим изменением подключиться не вышло: соединение работает как раньше';
+      expect(find.text('Подключено'), findsOneWidget);
+      expect(find.text(said), findsOneWidget);
+      // right under the status: seen without scrolling
+      expect(tester.getTopLeft(find.text(said)).dy, lessThan(tester.getTopLeft(find.text('ТРАФИК ИДЁТ ЧЕРЕЗ')).dy));
+      await tester.tap(find.text('Настройки'));
+      await settle(tester);
+      expect(find.text(said), findsOneWidget);
+      expect(find.textContaining('address already in use'), findsOneWidget);
+    });
+
     testWidgets('a failed Connect that left nothing: the failure, and Not connected', (tester) async {
       await shown(tester);
       daemon.onConnect = () async {
@@ -2472,8 +2496,8 @@ void main() {
     expect(find.textContaining('нужно новое приглашение'), findsWidgets);
     // the node offers it no more: this computer can still be hidden, and not shown again
     await says(const NodeLan(show: true));
-    await tester.ensureVisible(find.text('Показывать этот компьютер'));
-    await settle();
+    // the dialog is shorter now: its scroll comes back to the top first
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Показывать этот компьютер'));
     await settle();
     expect(daemon.lanChoices.last, ('n1', false));

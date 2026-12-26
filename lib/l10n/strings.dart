@@ -137,6 +137,9 @@ class NikoStrings {
   String groupOwnSub(int count) => _ru ? 'вручную и по ссылкам · $count' : 'by hand and from links · $count';
   String groupBasicSub(int count) => _ru ? 'своя группа · $count' : 'own group · $count';
   String groupSubscriptionSub(int count) => _ru ? 'подписка · $count' : 'subscription · $count';
+  String get changeNotTaken => _ru
+      ? 'С этим изменением подключиться не вышло: соединение работает как раньше'
+      : 'It did not connect with this change: the connection goes on as before';
   String get mainNothingYet => _ru ? 'Подключаться пока не к чему' : 'There is nothing to connect to yet';
   String get mainNothingYetText => _ru
       ? 'Добавьте узел или подписку: ссылкой, файлом или QR-кодом'

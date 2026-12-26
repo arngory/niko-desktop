@@ -19,7 +19,7 @@ enum LinkPhase {
 
 /// Why an action of the button failed: the daemon's code and its own sentence, for the screen to put in its own words.
 class ActionFailure {
-  const ActionFailure({required this.message, this.code, this.connect = false});
+  const ActionFailure({required this.message, this.code, this.connect = false, this.kept = false});
 
   /// The daemon's sentence (the failure's own text for a call the window made itself).
   final String message;
@@ -30,6 +30,10 @@ class ActionFailure {
   /// It was a Connect (NikoService.Connect): its sentence ends with what runs now, which [ConnectionController.connection]
   /// says without the sentence being read.
   final bool connect;
+
+  /// It was the start again with a changed setting or rule ([ConnectionController.configChanged]), and the connection
+  /// goes on as it was before the change.
+  final bool kept;
 }
 
 /// What the connection looks like to the user: the main screen's button and status, and the tray's icon, say the same.
@@ -487,7 +491,7 @@ class ConnectionController extends ChangeNotifier {
       final running = service.phase == ServicePhase.starting || service.phase == ServicePhase.started;
       if (now == null || !now.named || !running) return;
       // the profile that runs, which is not the selected one after a Connect to that has failed
-      unawaited(_act(() => _connectProfile(now.connectMode, profile: now.profileId)));
+      unawaited(_act(() => _connectProfile(now.connectMode, profile: now.profileId), change: true));
     });
   }
 
@@ -495,7 +499,8 @@ class ConnectionController extends ChangeNotifier {
   static const settle = Duration(milliseconds: 1200);
   Timer? _applyTimer;
 
-  Future<void> _act(Future<void> Function() action) async {
+  // [change]: the user pressed nothing, a setting did it (ActionFailure.kept)
+  Future<void> _act(Future<void> Function() action, {bool change = false}) async {
     final daemon = _daemon;
     if (daemon == null || link != LinkPhase.ready || busy) return;
     busy = true;
@@ -521,6 +526,11 @@ class ConnectionController extends ChangeNotifier {
     // what runs now, from the daemon: after a failed Connect the old profile may run again, or none
     await readConnection();
     if (_disposed) return;
+    // no answer in time: what runs may be the change's own start
+    if (failure case final f?
+        when change && f.connect && f.code != StatusCode.deadlineExceeded && (connection?.running ?? false)) {
+      failure = ActionFailure(message: f.message, code: f.code, connect: f.connect, kept: true);
+    }
     busy = false;
     final next = _cancelled ? null : _next;
     final nextMode = _cancelled ? null : _nextMode;

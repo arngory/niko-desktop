@@ -369,6 +369,27 @@ class _NikoShellState extends State<NikoShell> {
     return null;
   }
 
+  // Settings and Rules, where a change is made: why the connection did not take it, above them
+  Widget _withFailure(NikoStrings strings, Widget section) {
+    final state = widget.controller, failure = state.failure;
+    if (!state.failed || failure == null || !failure.connect) return section;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(NikoSpace.s8, NikoSpace.s4, NikoSpace.s8, 0),
+          child: NikoBanner(
+            icon: NikoIcons.alert,
+            title: failure.kept ? strings.changeNotTaken : strings.connectFailure(failure.code),
+            text: failure.message,
+            danger: true,
+          ),
+        ),
+        Expanded(child: section),
+      ],
+    );
+  }
+
   // a newer version of the window, until its row in the settings was opened
   Widget? _updateNote(NikoStrings strings) {
     final updates = _updates, news = updates?.news;
@@ -597,18 +618,21 @@ class _NikoShellState extends State<NikoShell> {
               ),
               AppSection.rules => ListenableBuilder(
                 listenable: Listenable.merge([_rules, _profiles, state]),
-                builder: (context, _) => RulesScreen(
-                  feed: _rules,
-                  linked: state.link == LinkPhase.ready,
-                  above: _rulesAbove(),
-                  onAbove: _openNode,
+                builder: (context, _) => _withFailure(
+                  strings,
+                  RulesScreen(
+                    feed: _rules,
+                    linked: state.link == LinkPhase.ready,
+                    above: _rulesAbove(),
+                    onAbove: _openNode,
+                  ),
                 ),
               ),
               AppSection.log => LogScreen(feed: _log, stun: _stun, ping: _ping, trace: _trace),
               AppSection.settings when _faq => FaqScreen(onBack: () => setState(() => _faq = false)),
               AppSection.settings => ListenableBuilder(
                 listenable: Listenable.merge([_settings, state, widget.desktop?.trayAvailable]),
-                builder: (context, _) => SettingsScreen(
+                builder: (context, _) => _withFailure(strings, SettingsScreen(
                   proxyOnly: state.private,
                   // the portable archive has no service to switch to, and shares its settings with an installed window
                   withoutService: (state.withoutService?.only ?? true) ? null : state.withoutService!.on,
@@ -646,7 +670,7 @@ class _NikoShellState extends State<NikoShell> {
                     LinkPhase.ready => ('', ''),
                     _ => (strings.storeNoLink, ''),
                   },
-                ),
+                )),
               ),
             },
           ),

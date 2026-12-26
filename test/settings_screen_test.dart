@@ -136,6 +136,17 @@ void main() {
     expect(find.text('Сохранить'), findsNothing);
     expect(find.text('2081'), findsOneWidget);
 
+    // the field is ready to type in, and Enter there saves
+    await tester.tap(find.text('Порт'));
+    await tester.pump();
+    await tester.pump();
+    expect(tester.widget<EditableText>(find.byType(EditableText)).focusNode.hasPrimaryFocus, isTrue);
+    await tester.enterText(find.byType(EditableText), '2082');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(values.text('mixedPort'), '2082');
+    expect(find.text('Сохранить'), findsNothing);
+
     await tester.tap(find.text('MTU'));
     await tester.pump();
     await tester.enterText(find.byType(EditableText), '1500');
@@ -556,8 +567,10 @@ void main() {
     await tester.pump();
     expect(find.byType(NikoDialog), findsOneWidget);
 
-    final dialogElement = tester.element(find.byType(NikoDialog));
-    final dialogScope = FocusScope.of(dialogElement);
+    // the dialog's own scope, as what is inside it sees it: from the dialog's element it would be the window's
+    final dialogScope = FocusScope.of(
+      tester.element(find.descendant(of: find.byType(NikoDialog), matching: find.text('Отмена'))),
+    );
     for (var i = 0; i < 12; i++) {
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.pump();
