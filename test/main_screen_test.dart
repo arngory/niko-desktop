@@ -1047,6 +1047,7 @@ void main() {
     tester,
   ) async {
     await show(tester, brightness: Brightness.light, withConfig: false, api: 8);
+    daemon.selectedId = 9;
     Future<void> settle() async {
       for (var i = 0; i < 6; i++) {
         await tester.pump();
@@ -1140,6 +1141,24 @@ void main() {
     await settle();
     await controller.switchProfile(2);
     expect(daemon.connected, hasLength(3));
+  });
+
+  testWidgets('no profile yet: the main screen says so, and its button opens Adding, as the empty list does', (tester) async {
+    await show(tester, withConfig: false, api: 15);
+    await core(tester, ServicePhase.idle);
+    await tester.pumpAndSettle();
+    expect(find.text('Подключаться пока не к чему'), findsOneWidget);
+    await tester.tap(find.byType(ConnectButton));
+    await tester.pumpAndSettle();
+    expect(daemon.connected, isEmpty);
+    expect(find.text('Вставьте ссылку'), findsOneWidget);
+    await tester.tap(find.text('Главная'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Узлы'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Добавить узел или подписку'));
+    await tester.pumpAndSettle();
+    expect(find.text('Вставьте ссылку'), findsOneWidget);
   });
 
   testWidgets('a setting or a rule changed while connected: in force at once, one start for several changes', (tester) async {
@@ -1421,6 +1440,7 @@ void main() {
     testWidgets('a daemon that says nothing of what runs: no claim, the failure as before', (tester) async {
       await show(tester, withConfig: false, api: 15);
       daemon.connection = null;
+      daemon.selectedId = 9;
       await core(tester, ServicePhase.idle);
       await settle(tester);
       daemon.onConnect = () async {

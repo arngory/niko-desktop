@@ -36,7 +36,12 @@ class MainScreen extends StatefulWidget {
     this.selectedId = 0,
     this.selectedName = '',
     this.note,
+    this.onAdd,
   });
+
+  /// There is no profile to connect yet: the button opens Добавление instead, and a word under it says so. Null: there
+  /// is one, or the store is not read yet.
+  final VoidCallback? onAdd;
 
   /// Something the user should read once, above all else (a node's new rules); null: nothing.
   final Widget? note;
@@ -248,6 +253,7 @@ class _MainScreenState extends State<MainScreen> {
         : '';
 
     final mode = widget.mode;
+    final off = ready && phase != ServicePhase.started && phase != ServicePhase.starting && phase != ServicePhase.stopping;
 
     return SingleChildScrollView(
       child: Center(
@@ -264,12 +270,22 @@ class _MainScreenState extends State<MainScreen> {
                   child: ConnectButton(
                     look: look,
                     label: label,
-                    onPressed: canPress ? () => state.toggle(mode: mode) : null,
+                    onPressed: canPress ? off && widget.onAdd != null ? widget.onAdd : () => state.toggle(mode: mode) : null,
                   ),
                 ),
                 const SizedBox(height: NikoSpace.s4),
                 // D-MAIN-02, D-MAIN-06
                 StatusBlock(label: status, detail: detail, tone: tone),
+                if (off && widget.onAdd != null) ...[
+                  const SizedBox(height: NikoSpace.s6),
+                  NikoBanner(
+                    icon: NikoIcons.plus,
+                    title: strings.mainNothingYet,
+                    text: strings.mainNothingYetText,
+                    action: strings.add,
+                    onAction: widget.onAdd,
+                  ),
+                ],
                 // D-NAV-02: the mode, chosen here as in the settings; a running core is started again in it
                 if (state.private && ready) ...[
                   const SizedBox(height: NikoSpace.s6),
