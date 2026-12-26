@@ -1047,7 +1047,7 @@ void main() {
     tester,
   ) async {
     await show(tester, brightness: Brightness.light, withConfig: false, api: 8);
-    daemon.selectedId = 9;
+    await daemon.select(9);
     Future<void> settle() async {
       for (var i = 0; i < 6; i++) {
         await tester.pump();
@@ -1440,7 +1440,7 @@ void main() {
     testWidgets('a daemon that says nothing of what runs: no claim, the failure as before', (tester) async {
       await show(tester, withConfig: false, api: 15);
       daemon.connection = null;
-      daemon.selectedId = 9;
+      await daemon.select(9);
       await core(tester, ServicePhase.idle);
       await settle(tester);
       daemon.onConnect = () async {
