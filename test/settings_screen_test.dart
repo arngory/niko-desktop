@@ -16,6 +16,7 @@ import 'package:niko_desktop/settings/setting_values.dart';
 import 'package:niko_desktop/settings/settings_screen.dart';
 import 'package:niko_desktop/state/window_settings.dart';
 import 'package:niko_desktop/theme/niko_theme.dart';
+import 'package:niko_desktop/ui/controls.dart';
 import 'package:niko_desktop/ui/dialog.dart';
 import 'package:niko_desktop/ui/fields.dart';
 
@@ -552,6 +553,63 @@ void main() {
     await tester.pump();
     expect(window.language, 'en');
     expect(notified, 'en');
+  });
+
+  testWidgets('Enter in a dialog of several fields goes to the next one, and saves from the last', (tester) async {
+    final values = defaults();
+    await show(tester, values);
+    await tester.tap(find.text('Пользователь и пароль'));
+    await tester.pump();
+    await tester.pump();
+    final fields = find.byType(EditableText);
+    expect(fields, findsNWidgets(2));
+    expect(tester.widget<EditableText>(fields.first).focusNode.hasPrimaryFocus, isTrue);
+    await tester.enterText(fields.first, 'me');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(tester.widget<EditableText>(fields.last).focusNode.hasPrimaryFocus, isTrue);
+    expect(find.text('Сохранить'), findsOneWidget, reason: 'not saved with no password');
+    await tester.enterText(fields.last, 'secret');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(find.text('Сохранить'), findsNothing);
+    expect(values.text('mixedUsername'), 'me');
+  });
+
+  testWidgets('Enter in a dialog\'s search sends nothing, nor where no button is shown', (tester) async {
+    var saved = 0;
+    Future<void> put(Widget body, {String? label = 'OK'}) => tester.pumpWidget(Directionality(
+          textDirection: TextDirection.ltr,
+          child: MediaQuery(
+            data: const MediaQueryData(),
+            child: NikoTheme(
+              colors: NikoColors.light,
+              child: Overlay(initialEntries: [
+                OverlayEntry(
+                  builder: (_) => NikoDialog(
+                      key: UniqueKey(), title: 't', body: body, cancelLabel: 'no', saveLabel: label, onClose: () {}, onSave: () => saved++),
+                ),
+              ], key: UniqueKey()),
+            ),
+          ),
+        ));
+    Future<void> enter() async {
+      await tester.pump();
+      await tester.tap(find.byType(EditableText));
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+    }
+
+    await put(NikoSearchField(label: 'find', onChanged: (_) {}));
+    await enter();
+    expect(saved, 0);
+    await put(NikoField(label: 'f', value: '', onChanged: (_) {}), label: null);
+    await enter();
+    expect(saved, 0);
+    await put(NikoField(label: 'f', value: '', onChanged: (_) {}));
+    await enter();
+    expect(saved, 1);
   });
 
   testWidgets('dialog traps Tab focus inside itself and restores focus on close', (tester) async {

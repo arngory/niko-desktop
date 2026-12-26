@@ -378,11 +378,16 @@ class _NikoShellState extends State<NikoShell> {
         if (state.failed && failure != null && failure.connect)
           Padding(
             padding: const EdgeInsets.fromLTRB(NikoSpace.s8, NikoSpace.s4, NikoSpace.s8, 0),
-            child: NikoBanner(
-              icon: NikoIcons.alert,
-              title: failure.kept ? strings.changeNotTaken : strings.connectFailure(failure.code),
-              text: failure.message,
-              danger: true,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 140),
+              child: SingleChildScrollView(
+                child: NikoBanner(
+                  icon: NikoIcons.alert,
+                  title: failure.kept ? strings.changeNotTaken : strings.connectFailure(failure.code),
+                  text: failure.message,
+                  danger: true,
+                ),
+              ),
             ),
           ),
         // the same element with the words above it and without: the page stays where it was scrolled to

@@ -57,13 +57,27 @@ class _NikoDialogState extends State<NikoDialog> {
   static EditableText? _fieldOf(FocusNode node) =>
       node.canRequestFocus ? node.context?.findAncestorWidgetOfExactType<EditableText>() : null;
 
-  // Enter in a field of one line is the dialog's own button
+  static bool _isSearch(FocusNode node) => node.context?.findAncestorWidgetOfExactType<NikoSearchField>() != null;
+
+  // Enter in a field of one line goes to the next field, and from the last one it is the dialog's own button, where that
+  // is shown. A search in the dialog has nothing to send
   KeyEventResult _onKey(FocusNode _, KeyEvent event) {
     final enter = event.logicalKey == LogicalKeyboardKey.enter || event.logicalKey == LogicalKeyboardKey.numpadEnter;
     final at = _scope.focusedChild;
-    if (event is! KeyDownEvent || !enter || widget.onSave == null || at == null) return KeyEventResult.ignored;
-    if (_fieldOf(at)?.maxLines != 1) return KeyEventResult.ignored;
-    widget.onSave!();
+    if (event is! KeyDownEvent || !enter || at == null || _fieldOf(at)?.maxLines != 1) return KeyEventResult.ignored;
+    if (_isSearch(at)) return KeyEventResult.handled;
+    // as they stand, not as they came
+    final fields = _scope.descendants.where((node) => _fieldOf(node) != null && !_isSearch(node)).toList()
+      ..sort((a, b) {
+        final down = a.rect.top.compareTo(b.rect.top);
+        return down != 0 ? down : a.rect.left.compareTo(b.rect.left);
+      });
+    final next = fields.indexOf(at) + 1;
+    if (next < fields.length) {
+      fields[next].requestFocus();
+    } else if (widget.saveLabel != null) {
+      widget.onSave?.call();
+    }
     return KeyEventResult.handled;
   }
 
@@ -123,19 +137,25 @@ class _NikoDialogState extends State<NikoDialog> {
                                       ),
                                       const SizedBox(height: NikoSpace.s5),
                                       widget.body,
-                                      if (widget.error.isNotEmpty) ...[
-                                        NikoBanner(
-                                          icon: NikoIcons.alert,
-                                          title: widget.errorTitle,
-                                          text: widget.error,
-                                          danger: true,
-                                        ),
-                                        const SizedBox(height: NikoSpace.s4),
-                                      ],
                                     ],
                                   ),
                                 ),
                               ),
+                              // why it was not saved: beside the button that was pressed
+                              if (widget.error.isNotEmpty) ...[
+                                ConstrainedBox(
+                                  constraints: const BoxConstraints(maxHeight: 160),
+                                  child: SingleChildScrollView(
+                                    child: NikoBanner(
+                                      icon: NikoIcons.alert,
+                                      title: widget.errorTitle,
+                                      text: widget.error,
+                                      danger: true,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: NikoSpace.s4),
+                              ],
                               Row(
                                 mainAxisAlignment: MainAxisAlignment.end,
                                 children: [
