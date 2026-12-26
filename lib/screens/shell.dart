@@ -512,28 +512,28 @@ class _NikoShellState extends State<NikoShell> {
             child: switch (_section) {
               AppSection.home => ListenableBuilder(
                 listenable: Listenable.merge([_settings, _profiles, state, widget.settings, _updates]),
-                builder: (context, _) => MainScreen(
-                  controller: state,
-                  // the node traffic goes through is the connected profile's where the daemon names it, else the selected
-                  node: _node,
-                  selectedId: _profiles.selected,
-                  selectedName: _profiles.selectedProfile?.name ?? '',
-                  daemonAddress: widget.daemonAddress,
-                  configName: widget.configName,
-                  now: widget.now,
-                  mode: _mode(),
-                  onMode: _setMode,
-                  onWithoutService: state.withoutService == null || state.withoutService!.on
-                      ? null
-                      : () => _setWithoutService(true),
-                  note: _rulesNote(strings) ?? _updateNote(strings),
-                  onAdd: state.connectsProfile &&
-                          _profiles.loaded &&
-                          _profiles.selected == 0 &&
-                          _profiles.groups.every((g) => g.profiles == 0)
-                      ? _openAdd
-                      : null,
-                ),
+                builder: (context, _) {
+                  final noneSelected = state.connectsProfile && _profiles.loaded && _profiles.selected == 0;
+                  final noProfiles = _profiles.groups.every((g) => g.profiles == 0);
+                  return MainScreen(
+                    controller: state,
+                    // the node traffic goes through is the connected profile's where the daemon names it, else the selected
+                    node: _node,
+                    selectedId: _profiles.selected,
+                    selectedName: _profiles.selectedProfile?.name ?? '',
+                    daemonAddress: widget.daemonAddress,
+                    configName: widget.configName,
+                    now: widget.now,
+                    mode: _mode(),
+                    onMode: _setMode,
+                    onWithoutService: state.withoutService == null || state.withoutService!.on
+                        ? null
+                        : () => _setWithoutService(true),
+                    note: _rulesNote(strings) ?? _updateNote(strings),
+                    onAdd: noneSelected && noProfiles ? _openAdd : null,
+                    onPick: noneSelected && !noProfiles ? () => _show(AppSection.nodes) : null,
+                  );
+                },
               ),
               AppSection.check => ListenableBuilder(
                 listenable: Listenable.merge([_routeCheck, _profiles, _rules, _settings, state, widget.settings]),

@@ -1159,6 +1159,29 @@ void main() {
     await tester.tap(find.text('Добавить узел или подписку'));
     await tester.pumpAndSettle();
     expect(find.text('Вставьте ссылку'), findsOneWidget);
+
+    // the first one added is selected: the button connects it; a second one leaves the choice as it is
+    final feed = ProfilesFeed(controller);
+    addTearDown(feed.dispose);
+    daemon.groupRows = [const GroupRow(id: 1, name: '', ungrouped: true, profiles: 2)];
+    final first = await feed.add('socks5://198.51.100.40:1080#A');
+    await feed.add('socks5://198.51.100.41:1080#B');
+    expect(first, isNotEmpty);
+    expect(daemon.selectedId, first.first);
+    await tester.tap(find.text('Главная'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(ConnectButton));
+    await tester.pumpAndSettle();
+    expect(daemon.connected, [0]);
+
+    // none selected with some there: the button leads to the list
+    await daemon.select(0);
+    await tester.pumpAndSettle();
+    expect(find.text('Профиль не выбран'), findsOneWidget);
+    await tester.tap(find.byType(ConnectButton));
+    await tester.pumpAndSettle();
+    expect(daemon.connected, [0]);
+    expect(find.text('ГРУППЫ').evaluate().isNotEmpty || find.text('Группы').evaluate().isNotEmpty, isTrue);
   });
 
   testWidgets('a setting or a rule changed while connected: in force at once, one start for several changes', (tester) async {

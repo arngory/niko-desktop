@@ -141,6 +141,9 @@ class NikoStrings {
   String get mainNothingYetText => _ru
       ? 'Добавьте узел или подписку: ссылкой, файлом или QR-кодом'
       : 'Add a node or a subscription: a link, a file or a QR code';
+  String get mainNoneSelected => _ru ? 'Профиль не выбран' : 'No profile is chosen';
+  String get mainNoneSelectedText => _ru ? 'Нажмите на нужный в списке узлов' : 'Press the one you want in the list of nodes';
+  String get mainPick => _ru ? 'Выбрать' : 'Choose';
   String get addFromLink => _ru ? 'Добавить узел или подписку' : 'Add a node or a subscription';
   String get groupEmpty => _ru ? 'В группе нет профилей' : 'No profiles in this group';
   String get profilesList => _ru ? 'Профили группы' : 'The group\'s profiles';
@@ -149,7 +152,9 @@ class NikoStrings {
   String get add => _ru ? 'Добавить' : 'Add';
   String get addOverline => _ru ? 'Добавление' : 'Adding';
   String get addTitle => _ru ? 'Вставьте ссылку' : 'Paste a link';
-  String get addSub => _ru ? 'Ссылка на профиль или несколько, по одной в строке' : 'A profile\'s link, or several, one a line';
+  String get addSub => _ru
+      ? 'На узел, подписку или профили, по одной в строке'
+      : 'To a node, a subscription or profiles, one a line';
   String get addField => _ru ? 'Ссылка' : 'Link';
   String get addPaste => _ru ? 'Вставить' : 'Paste';
   String get addFromFile => _ru ? 'Из файла…' : 'From a file…';

@@ -37,11 +37,15 @@ class MainScreen extends StatefulWidget {
     this.selectedName = '',
     this.note,
     this.onAdd,
+    this.onPick,
   });
 
   /// There is no profile to connect yet: the button opens Добавление instead, and a word under it says so. Null: there
   /// is one, or the store is not read yet.
   final VoidCallback? onAdd;
+
+  /// There are profiles, and none is selected: the button opens their list. Null: one is, or there are none.
+  final VoidCallback? onPick;
 
   /// Something the user should read once, above all else (a node's new rules); null: nothing.
   final Widget? note;
@@ -253,6 +257,7 @@ class _MainScreenState extends State<MainScreen> {
         : '';
 
     final mode = widget.mode;
+    final first = widget.onAdd ?? widget.onPick;
     final off = ready && phase != ServicePhase.started && phase != ServicePhase.starting && phase != ServicePhase.stopping;
 
     return SingleChildScrollView(
@@ -270,20 +275,20 @@ class _MainScreenState extends State<MainScreen> {
                   child: ConnectButton(
                     look: look,
                     label: label,
-                    onPressed: canPress ? off && widget.onAdd != null ? widget.onAdd : () => state.toggle(mode: mode) : null,
+                    onPressed: canPress ? off && first != null ? first : () => state.toggle(mode: mode) : null,
                   ),
                 ),
                 const SizedBox(height: NikoSpace.s4),
                 // D-MAIN-02, D-MAIN-06
                 StatusBlock(label: status, detail: detail, tone: tone),
-                if (off && widget.onAdd != null) ...[
+                if (off && first != null) ...[
                   const SizedBox(height: NikoSpace.s6),
                   NikoBanner(
                     icon: NikoIcons.plus,
-                    title: strings.mainNothingYet,
-                    text: strings.mainNothingYetText,
-                    action: strings.add,
-                    onAction: widget.onAdd,
+                    title: widget.onAdd != null ? strings.mainNothingYet : strings.mainNoneSelected,
+                    text: widget.onAdd != null ? strings.mainNothingYetText : strings.mainNoneSelectedText,
+                    action: widget.onAdd != null ? strings.add : strings.mainPick,
+                    onAction: first,
                   ),
                 ],
                 // D-NAV-02: the mode, chosen here as in the settings; a running core is started again in it
