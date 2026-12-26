@@ -444,7 +444,7 @@ Function FolderPageShown
   ${If} $Installed != 1
     Return
   ${EndIf}
-  Banner::show "$(Checking)"
+  Banner::show /set 76 "$(Checking)" "Niko ${VERSION}"
   Call UnpackTool
   !insertmacro PrepareFolder "--check"
   Banner::destroy
@@ -471,7 +471,7 @@ FunctionEnd
 
 Function FolderPageLeft
   Call OwnFolder
-  Banner::show "$(Checking)"
+  Banner::show /set 76 "$(Checking)" "Niko ${VERSION}"
   Call UnpackTool
   !insertmacro PrepareFolder "--check"
   Banner::destroy
