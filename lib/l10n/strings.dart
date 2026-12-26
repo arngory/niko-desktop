@@ -137,6 +137,11 @@ class NikoStrings {
   String groupOwnSub(int count) => _ru ? 'вручную и по ссылкам · $count' : 'by hand and from links · $count';
   String groupBasicSub(int count) => _ru ? 'своя группа · $count' : 'own group · $count';
   String groupSubscriptionSub(int count) => _ru ? 'подписка · $count' : 'subscription · $count';
+  String get mainNothingYet => _ru ? 'Подключаться пока не к чему' : 'There is nothing to connect to yet';
+  String get mainNothingYetText => _ru
+      ? 'Добавьте узел или подписку: ссылкой, файлом или QR-кодом'
+      : 'Add a node or a subscription: a link, a file or a QR code';
+  String get addFromLink => _ru ? 'Добавить узел или подписку' : 'Add a node or a subscription';
   String get groupEmpty => _ru ? 'В группе нет профилей' : 'No profiles in this group';
   String get profilesList => _ru ? 'Профили группы' : 'The group\'s profiles';
   String get storeUnreachable => _ru ? 'Профили не прочитаны' : 'The profiles were not read';

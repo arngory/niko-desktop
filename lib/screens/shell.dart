@@ -303,6 +303,15 @@ class _NikoShellState extends State<NikoShell> {
         : _settings.hide();
   }
 
+  void _openAdd() {
+    _show(AppSection.nodes);
+    setState(() {
+      _adding = true;
+      _link = null;
+      _addKey++;
+    });
+  }
+
   void _show(AppSection section) {
     if (section == _section) return;
     setState(() {
@@ -518,6 +527,12 @@ class _NikoShellState extends State<NikoShell> {
                       ? null
                       : () => _setWithoutService(true),
                   note: _rulesNote(strings) ?? _updateNote(strings),
+                  onAdd: state.connectsProfile &&
+                          _profiles.loaded &&
+                          _profiles.selected == 0 &&
+                          _profiles.groups.every((g) => g.profiles == 0)
+                      ? _openAdd
+                      : null,
                 ),
               ),
               AppSection.check => ListenableBuilder(
@@ -573,11 +588,7 @@ class _NikoShellState extends State<NikoShell> {
                       feed: _profiles,
                       settings: widget.settings,
                       linked: state.link == LinkPhase.ready,
-                      onAdd: () => setState(() {
-                        _adding = true;
-                        _link = null;
-                        _addKey++;
-                      }),
+                      onAdd: _openAdd,
                       onEdit: (row) => unawaited(_edit(row)),
                       onAdmin: state.nikoApi >= AdminModel.api ? _openAdmin : null,
                       onNew: () => setState(() => _editing = ProfileDraft(groupId: _profiles.importGroup)),

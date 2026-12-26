@@ -70,7 +70,14 @@ class NodesScreen extends StatelessWidget {
       } else if (!feed.loaded) {
         return const SizedBox.shrink();
       } else if (feed.profiles.isEmpty) {
-        return Text(strings.groupEmpty, style: NikoType.body.style(colors.ink2));
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(strings.groupEmpty, style: NikoType.body.style(colors.ink2)),
+            const SizedBox(height: NikoSpace.s4),
+            NikoPrimaryButton(label: strings.addFromLink, onPressed: onAdd),
+          ],
+        );
       }
       final share = !feed.shownIsNode;
       final listed = feed.listed;
