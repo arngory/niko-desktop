@@ -362,6 +362,17 @@ Function OldLeftovers
   Delete "$INSTDIR.unfinished"
 FunctionEnd
 
+; the version in the folder that was refused: its service was stopped all the same. One that will not have the folder any
+; more only starts the service as it is
+Function StartLeft
+  nsExec::ExecToLog '"$LeftFolder\resources\daemon\niko-daemon.exe" service install'
+  Pop $0
+  ${If} $0 != 0
+    nsExec::ExecToLog '"$WINDIR\Sysnative\sc.exe" start niko-daemon'
+    Pop $0
+  ${EndIf}
+FunctionEnd
+
 ; the version there runs on, as its own service: `service install` sets what StopNiko took from it
 Function StartAgain
   ${If} ${FileExists} "$INSTDIR\resources\daemon\niko-daemon.exe"
@@ -370,14 +381,7 @@ Function StartAgain
     Pop $0
   ${ElseIf} $LeftFolder != ""
   ${AndIf} $HadService == 1
-    ; the version in the folder that was refused: its service was stopped all the same. One that will not have the
-    ; folder any more only starts the service as it is
-    nsExec::ExecToLog '"$LeftFolder\resources\daemon\niko-daemon.exe" service install'
-    Pop $0
-    ${If} $0 != 0
-      nsExec::ExecToLog '"$WINDIR\Sysnative\sc.exe" start niko-daemon'
-      Pop $0
-    ${EndIf}
+    Call StartLeft
   ${EndIf}
 FunctionEnd
 
@@ -664,8 +668,14 @@ Section "$(Service)" ServiceSection
     ; a first installation: what works without the service stays
     SetErrorLevel 2
     MessageBox MB_OK|MB_ICONEXCLAMATION "$(NoService)$\r$\n$R3$\r$\n$\r$\n$(WithoutService)" /SD IDOK
-    nsExec::ExecToLog '"$INSTDIR\resources\daemon\niko-daemon.exe" service uninstall'
-    Pop $0
+    ${If} $LeftFolder != ""
+    ${AndIf} $HadService == 1
+      ; the service is still the one of the version in the folder left behind
+      Call StartLeft
+    ${Else}
+      nsExec::ExecToLog '"$INSTDIR\resources\daemon\niko-daemon.exe" service uninstall'
+      Pop $0
+    ${EndIf}
   ${Else}
     ; the user's devices in a trusted home network link to the service directly (the setting lan_direct, off by
     ; default), over IPv6 link-local addresses alone: Windows asks nobody about a service and drops what comes in.
