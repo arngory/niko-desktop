@@ -44,6 +44,41 @@ void main() {
     expect(PrivateDaemon.beside(r'D:\Niko\niko.exe', const {}, windows: true), isNull);
   });
 
+  test('one stopped is waited for: the next finds the folder free; one stopped before it started does not start', () async {
+    final work = await Directory.systemTemp.createTemp('niko-private');
+    addTearDown(() => work.delete(recursive: true));
+    // as nikod does: the folder is held until the process ends, a while after its stdin
+    final script = File('${work.path}/nikod')
+      ..writeAsStringSync('''
+#!/bin/sh
+echo start >> "${work.path}/starts"
+mkdir "${work.path}/held" 2> /dev/null || { echo "in use by another daemon" >&2; exit 1; }
+echo "READY \$3"
+cat > /dev/null
+sleep 0.5
+rmdir "${work.path}/held"
+''');
+    await Process.run('chmod', ['+x', script.path]);
+    final own = PrivateDaemon(script.path, '${work.path}/run', '${work.path}/data', windows: false);
+    final held = Directory('${work.path}/held');
+    int starts() => File('${work.path}/starts').readAsLinesSync().length;
+    final first = await own.ensure();
+    own.stop();
+    final second = await own.ensure();
+    expect(second.path, isNot(first.path));
+    expect(starts(), 2);
+    own.stop();
+    final third = own.ensure();
+    own.stop();
+    await expectLater(third, throwsStateError);
+    await until(() => !held.existsSync(), 'the second to end');
+    expect(starts(), 2);
+    // and none of it is in the way of the next
+    await own.ensure();
+    own.stop();
+    await until(() => !held.existsSync(), 'the last to end');
+  }, skip: Platform.isWindows ? 'the daemon is a script' : false);
+
   final nikod = Platform.environment['NIKO_DAEMON'] ?? '';
   final systemProxy = Platform.isWindows && Platform.environment['NIKO_PROXY_TEST'] == '1';
   test(
