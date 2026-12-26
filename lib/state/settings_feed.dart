@@ -67,6 +67,19 @@ class SettingsFeed extends ChangeNotifier implements SettingValues {
         );
   }
 
+  // settings the core's config does not hold, or that the daemon puts in force itself in the core that runs
+  static const _notOfTheCore = {
+    'connectionTestURL',
+    'ruleSetUpdateHours',
+    'autoSwitch',
+    'raycontrolAutoSwitch',
+    'profileTrafficStatistics',
+    'lanInboundPorts',
+    'lanDirect',
+    // switchMode
+    'serviceMode',
+  };
+
   void _then(Future<void> Function() step) => _queue = _queue.then((_) => step());
 
   Future<void> _read(Daemon daemon) async {
@@ -150,6 +163,9 @@ class SettingsFeed extends ChangeNotifier implements SettingValues {
     if (daemon == null || _link.link != LinkPhase.ready) return 'daemon unavailable';
     try {
       _values = await daemon.updateSettings(values);
+      if (values.keys.any((key) => !_notOfTheCore.contains(key))) _link.configChanged();
+      final mode = ConnectMode.values.asNameMap()[values['serviceMode']];
+      if (mode != null) unawaited(_link.switchMode(mode));
       return null;
     } catch (e) {
       return daemonError(e);

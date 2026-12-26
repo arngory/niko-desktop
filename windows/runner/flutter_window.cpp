@@ -2,6 +2,7 @@
 
 #include <flutter/standard_method_codec.h>
 #include <shellapi.h>
+#include <shlobj.h>
 #include <shobjidl.h>
 #include <wrl/client.h>
 
@@ -36,7 +37,7 @@ constexpr size_t kMaxText = 1024;
 constexpr size_t kMaxPath = 32768;
 
 // A file dialog's extensions: a few, of letters and digits.
-constexpr size_t kMaxExtensions = 8;
+constexpr size_t kMaxExtensions = 32;
 constexpr size_t kMaxExtension = 16;
 
 // WM_COPYDATA of a second launch (main.cpp): a link of its command line, UTF-8,
@@ -569,6 +570,15 @@ std::optional<std::string> FlutterWindow::PickPath(
     if (SUCCEEDED(::SHCreateItemFromParsingName(
             initial.c_str(), nullptr, IID_PPV_ARGS(start.GetAddressOf())))) {
       dialog->SetFolder(start.Get());
+    }
+  }
+  // where a browser puts a file; after the first time the dialog opens where it was left
+  if (!folder) {
+    Microsoft::WRL::ComPtr<IShellItem> downloads;
+    if (SUCCEEDED(::SHGetKnownFolderItem(FOLDERID_Downloads, KF_FLAG_DEFAULT,
+                                         nullptr,
+                                         IID_PPV_ARGS(downloads.GetAddressOf())))) {
+      dialog->SetDefaultFolder(downloads.Get());
     }
   }
   // the filter's strings and specs stay alive while the dialog is shown

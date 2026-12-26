@@ -47,7 +47,7 @@ constexpr size_t kMaxPath = 4096;
 constexpr size_t kMaxLink = 64 * 1024;
 
 // A file dialog's extensions: a few, of letters and digits.
-constexpr size_t kMaxExtensions = 8;
+constexpr size_t kMaxExtensions = 32;
 constexpr size_t kMaxExtension = 16;
 
 // |key| of the map |args| as a string; false where the map has no such string.

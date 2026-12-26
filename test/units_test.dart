@@ -505,6 +505,9 @@ class _DelayedSaveSettings extends ChangeNotifier implements WindowSettings {
   String updateSeen = '';
 
   @override
+  String updateTried = '';
+
+  @override
   bool rulesRead(String nodeId, int noteId) => false;
 
   @override

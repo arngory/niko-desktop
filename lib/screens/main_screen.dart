@@ -36,7 +36,16 @@ class MainScreen extends StatefulWidget {
     this.selectedId = 0,
     this.selectedName = '',
     this.note,
+    this.onAdd,
+    this.onPick,
   });
+
+  /// There is no profile to connect yet: the button opens Добавление instead, and a word under it says so. Null: there
+  /// is one, or the store is not read yet.
+  final VoidCallback? onAdd;
+
+  /// There are profiles, and none is selected: the button opens their list. Null: one is, or there are none.
+  final VoidCallback? onPick;
 
   /// Something the user should read once, above all else (a node's new rules); null: nothing.
   final Widget? note;
@@ -90,6 +99,23 @@ class _MainScreenState extends State<MainScreen> {
   bool _exitAsking = false;
   ExitAddress? _exit;
   String _exitError = '';
+
+  // the service taken over from another user, or why it was not
+  bool _takingOver = false;
+  String _takeOverError = '';
+
+  Future<void> _takeOver() async {
+    setState(() {
+      _takingOver = true;
+      _takeOverError = '';
+    });
+    final error = await widget.controller.takeOver();
+    if (!mounted) return;
+    setState(() {
+      _takingOver = false;
+      _takeOverError = error ?? '';
+    });
+  }
 
   @override
   void initState() {
@@ -205,7 +231,11 @@ class _MainScreenState extends State<MainScreen> {
     // not read out of that sentence: Info.connection says it (below)
     final failure = state.failure;
     final connectFailed = failure != null && failure.connect;
-    final errorHead = connectFailed ? strings.connectFailure(failure.code) : strings.errorTitle;
+    final errorHead = connectFailed
+        ? failure.kept
+            ? strings.changeNotTaken
+            : strings.connectFailure(failure.code)
+        : strings.errorTitle;
     final error = connectFailed
         ? (failure.message.isEmpty ? (failure.code == null ? '' : StatusCode.name(failure.code!) ?? '') : failure.message)
         : phase == ServicePhase.fatal && state.service.error.isNotEmpty
@@ -231,6 +261,8 @@ class _MainScreenState extends State<MainScreen> {
         : '';
 
     final mode = widget.mode;
+    final first = widget.onAdd ?? widget.onPick;
+    final off = ready && phase != ServicePhase.started && phase != ServicePhase.starting && phase != ServicePhase.stopping;
 
     return SingleChildScrollView(
       child: Center(
@@ -247,12 +279,27 @@ class _MainScreenState extends State<MainScreen> {
                   child: ConnectButton(
                     look: look,
                     label: label,
-                    onPressed: canPress ? () => state.toggle(mode: mode) : null,
+                    onPressed: canPress ? off && first != null ? first : () => state.toggle(mode: mode) : null,
                   ),
                 ),
                 const SizedBox(height: NikoSpace.s4),
                 // D-MAIN-02, D-MAIN-06
                 StatusBlock(label: status, detail: detail, tone: tone),
+                // D-MAIN-16: under the status, where it is seen with no scrolling
+                if (failed && error.isNotEmpty) ...[
+                  const SizedBox(height: NikoSpace.s6),
+                  NikoBanner(icon: NikoIcons.alert, title: errorHead, text: error, danger: true),
+                ],
+                if (off && first != null) ...[
+                  const SizedBox(height: NikoSpace.s6),
+                  NikoBanner(
+                    icon: NikoIcons.plus,
+                    title: widget.onAdd != null ? strings.mainNothingYet : strings.mainNoneSelected,
+                    text: widget.onAdd != null ? strings.mainNothingYetText : strings.mainNoneSelectedText,
+                    action: widget.onAdd != null ? strings.add : strings.mainPick,
+                    onAction: first,
+                  ),
+                ],
                 // D-NAV-02: the mode, chosen here as in the settings; a running core is started again in it
                 if (state.private && ready) ...[
                   const SizedBox(height: NikoSpace.s6),
@@ -382,6 +429,11 @@ class _MainScreenState extends State<MainScreen> {
                     ),
                   ],
                 ],
+                // nothing runs: the profile the button connects
+                if (through == null && widget.selectedName.isNotEmpty && const {ServicePhase.idle, ServicePhase.fatal}.contains(state.service.phase)) ...[
+                  const SizedBox(height: NikoSpace.s6),
+                  NikoSection(overline: strings.mainSelected, rows: [NikoInfoRow(title: widget.selectedName, value: '')]),
+                ],
                 // D-MAIN-13: the node of the profile traffic goes through, its term and traffic, when it was updated
                 if (widget.node case final node? when ready) ...[
                   const SizedBox(height: NikoSpace.s6),
@@ -395,16 +447,20 @@ class _MainScreenState extends State<MainScreen> {
                     ],
                   ),
                 ],
-                // D-MAIN-16
-                if (failed && error.isNotEmpty) ...[
-                  const SizedBox(height: NikoSpace.s6),
-                  NikoBanner(icon: NikoIcons.alert, title: errorHead, text: error, danger: true),
-                ],
                 if (state.link == LinkPhase.none) ...[
                   const SizedBox(height: NikoSpace.s6),
                   NikoBanner(icon: NikoIcons.alert, title: strings.noServiceTitle),
                 ],
-                if (state.link == LinkPhase.lost) ...[
+                if (state.link == LinkPhase.lost && state.ownedByOther) ...[
+                  const SizedBox(height: NikoSpace.s6),
+                  NikoBanner(
+                    icon: NikoIcons.alert,
+                    title: strings.serviceOfOther,
+                    text: _takeOverError.isEmpty ? strings.serviceOfOtherText : _takeOverError,
+                    action: strings.takeOver,
+                    onAction: _takingOver ? null : _takeOver,
+                  ),
+                ] else if (state.link == LinkPhase.lost) ...[
                   const SizedBox(height: NikoSpace.s6),
                   NikoBanner(
                     icon: NikoIcons.alert,

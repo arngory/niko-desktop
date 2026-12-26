@@ -6,6 +6,7 @@ import 'package:grpc/grpc.dart' show GrpcError;
 import 'package:niko_desktop/daemon/daemon.dart';
 import 'package:niko_desktop/daemon/endpoint.dart';
 import 'package:niko_desktop/gen/daemon/started_service.pb.dart';
+import 'package:niko_desktop/gen/experimental/boxdd/desktop_service.pbenum.dart';
 import 'package:niko_desktop/gen/niko/v1/niko_service.pb.dart' as nk;
 import 'package:niko_desktop/state/connection_controller.dart';
 
@@ -39,6 +40,15 @@ void main() {
   tearDown(() async {
     controller.dispose();
     await server.shutdown();
+  });
+
+  test('a new installation: the service that has no owner is claimed and answers', () async {
+    controller = link(server.port)..attach();
+    await until(() => controller.link == LinkPhase.ready, 'the daemon');
+    expect(server.ownership, DaemonOwnership.DAEMON_OWNERSHIP_CALLER);
+    await until(() => server.statusAsked > 0, 'the status asked');
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect((controller.link, controller.drops), (LinkPhase.ready, 0));
   });
 
   test('the button starts the config, the status and the rates follow, a second press stops', () async {
@@ -277,6 +287,54 @@ void main() {
       expect(controller.cancelling, isFalse);
       expect(controller.busy, isFalse);
       expect(controller.connection!.running, isFalse);
+    });
+
+    group('a change of the settings while connected', () {
+      Future<void> connected({int profile = 7, String mode = 'proxy'}) async {
+        server.connection = ran(profile, 'p$profile', mode);
+        server.push(ServiceStatus_Type.STARTED);
+        controller = niko()..attach();
+        await until(() => controller.connection?.named == true && controller.service.phase == ServicePhase.started, 'it runs');
+      }
+
+      Future<void> settled() => Future<void>.delayed(ConnectionController.settle + const Duration(milliseconds: 400));
+
+      test('started again once: the profile that runs, in its mode, not the selected one', () async {
+        await connected(profile: 5, mode: 'vpn');
+        controller.configChanged();
+        controller.configChanged();
+        await settled();
+        expect(server.connects, hasLength(1));
+        expect((server.connects.single.profileId, server.connects.single.mode), (Int64(5), nk.ConnectRequest_Mode.VPN));
+      });
+
+      test('stopped meanwhile by another client: not started again', () async {
+        await connected();
+        controller.configChanged();
+        server.push(ServiceStatus_Type.IDLE);
+        await until(() => controller.service.phase == ServicePhase.idle, 'the stop');
+        await settled();
+        expect(server.connects, isEmpty);
+      });
+
+      test('the mode chosen while it starts again is taken after it, and the change with it', () async {
+        await connected();
+        final held = Completer<void>();
+        server.onConnect = (request) async {
+          if (server.connects.length == 1) await held.future;
+          server.connection = ran(7, 'p7', request.mode == nk.ConnectRequest_Mode.VPN ? 'vpn' : 'proxy');
+        };
+        controller.configChanged();
+        await until(() => controller.connecting, 'the start');
+        controller.configChanged();
+        await controller.switchMode(ConnectMode.vpn);
+        held.complete();
+        await until(() => server.connects.length == 2 && !controller.busy, 'the second start');
+        expect(server.connects.last.mode, nk.ConnectRequest_Mode.VPN);
+        expect(controller.connection!.connectMode, ConnectMode.vpn);
+        await settled();
+        expect(server.connects, hasLength(2));
+      });
     });
   });
 }

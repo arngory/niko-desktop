@@ -1351,9 +1351,21 @@ class SavedProfile {
 }
 
 /// The daemon as the window uses it. One implementation talks gRPC ([GrpcDaemon]); tests put a server behind it.
+/// Whose the service is: its status, its start and its stop are its owner's alone.
+enum ServiceOwner { me, nobody, other }
+
 abstract interface class Daemon {
   /// The daemon's version: the first call, which also says whether it is there at all.
   Future<String> version();
+
+  /// Whose the service is; a daemon of the window's own is the window's.
+  Future<ServiceOwner> owner();
+
+  /// Makes this user the owner of a service that has none, as a new installation's.
+  Future<void> claim();
+
+  /// Makes this user the owner in another's place, whose connection ends.
+  Future<void> takeOver();
 
   /// The service's state now, then every change. Ends or fails when the daemon goes away.
   Stream<ServiceState> serviceStatus();
@@ -1696,6 +1708,20 @@ class GrpcDaemon implements Daemon {
 
   @override
   Future<String> version() async => (await _desktop.getDaemonInfo(Empty(), options: _short)).version;
+
+  @override
+  Future<ServiceOwner> owner() async => switch ((await _desktop.getDaemonInfo(Empty(), options: _short)).ownership) {
+    DaemonOwnership.DAEMON_OWNERSHIP_AVAILABLE => ServiceOwner.nobody,
+    DaemonOwnership.DAEMON_OWNERSHIP_OTHER => ServiceOwner.other,
+    _ => ServiceOwner.me,
+  };
+
+  @override
+  Future<void> claim() async => _desktop.claimService(Empty(), options: _short);
+
+  // the other user's core is stopped first
+  @override
+  Future<void> takeOver() async => _desktop.takeOverService(Empty(), options: _long);
 
   @override
   Stream<ServiceState> serviceStatus() => _started

@@ -68,6 +68,12 @@ class TracedDaemon implements Daemon {
   @override
   Future<String> version() => _inner.version();
   @override
+  Future<ServiceOwner> owner() => _inner.owner();
+  @override
+  Future<void> claim() => _inner.claim();
+  @override
+  Future<void> takeOver() => _inner.takeOver();
+  @override
   Stream<ServiceState> serviceStatus() => _traced('status', _inner.serviceStatus(), (s) => s.phase.name);
   @override
   Stream<Traffic> traffic(Duration interval) => _inner.traffic(interval);
@@ -916,6 +922,33 @@ void main() {
       expect(server.ruleSetRequests.single.items, isEmpty);
       expect(feed.noticeKind, RuleSetsNotice.done);
       expect(feed.notice, 'rule-sets: 0 fetched');
+    });
+
+    test('a list the running core was started without has come: the core is started again with it', () async {
+      server.connection = nikopb.Connection(running: true, profileId: Int64(7), name: 'p', mode: 'vpn');
+      server.push(pb.ServiceStatus_Type.STARTED);
+      server.niko = true;
+      server.ruleSets.add(list('srs:https://lists.example.com/a.srs'));
+      final link = ConnectionController(
+        daemon: GrpcDaemon.dev(DevEndpoint.parse('127.0.0.1:${server.port}')!),
+        loadConfig: null,
+      )..attach();
+      addTearDown(link.dispose);
+      await until(() => link.connection?.named == true, 'the connection');
+      final feed = RulesFeed(link);
+      addTearDown(feed.dispose);
+      feed.show();
+      await until(() => feed.loaded && feed.coreRuns, 'the lists and the core');
+      final before = server.connects.length;
+      server.ruleSets[0] = list('srs:https://lists.example.com/a.srs', downloaded: true);
+      await feed.updateAll();
+      server.storeChanged(nikopb.Change_Kind.RULE_SETS);
+      await until(() => server.connects.length > before, 'the start with the list');
+      expect(server.connects.last.profileId, Int64(7));
+      // it is no news the second time
+      server.storeChanged(nikopb.Change_Kind.RULE_SETS);
+      await Future<void>.delayed(ConnectionController.settle * 1.5);
+      expect(server.connects, hasLength(before + 1));
     });
 
     test('a refusal that still arrives is the lists waiting, not a failure; a running update is said', () async {

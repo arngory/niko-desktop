@@ -47,8 +47,38 @@ class _NikoDialogState extends State<NikoDialog> {
     super.initState();
     // autofocus is skipped when an outer scope (such as the header) already holds focus
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _scope.requestFocus();
+      if (!mounted) return;
+      _scope.requestFocus();
+      // a dialog with a field is opened to type in it
+      _scope.descendants.where((node) => _fieldOf(node) != null).firstOrNull?.requestFocus();
     });
+  }
+
+  static EditableText? _fieldOf(FocusNode node) =>
+      node.canRequestFocus ? node.context?.findAncestorWidgetOfExactType<EditableText>() : null;
+
+  static bool _isSearch(FocusNode node) => node.context?.findAncestorWidgetOfExactType<NikoSearchField>() != null;
+
+  // Enter in a field of one line goes to the next field, and from the last one it is the dialog's own button, where that
+  // is shown. A search in the dialog has nothing to send
+  KeyEventResult _onKey(FocusNode _, KeyEvent event) {
+    final enter = event.logicalKey == LogicalKeyboardKey.enter || event.logicalKey == LogicalKeyboardKey.numpadEnter;
+    final at = _scope.focusedChild;
+    if (event is! KeyDownEvent || !enter || at == null || _fieldOf(at)?.maxLines != 1) return KeyEventResult.ignored;
+    if (_isSearch(at)) return KeyEventResult.handled;
+    // as they stand, not as they came
+    final fields = _scope.descendants.where((node) => _fieldOf(node) != null && !_isSearch(node)).toList()
+      ..sort((a, b) {
+        final down = a.rect.top.compareTo(b.rect.top);
+        return down != 0 ? down : a.rect.left.compareTo(b.rect.left);
+      });
+    final next = fields.indexOf(at) + 1;
+    if (next < fields.length) {
+      fields[next].requestFocus();
+    } else if (widget.saveLabel != null) {
+      widget.onSave?.call();
+    }
+    return KeyEventResult.handled;
   }
 
   @override
@@ -73,6 +103,7 @@ class _NikoDialogState extends State<NikoDialog> {
               child: FocusScope(
                 node: _scope,
                 autofocus: true,
+                onKeyEvent: _onKey,
                 child: Semantics(
                   scopesRoute: true,
                   namesRoute: true,
@@ -87,24 +118,41 @@ class _NikoDialogState extends State<NikoDialog> {
                           color: colors.surface1,
                           borderRadius: BorderRadius.circular(NikoRadius.md),
                         ),
-                        child: SingleChildScrollView(
+                        child: Padding(
                           padding: const EdgeInsets.all(NikoSpace.s6),
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              Semantics(
-                                header: true,
-                                child: Text(widget.title, style: NikoType.headline.style(colors.ink)),
+                              // what does not fit scrolls; the buttons stay in sight
+                              Flexible(
+                                child: SingleChildScrollView(
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                                    children: [
+                                      Semantics(
+                                        header: true,
+                                        child: Text(widget.title, style: NikoType.headline.style(colors.ink)),
+                                      ),
+                                      const SizedBox(height: NikoSpace.s5),
+                                      widget.body,
+                                    ],
+                                  ),
+                                ),
                               ),
-                              const SizedBox(height: NikoSpace.s5),
-                              widget.body,
+                              // why it was not saved: beside the button that was pressed
                               if (widget.error.isNotEmpty) ...[
-                                NikoBanner(
-                                  icon: NikoIcons.alert,
-                                  title: widget.errorTitle,
-                                  text: widget.error,
-                                  danger: true,
+                                ConstrainedBox(
+                                  constraints: const BoxConstraints(maxHeight: 160),
+                                  child: SingleChildScrollView(
+                                    child: NikoBanner(
+                                      icon: NikoIcons.alert,
+                                      title: widget.errorTitle,
+                                      text: widget.error,
+                                      danger: true,
+                                    ),
+                                  ),
                                 ),
                                 const SizedBox(height: NikoSpace.s4),
                               ],

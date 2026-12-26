@@ -207,9 +207,12 @@ class DesktopIntegration {
     } on MissingPluginException {
       _hasPickers = false;
       throw const NoPicker();
-    } on PlatformException {
-      // another dialog open, or the runner refused the arguments: nothing chosen
-      return null;
+    } on PlatformException catch (error) {
+      // another dialog is open: nothing chosen in this one
+      if (error.code == 'busy') return null;
+      // the runner refused it: the path is asked for in the window, and the press does not end in silence
+      _hasPickers = false;
+      throw const NoPicker();
     }
   }
 

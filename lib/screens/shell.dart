@@ -303,6 +303,15 @@ class _NikoShellState extends State<NikoShell> {
         : _settings.hide();
   }
 
+  void _openAdd() {
+    _show(AppSection.nodes);
+    setState(() {
+      _adding = true;
+      _link = null;
+      _addKey++;
+    });
+  }
+
   void _show(AppSection section) {
     if (section == _section) return;
     setState(() {
@@ -360,9 +369,45 @@ class _NikoShellState extends State<NikoShell> {
     return null;
   }
 
+  // Settings and Rules, where a change is made: why the connection did not take it, above them
+  Widget _withFailure(NikoStrings strings, Widget section) {
+    final state = widget.controller, failure = state.failure;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (state.failed && failure != null && failure.connect)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(NikoSpace.s8, NikoSpace.s4, NikoSpace.s8, 0),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 140),
+              child: SingleChildScrollView(
+                child: NikoBanner(
+                  icon: NikoIcons.alert,
+                  title: failure.kept ? strings.changeNotTaken : strings.connectFailure(failure.code),
+                  text: failure.message,
+                  danger: true,
+                ),
+              ),
+            ),
+          ),
+        // the same element with the words above it and without: the page stays where it was scrolled to
+        Expanded(key: const ValueKey('section'), child: section),
+      ],
+    );
+  }
+
   // a newer version of the window, until its row in the settings was opened
   Widget? _updateNote(NikoStrings strings) {
     final updates = _updates, news = updates?.news;
+    if (updates?.outcome case final outcome?) {
+      return NikoBanner(
+        icon: NikoIcons.export,
+        title: strings.updateOutcome(outcome.version, outcome.installed),
+        text: strings.updateOutcomeText(outcome.installed, outcome.why),
+        action: strings.updateOutcomeRead,
+        onAction: updates!.outcomeRead,
+      );
+    }
     if (updates == null || news == null) return null;
     return NikoBanner(
       icon: NikoIcons.export,
@@ -494,22 +539,28 @@ class _NikoShellState extends State<NikoShell> {
             child: switch (_section) {
               AppSection.home => ListenableBuilder(
                 listenable: Listenable.merge([_settings, _profiles, state, widget.settings, _updates]),
-                builder: (context, _) => MainScreen(
-                  controller: state,
-                  // the node traffic goes through is the connected profile's where the daemon names it, else the selected
-                  node: _node,
-                  selectedId: _profiles.selected,
-                  selectedName: _profiles.selectedProfile?.name ?? '',
-                  daemonAddress: widget.daemonAddress,
-                  configName: widget.configName,
-                  now: widget.now,
-                  mode: _mode(),
-                  onMode: _setMode,
-                  onWithoutService: state.withoutService == null || state.withoutService!.on
-                      ? null
-                      : () => _setWithoutService(true),
-                  note: _rulesNote(strings) ?? _updateNote(strings),
-                ),
+                builder: (context, _) {
+                  final noneSelected = state.connectsProfile && _profiles.loaded && _profiles.selected == 0;
+                  final noProfiles = _profiles.groups.every((g) => g.profiles == 0);
+                  return MainScreen(
+                    controller: state,
+                    // the node traffic goes through is the connected profile's where the daemon names it, else the selected
+                    node: _node,
+                    selectedId: _profiles.selected,
+                    selectedName: _profiles.selectedProfile?.name ?? '',
+                    daemonAddress: widget.daemonAddress,
+                    configName: widget.configName,
+                    now: widget.now,
+                    mode: _mode(),
+                    onMode: _setMode,
+                    onWithoutService: state.withoutService == null || state.withoutService!.on
+                        ? null
+                        : () => _setWithoutService(true),
+                    note: _rulesNote(strings) ?? _updateNote(strings),
+                    onAdd: noneSelected && noProfiles ? _openAdd : null,
+                    onPick: noneSelected && !noProfiles ? () => _show(AppSection.nodes) : null,
+                  );
+                },
               ),
               AppSection.check => ListenableBuilder(
                 listenable: Listenable.merge([_routeCheck, _profiles, _rules, _settings, state, widget.settings]),
@@ -564,11 +615,7 @@ class _NikoShellState extends State<NikoShell> {
                       feed: _profiles,
                       settings: widget.settings,
                       linked: state.link == LinkPhase.ready,
-                      onAdd: () => setState(() {
-                        _adding = true;
-                        _link = null;
-                        _addKey++;
-                      }),
+                      onAdd: _openAdd,
                       onEdit: (row) => unawaited(_edit(row)),
                       onAdmin: state.nikoApi >= AdminModel.api ? _openAdmin : null,
                       onNew: () => setState(() => _editing = ProfileDraft(groupId: _profiles.importGroup)),
@@ -577,18 +624,21 @@ class _NikoShellState extends State<NikoShell> {
               ),
               AppSection.rules => ListenableBuilder(
                 listenable: Listenable.merge([_rules, _profiles, state]),
-                builder: (context, _) => RulesScreen(
-                  feed: _rules,
-                  linked: state.link == LinkPhase.ready,
-                  above: _rulesAbove(),
-                  onAbove: _openNode,
+                builder: (context, _) => _withFailure(
+                  strings,
+                  RulesScreen(
+                    feed: _rules,
+                    linked: state.link == LinkPhase.ready,
+                    above: _rulesAbove(),
+                    onAbove: _openNode,
+                  ),
                 ),
               ),
               AppSection.log => LogScreen(feed: _log, stun: _stun, ping: _ping, trace: _trace),
               AppSection.settings when _faq => FaqScreen(onBack: () => setState(() => _faq = false)),
               AppSection.settings => ListenableBuilder(
                 listenable: Listenable.merge([_settings, state, widget.desktop?.trayAvailable]),
-                builder: (context, _) => SettingsScreen(
+                builder: (context, _) => _withFailure(strings, SettingsScreen(
                   proxyOnly: state.private,
                   // the portable archive has no service to switch to, and shares its settings with an installed window
                   withoutService: (state.withoutService?.only ?? true) ? null : state.withoutService!.on,
@@ -626,7 +676,7 @@ class _NikoShellState extends State<NikoShell> {
                     LinkPhase.ready => ('', ''),
                     _ => (strings.storeNoLink, ''),
                   },
-                ),
+                )),
               ),
             },
           ),

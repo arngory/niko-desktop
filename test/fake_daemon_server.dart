@@ -22,6 +22,9 @@ class FakeDaemonServer {
   /// Set: StartService fails with these words, as for a config the core refuses.
   String? startError;
 
+  /// Whose the service is; a new installation's is nobody's.
+  DaemonOwnership ownership = DaemonOwnership.DAEMON_OWNERSHIP_AVAILABLE;
+
   /// Set: NikoService answers GetInfo (API 15, with Info.connection) and Connect, as nikod 1.69.4 does; otherwise
   /// UNIMPLEMENTED, as boxdd's own daemon.
   bool niko = false;
@@ -239,7 +242,22 @@ class _Desktop extends DesktopServiceBase {
 
   @override
   Future<DaemonInfo> getDaemonInfo(ServiceCall call, Empty request) async =>
-      DaemonInfo(version: '1.14.0-fake', ownership: DaemonOwnership.DAEMON_OWNERSHIP_AVAILABLE);
+      DaemonInfo(version: '1.14.0-fake', ownership: daemon.ownership);
+
+  @override
+  Future<Empty> claimService(ServiceCall call, Empty request) async {
+    if (daemon.ownership == DaemonOwnership.DAEMON_OWNERSHIP_OTHER) {
+      throw GrpcError.aborted('the service was claimed by another user');
+    }
+    daemon.ownership = DaemonOwnership.DAEMON_OWNERSHIP_CALLER;
+    return Empty();
+  }
+
+  @override
+  Future<Empty> takeOverService(ServiceCall call, Empty request) async {
+    daemon.ownership = DaemonOwnership.DAEMON_OWNERSHIP_CALLER;
+    return Empty();
+  }
 
   @override
   Future<CrashReportList> listCrashReports(ServiceCall call, Empty request) async =>
@@ -303,6 +321,13 @@ class _Started extends StartedServiceBase {
   @override
   Stream<ServiceStatus> subscribeServiceStatus(ServiceCall call, Empty request) async* {
     daemon.statusAsked++;
+    // as the daemon's authorizer (server.go, authorizeOwnerLocked): a new installation's service has no owner yet
+    if (daemon.ownership == DaemonOwnership.DAEMON_OWNERSHIP_AVAILABLE) {
+      throw GrpcError.permissionDenied('the service has no owner');
+    }
+    if (daemon.ownership == DaemonOwnership.DAEMON_OWNERSHIP_OTHER) {
+      throw GrpcError.permissionDenied('the service is owned by another user');
+    }
     if (daemon.refuseStatus) throw GrpcError.unimplemented('no status here');
     daemon._open++;
     try {

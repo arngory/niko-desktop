@@ -114,7 +114,7 @@ class RulesFeed extends ChangeNotifier {
               };
         rules = next;
       }
-      ruleSets = await daemon.ruleSets();
+      _took(await daemon.ruleSets());
       loaded = true;
       error = '';
     } catch (e) {
@@ -123,9 +123,17 @@ class RulesFeed extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
+  // A config leaves out a list that is not on the disk yet, and the daemon downloads it through the core that config
+  // runs in: once it is here, the core is started again with it.
+  void _took(RuleSetStatus next) {
+    final missing = {for (final set in ruleSets.ruleSets) if (set.enabled && !set.downloaded) set.item};
+    ruleSets = next;
+    if (next.ruleSets.any((set) => set.enabled && set.downloaded && missing.contains(set.item))) _link.configChanged();
+  }
+
   Future<void> _readSets(Daemon daemon) async {
     try {
-      ruleSets = await daemon.ruleSets();
+      _took(await daemon.ruleSets());
       error = '';
     } catch (e) {
       error = daemonError(e);
@@ -151,12 +159,14 @@ class RulesFeed extends ChangeNotifier {
     _subscription = null;
   }
 
-  // a change asked of the daemon: its error said, the list read again by what Watch says
-  Future<bool> _ask(Future<void> Function(Daemon daemon) call) async {
+  // a change asked of the daemon: its error said, the list read again by what Watch says. [lists]: its lists are
+  // downloaded next, through the core that runs, which is not started again before they are here (_update)
+  Future<bool> _ask(Future<void> Function(Daemon daemon) call, {bool lists = false}) async {
     final daemon = _link.daemon;
     if (daemon == null) return false;
     try {
       await call(daemon);
+      if (!lists) _link.configChanged();
       error = '';
       if (!_disposed) notifyListeners();
       return true;
@@ -174,6 +184,7 @@ class RulesFeed extends ChangeNotifier {
     if (daemon == null) return 'no daemon';
     try {
       await daemon.saveRule(rule);
+      _link.configChanged();
       return null;
     } catch (e) {
       return daemonError(e);
@@ -204,13 +215,14 @@ class RulesFeed extends ChangeNotifier {
     final saved = await _ask((d) async {
       final rule = await d.saveRule(RuleRow(name: name, domains: adsList, outbound: RuleOutbound.block));
       if (first != 0) await d.moveRules([rule.id], before: first);
-    });
+    }, lists: true);
     if (!saved) {
       updating = false;
       if (!_disposed) notifyListeners();
       return;
     }
     await _update(daemon, const [adsList]);
+    _link.configChanged();
   }
 
   /// Turns a rule on or off.
@@ -234,12 +246,14 @@ class RulesFeed extends ChangeNotifier {
     updating = true;
     if (!_disposed) notifyListeners();
     PresetApplied? applied;
-    if (!await _ask((d) async => applied = await d.applyRussiaPreset(blockedName: blockedName, directName: directName))) {
+    if (!await _ask((d) async => applied = await d.applyRussiaPreset(blockedName: blockedName, directName: directName),
+        lists: true)) {
       updating = false;
       if (!_disposed) notifyListeners();
       return;
     }
     await _update(daemon, applied!.ruleSets);
+    _link.configChanged();
   }
 
   /// Downloads the enabled rules' rule-sets again, fresh or not (D-RULES-03).

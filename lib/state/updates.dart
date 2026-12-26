@@ -6,6 +6,7 @@ import 'package:grpc/grpc.dart' show GrpcError, StatusCode;
 
 import '../daemon/daemon.dart';
 import '../platform/places.dart' show safeFileName, saveDirectory;
+import '../platform/updates.dart' show installerError;
 import 'connection_controller.dart';
 import 'window_settings.dart';
 
@@ -58,10 +59,12 @@ class UpdateController extends ChangeNotifier {
     this.temporary,
     this.now = DateTime.now,
     this.installerBound = const Duration(minutes: 3),
+    this.installerSaid = installerError,
   }) {
     _link.addListener(_auto);
     _settings.addListener(_auto);
     _timer = Timer.periodic(const Duration(hours: 1), (_) => _auto());
+    unawaited(_tell());
     _auto();
   }
 
@@ -88,6 +91,12 @@ class UpdateController extends ChangeNotifier {
 
   /// How long an installer may take to close this window.
   final Duration installerBound;
+
+  /// Why the installer did not install, in its own words; empty where it left none.
+  final Future<String> Function() installerSaid;
+
+  /// What came of the installation the window before this one asked for: the version, whether it is this one, and why not.
+  ({String version, bool installed, String why})? outcome;
 
   UpdatePhase phase = UpdatePhase.idle;
   UpdateFound? found;
@@ -122,6 +131,23 @@ class UpdateController extends ChangeNotifier {
       phase == UpdatePhase.none ||
       phase == UpdatePhase.saved ||
       phase == UpdatePhase.found;
+
+  // the window closed under the installer, which opened this one
+  Future<void> _tell() async {
+    final tried = _settings.updateTried;
+    if (tried.isEmpty) return;
+    _settings.updateTried = '';
+    unawaited(_settings.save());
+    final why = tried == installed ? '' : await installerSaid();
+    if (_disposed) return;
+    outcome = (version: tried, installed: tried == installed, why: why);
+    _changed();
+  }
+
+  void outcomeRead() {
+    outcome = null;
+    _changed();
+  }
 
   /// A newer version the user was not told of on the main screen yet.
   UpdateFound? get news => switch (found) {
@@ -251,13 +277,16 @@ class UpdateController extends ChangeNotifier {
     unawaited(_parts?.cancel());
   }
 
-  /// Has the service install the file: it closes this window, and nothing opens it again.
+  /// Has the service install the file: the installer closes this window and opens the one it leaves here.
   Future<void> install() async {
     final daemon = _link.daemon, file = this.file;
     if (daemon == null || file == null || !installs || !available || phase != UpdatePhase.saved) return;
     // the system cleans its temporary folder
     if (!file.existsSync()) return _set(UpdatePhase.found, const _NotInstalled());
     _set(UpdatePhase.installing);
+    _settings.updateTried = found?.version ?? '';
+    await _settings.save();
+    if (_disposed) return;
     try {
       final outcome = await daemon.installUpdate(file.path);
       if (_disposed) return;
@@ -328,6 +357,11 @@ class UpdateController extends ChangeNotifier {
 
   void _set(UpdatePhase to, [Object? error]) {
     phase = to;
+    // this window is still open: nothing was installed that the next one could tell of
+    if (to != UpdatePhase.installing && _settings.updateTried.isNotEmpty) {
+      _settings.updateTried = '';
+      unawaited(_settings.save());
+    }
     problem = error == null ? null : _problem(error);
     detail = problem == UpdateProblem.other ? daemonError(error!) : '';
     if (to == UpdatePhase.idle || to == UpdatePhase.none || to == UpdatePhase.found) file = null;

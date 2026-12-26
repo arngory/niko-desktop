@@ -16,6 +16,7 @@ import 'package:niko_desktop/settings/setting_values.dart';
 import 'package:niko_desktop/settings/settings_screen.dart';
 import 'package:niko_desktop/state/window_settings.dart';
 import 'package:niko_desktop/theme/niko_theme.dart';
+import 'package:niko_desktop/ui/controls.dart';
 import 'package:niko_desktop/ui/dialog.dart';
 import 'package:niko_desktop/ui/fields.dart';
 
@@ -135,6 +136,17 @@ void main() {
     expect(values.text('mixedPort'), '2081', reason: 'digits only');
     expect(find.text('Сохранить'), findsNothing);
     expect(find.text('2081'), findsOneWidget);
+
+    // the field is ready to type in, and Enter there saves
+    await tester.tap(find.text('Порт'));
+    await tester.pump();
+    await tester.pump();
+    expect(tester.widget<EditableText>(find.byType(EditableText)).focusNode.hasPrimaryFocus, isTrue);
+    await tester.enterText(find.byType(EditableText), '2082');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(values.text('mixedPort'), '2082');
+    expect(find.text('Сохранить'), findsNothing);
 
     await tester.tap(find.text('MTU'));
     await tester.pump();
@@ -543,6 +555,63 @@ void main() {
     expect(notified, 'en');
   });
 
+  testWidgets('Enter in a dialog of several fields goes to the next one, and saves from the last', (tester) async {
+    final values = defaults();
+    await show(tester, values);
+    await tester.tap(find.text('Пользователь и пароль'));
+    await tester.pump();
+    await tester.pump();
+    final fields = find.byType(EditableText);
+    expect(fields, findsNWidgets(2));
+    expect(tester.widget<EditableText>(fields.first).focusNode.hasPrimaryFocus, isTrue);
+    await tester.enterText(fields.first, 'me');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(tester.widget<EditableText>(fields.last).focusNode.hasPrimaryFocus, isTrue);
+    expect(find.text('Сохранить'), findsOneWidget, reason: 'not saved with no password');
+    await tester.enterText(fields.last, 'secret');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(find.text('Сохранить'), findsNothing);
+    expect(values.text('mixedUsername'), 'me');
+  });
+
+  testWidgets('Enter in a dialog\'s search sends nothing, nor where no button is shown', (tester) async {
+    var saved = 0;
+    Future<void> put(Widget body, {String? label = 'OK'}) => tester.pumpWidget(Directionality(
+          textDirection: TextDirection.ltr,
+          child: MediaQuery(
+            data: const MediaQueryData(),
+            child: NikoTheme(
+              colors: NikoColors.light,
+              child: Overlay(initialEntries: [
+                OverlayEntry(
+                  builder: (_) => NikoDialog(
+                      key: UniqueKey(), title: 't', body: body, cancelLabel: 'no', saveLabel: label, onClose: () {}, onSave: () => saved++),
+                ),
+              ], key: UniqueKey()),
+            ),
+          ),
+        ));
+    Future<void> enter() async {
+      await tester.pump();
+      await tester.tap(find.byType(EditableText));
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+    }
+
+    await put(NikoSearchField(label: 'find', onChanged: (_) {}));
+    await enter();
+    expect(saved, 0);
+    await put(NikoField(label: 'f', value: '', onChanged: (_) {}), label: null);
+    await enter();
+    expect(saved, 0);
+    await put(NikoField(label: 'f', value: '', onChanged: (_) {}));
+    await enter();
+    expect(saved, 1);
+  });
+
   testWidgets('dialog traps Tab focus inside itself and restores focus on close', (tester) async {
     await show(tester, defaults());
     // focus the Port link row before opening it with Enter
@@ -556,8 +625,10 @@ void main() {
     await tester.pump();
     expect(find.byType(NikoDialog), findsOneWidget);
 
-    final dialogElement = tester.element(find.byType(NikoDialog));
-    final dialogScope = FocusScope.of(dialogElement);
+    // the dialog's own scope, as what is inside it sees it: from the dialog's element it would be the window's
+    final dialogScope = FocusScope.of(
+      tester.element(find.descendant(of: find.byType(NikoDialog), matching: find.text('Отмена'))),
+    );
     for (var i = 0; i < 12; i++) {
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.pump();

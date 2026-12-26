@@ -22,6 +22,20 @@ const _vless = 'vless://00000000-0000-0000-0000-000000000001@example.com:443#tes
 const _sn = 'sn://test';
 
 /// The runner's side of `niko/window` for the pickers: what it was asked, and what its dialog "chose".
+// as the runners check a dialog's extensions, by their own limit: both have the same
+bool _taken(MethodCall call) {
+  final extensions = (call.arguments as Map)['extensions'] as List?;
+  return extensions == null || extensions.length <= _maxExtensions;
+}
+
+final int _maxExtensions = () {
+  final limits = {
+    for (final source in ['windows/runner/flutter_window.cpp', 'linux/runner/my_application.cc'])
+      int.parse(RegExp(r'kMaxExtensions = (\d+);').firstMatch(File(source).readAsStringSync())![1]!),
+  };
+  return limits.single;
+}();
+
 class _PickerRunner {
   _PickerRunner() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(_channel, _onCall);
@@ -34,7 +48,7 @@ class _PickerRunner {
   Future<Object?> _onCall(MethodCall call) async {
     calls.add(call);
     return switch (call.method) {
-      'pickFile' || 'pickFolder' => chosen,
+      'pickFile' || 'pickFolder' => _taken(call) ? chosen : throw PlatformException(code: 'invalid_args'),
       'updateTray' => false,
       _ => null,
     };
@@ -154,6 +168,13 @@ void main() {
       });
       runner.chosen = null;
       expect(await desktop.pickFile(title: 'A file', filter: 'Text', all: 'All', extensions: const []), isNull);
+    });
+
+    test('a dialog the runner refuses: NoPicker, never a silent nothing', () async {
+      await expectLater(
+        desktop.pickFile(title: 'A file', filter: 'Text', all: 'All', extensions: [for (var i = 0; i < 99; i++) 'e$i']),
+        throwsA(isA<NoPicker>()),
+      );
     });
 
     test('a folder: opened at the one given, the one chosen back; a cancel is null', () async {

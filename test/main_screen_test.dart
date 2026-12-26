@@ -17,6 +17,8 @@ import 'package:niko_desktop/screens/profile_picker.dart';
 import 'package:niko_desktop/screens/share_dialog.dart';
 import 'package:niko_desktop/settings/settings_screen.dart';
 import 'package:niko_desktop/state/connection_controller.dart';
+import 'package:niko_desktop/state/rules_feed.dart';
+import 'package:niko_desktop/state/settings_feed.dart';
 import 'package:niko_desktop/state/profiles_feed.dart';
 import 'package:niko_desktop/state/window_settings.dart';
 import 'package:niko_desktop/ui/connect_button.dart';
@@ -63,6 +65,25 @@ class MemoryDaemon implements Daemon {
 
   @override
   Future<String> version() async => '1.14.4-niko';
+  ServiceOwner whose = ServiceOwner.me;
+  int claims = 0;
+  int takeOvers = 0;
+  @override
+  Future<ServiceOwner> owner() async => whose;
+  @override
+  Future<void> claim() async {
+    claims++;
+    if (claimFails case final error?) throw error;
+    whose = ServiceOwner.me;
+  }
+
+  GrpcError? claimFails;
+  @override
+  Future<void> takeOver() async {
+    takeOvers++;
+    whose = ServiceOwner.me;
+  }
+
   @override
   Stream<ServiceState> serviceStatus() => status.stream;
   @override
@@ -957,6 +978,28 @@ void main() {
     await tester.pump();
   });
 
+  testWidgets('another user\'s service: said, and taken over at a press alone', (tester) async {
+    tester.view.physicalSize = const Size(1100, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final daemon = MemoryDaemon()..whose = ServiceOwner.other;
+    final controller = ConnectionController(daemon: daemon, loadConfig: null)..attach();
+    await tester.pumpWidget(
+      NikoApp(controller: controller, settings: WindowSettings.memory(), locale: const Locale('ru')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Службой пользуется другой пользователь'), findsOneWidget);
+    expect(find.text('Служба не отвечает'), findsNothing);
+    expect((daemon.takeOvers, daemon.claims), (0, 0));
+    await tester.ensureVisible(find.text('Забрать'));
+    await tester.tap(find.text('Забрать'));
+    await tester.pumpAndSettle();
+    expect((daemon.takeOvers, controller.link, controller.ownedByOther), (1, LinkPhase.ready, false));
+    expect(find.text('Забрать'), findsNothing);
+    controller.dispose();
+    await tester.pump(const Duration(seconds: 3));
+  });
+
   testWidgets('the portable archive: its own daemon alone, no way to the service and no switch', (tester) async {
     tester.view.physicalSize = const Size(1100, 2400);
     tester.view.devicePixelRatio = 1;
@@ -1004,6 +1047,7 @@ void main() {
     tester,
   ) async {
     await show(tester, brightness: Brightness.light, withConfig: false, api: 8);
+    await daemon.select(9);
     Future<void> settle() async {
       for (var i = 0; i < 6; i++) {
         await tester.pump();
@@ -1097,6 +1141,103 @@ void main() {
     await settle();
     await controller.switchProfile(2);
     expect(daemon.connected, hasLength(3));
+  });
+
+  testWidgets('no profile yet: the main screen says so, and its button opens Adding, as the empty list does', (tester) async {
+    await show(tester, withConfig: false, api: 15);
+    await core(tester, ServicePhase.idle);
+    await tester.pumpAndSettle();
+    expect(find.text('Подключаться пока не к чему'), findsOneWidget);
+    await tester.tap(find.byType(ConnectButton));
+    await tester.pumpAndSettle();
+    expect(daemon.connected, isEmpty);
+    expect(find.text('Вставьте ссылку'), findsOneWidget);
+    await tester.tap(find.text('Главная'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Узлы'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Добавить узел или подписку'));
+    await tester.pumpAndSettle();
+    expect(find.text('Вставьте ссылку'), findsOneWidget);
+
+    // the first one added is selected: the button connects it; a second one leaves the choice as it is
+    final feed = ProfilesFeed(controller);
+    addTearDown(feed.dispose);
+    daemon.groupRows = [const GroupRow(id: 1, name: '', ungrouped: true, profiles: 2)];
+    final first = await feed.add('socks5://198.51.100.40:1080#A');
+    await feed.add('socks5://198.51.100.41:1080#B');
+    expect(first, isNotEmpty);
+    expect(daemon.selectedId, first.first);
+    await tester.tap(find.text('Главная'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(ConnectButton));
+    await tester.pumpAndSettle();
+    expect(daemon.connected, [0]);
+
+    // none selected with some there: the button leads to the list
+    await daemon.select(0);
+    await tester.pumpAndSettle();
+    expect(find.text('Профиль не выбран'), findsOneWidget);
+    await tester.tap(find.byType(ConnectButton));
+    await tester.pumpAndSettle();
+    expect(daemon.connected, [0]);
+    expect(find.text('ГРУППЫ').evaluate().isNotEmpty || find.text('Группы').evaluate().isNotEmpty, isTrue);
+  });
+
+  testWidgets('a setting or a rule changed while connected: in force at once, one start for several changes', (tester) async {
+    await show(tester, brightness: Brightness.light, withConfig: false, api: 17);
+    Future<void> settle() async {
+      for (var i = 0; i < 6; i++) {
+        await tester.pump();
+      }
+    }
+
+    final settings = SettingsFeed(controller);
+    addTearDown(settings.dispose);
+    final rules = RulesFeed(controller);
+    addTearDown(rules.dispose);
+
+    // off: kept for the next press
+    daemon.connection = const Connected(running: false);
+    await core(tester, ServicePhase.idle);
+    await settle();
+    await settings.save(flags: {'systemProxy': false});
+    await tester.pump(ConnectionController.settle * 2);
+    expect(daemon.connected, isEmpty);
+
+    // connected: two changes, one start, in the mode it runs in
+    daemon.connection = const Connected(running: true, profileId: 1, name: 'p1', mode: 'vpn');
+    await core(tester, ServicePhase.started);
+    await settle();
+    await settings.save(texts: {'programs': 'firefox.exe'});
+    await tester.pump(ConnectionController.settle ~/ 2);
+    await settings.save(flags: {'systemProxy': true});
+    await tester.pump(ConnectionController.settle ~/ 2);
+    expect(daemon.connected, isEmpty);
+    await tester.pump(ConnectionController.settle);
+    await settle();
+    expect(daemon.connected, [1]);
+    expect(daemon.connectModes, [ConnectMode.vpn]);
+
+    // what the core does not hold, and what the daemon refused: nothing
+    await settings.save(flags: {'profileTrafficStatistics': true});
+    daemon.refused.add('mixedPort');
+    expect(await settings.save(texts: {'mixedPort': '1'}), isNotNull);
+    await tester.pump(ConnectionController.settle * 2);
+    expect(daemon.connected, hasLength(1));
+
+    expect(await rules.save(const RuleRow(name: 'r', domains: 'example.com')), isNull);
+    await tester.pump(ConnectionController.settle * 2);
+    await settle();
+    expect(daemon.connected, hasLength(2));
+
+    // disconnected before the time has passed: it stays off
+    await settings.save(flags: {'systemProxy': false});
+    daemon.connection = const Connected(running: false);
+    await core(tester, ServicePhase.idle);
+    await settle();
+    await tester.pump(ConnectionController.settle * 2);
+    expect(daemon.connected, hasLength(2));
   });
 
   group('the connection check and the exit address (API 16)', () {
@@ -1301,6 +1442,36 @@ void main() {
       expect(find.text('не подключён'), findsOneWidget);
     });
 
+    testWidgets('a changed setting it does not start with: said on the main screen and in Settings, the rest as it was', (
+      tester,
+    ) async {
+      await shown(tester, runs: const Connected(running: true, profileId: 5, name: 'Старый', mode: 'vpn'));
+      await core(tester, ServicePhase.started);
+      daemon.onConnect = () async {
+        daemon.status.add(const ServiceState(ServicePhase.starting));
+        daemon.status.add(const ServiceState(ServicePhase.started));
+        throw GrpcError.unknown('start service: address already in use; connected again through Старый (id 5)');
+      };
+      await tester.tap(find.text('Настройки'));
+      await settle(tester);
+      final page = tester.state(find.byType(SettingsScreen));
+      controller.configChanged();
+      await tester.pump(ConnectionController.settle);
+      await settle(tester);
+      expect(tester.state(find.byType(SettingsScreen)), same(page), reason: 'the page stays as it was scrolled');
+      await tester.tap(find.text('Главная'));
+      await settle(tester);
+      const said = 'С этим изменением подключиться не вышло: соединение работает как раньше';
+      expect(find.text('Подключено'), findsOneWidget);
+      expect(find.text(said), findsOneWidget);
+      // right under the status: seen without scrolling
+      expect(tester.getTopLeft(find.text(said)).dy, lessThan(tester.getTopLeft(find.text('ТРАФИК ИДЁТ ЧЕРЕЗ')).dy));
+      await tester.tap(find.text('Настройки'));
+      await settle(tester);
+      expect(find.text(said), findsOneWidget);
+      expect(find.textContaining('address already in use'), findsOneWidget);
+    });
+
     testWidgets('a failed Connect that left nothing: the failure, and Not connected', (tester) async {
       await shown(tester);
       daemon.onConnect = () async {
@@ -1322,6 +1493,7 @@ void main() {
     testWidgets('a daemon that says nothing of what runs: no claim, the failure as before', (tester) async {
       await show(tester, withConfig: false, api: 15);
       daemon.connection = null;
+      await daemon.select(9);
       await core(tester, ServicePhase.idle);
       await settle(tester);
       daemon.onConnect = () async {
@@ -2330,8 +2502,8 @@ void main() {
     expect(find.textContaining('нужно новое приглашение'), findsWidgets);
     // the node offers it no more: this computer can still be hidden, and not shown again
     await says(const NodeLan(show: true));
-    await tester.ensureVisible(find.text('Показывать этот компьютер'));
-    await settle();
+    // the dialog is shorter now: its scroll comes back to the top first
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Показывать этот компьютер'));
     await settle();
     expect(daemon.lanChoices.last, ('n1', false));

@@ -51,6 +51,11 @@ class NikoStrings {
       };
   String get noServiceTitle => _ru ? 'Служба не установлена' : 'The service is not installed';
   String get serviceSilentTitle => _ru ? 'Служба не отвечает' : 'The service does not answer';
+  String get serviceOfOther => _ru ? 'Службой пользуется другой пользователь' : 'Another user uses the service';
+  String get serviceOfOtherText => _ru
+      ? 'Служба на компьютере одна. Если забрать её, подключение другого пользователя закончится.'
+      : 'The computer has one service. Taking it over ends the other user\'s connection.';
+  String get takeOver => _ru ? 'Забрать' : 'Take over';
   String get withoutService => _ru ? 'Без службы' : 'Without the service';
   String get withoutServiceOffer => _ru
       ? 'Можно работать без службы: только режим «Прокси» и пока открыто окно. Профили у него свои.'
@@ -132,6 +137,17 @@ class NikoStrings {
   String groupOwnSub(int count) => _ru ? 'вручную и по ссылкам · $count' : 'by hand and from links · $count';
   String groupBasicSub(int count) => _ru ? 'своя группа · $count' : 'own group · $count';
   String groupSubscriptionSub(int count) => _ru ? 'подписка · $count' : 'subscription · $count';
+  String get changeNotTaken => _ru
+      ? 'С этим изменением подключиться не вышло: соединение работает как раньше'
+      : 'It did not connect with this change: the connection goes on as before';
+  String get mainNothingYet => _ru ? 'Подключаться пока не к чему' : 'There is nothing to connect to yet';
+  String get mainNothingYetText => _ru
+      ? 'Добавьте узел или подписку: ссылкой, файлом или QR-кодом'
+      : 'Add a node or a subscription: a link, a file or a QR code';
+  String get mainNoneSelected => _ru ? 'Профиль не выбран' : 'No profile is chosen';
+  String get mainNoneSelectedText => _ru ? 'Нажмите на нужный в списке узлов' : 'Press the one you want in the list of nodes';
+  String get mainPick => _ru ? 'Выбрать' : 'Choose';
+  String get addFromLink => _ru ? 'Добавить узел или подписку' : 'Add a node or a subscription';
   String get groupEmpty => _ru ? 'В группе нет профилей' : 'No profiles in this group';
   String get profilesList => _ru ? 'Профили группы' : 'The group\'s profiles';
   String get storeUnreachable => _ru ? 'Профили не прочитаны' : 'The profiles were not read';
@@ -139,7 +155,9 @@ class NikoStrings {
   String get add => _ru ? 'Добавить' : 'Add';
   String get addOverline => _ru ? 'Добавление' : 'Adding';
   String get addTitle => _ru ? 'Вставьте ссылку' : 'Paste a link';
-  String get addSub => _ru ? 'Ссылка на профиль или несколько, по одной в строке' : 'A profile\'s link, or several, one a line';
+  String get addSub => _ru
+      ? 'На узел, подписку или профили, по одной в строке'
+      : 'To a node, a subscription or profiles, one a line';
   String get addField => _ru ? 'Ссылка' : 'Link';
   String get addPaste => _ru ? 'Вставить' : 'Paste';
   String get addFromFile => _ru ? 'Из файла…' : 'From a file…';
@@ -953,14 +971,23 @@ class NikoStrings {
       _ru ? '$done из $size. Нажмите, чтобы отменить' : '$done of $size. Press to cancel';
   String updateInstall(String version) => _ru ? 'Установить версию $version' : 'Install version $version';
   String get updateInstallSub => _ru
-      ? 'Соединение прервётся, окно закроется. Через минуту откройте Niko снова'
-      : 'The connection will drop and the window will close. Open Niko again in a minute';
+      ? 'Соединение прервётся, окно закроется и через минуту откроется снова'
+      : 'The connection will drop, the window will close and open again in a minute';
   String get updateInstalling => _ru ? 'Устанавливаем…' : 'Installing…';
   String get updateInstallingSub =>
-      _ru ? 'Окно сейчас закроется. Через минуту откройте Niko снова' : 'The window is about to close. Open Niko again in a minute';
+      _ru ? 'Окно сейчас закроется и через минуту откроется снова' : 'The window is about to close and will open again in a minute';
+  String updateOutcome(String version, bool installed) => installed
+      ? (_ru ? 'Установлена версия $version' : 'Version $version is installed')
+      : (_ru ? 'Версия $version не установилась' : 'Version $version was not installed');
+  String get updateOutcomeRead => _ru ? 'Понятно' : 'Got it';
+  String updateOutcomeText(bool installed, String why) => installed
+      ? (_ru ? 'Профили и настройки на месте' : 'Your profiles and settings are in place')
+      : why.isNotEmpty
+          ? why
+          : (_ru ? 'Работает прежняя версия. Попробуйте ещё раз в настройках' : 'The version before runs. Try again in the settings');
   String updateSaved(String version) => _ru ? 'Версия $version скачана' : 'Version $version is downloaded';
   String updateSavedSetup(String path) =>
-      _ru ? 'Закройте Niko и запустите файл $path' : 'Close Niko and run $path';
+      _ru ? 'Запустите файл $path: он сам закроет Niko' : 'Run $path: it closes Niko by itself';
   String updateSavedPortable(String path) => _ru
       ? 'Закройте Niko, распакуйте $path в новую папку и откройте niko.exe оттуда. Профили и настройки останутся'
       : 'Close Niko, unpack $path into a new folder and open niko.exe there. Your profiles and settings stay';

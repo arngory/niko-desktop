@@ -209,7 +209,7 @@ class _NodeLanDialogState extends State<NodeLanDialog> {
       title: strings.lanTitle('\u2068${widget.node.name}\u2069'),
       cancelLabel: strings.close,
       saveLabel: kept != null && _typed.trim() != kept ? strings.lanPortsSave : null,
-      onSave: _busy ? null : _save,
+      onSave: _busy || kept == null ? null : _save,
       onClose: widget.onClose,
       errorTitle: strings.lanFailed,
       error: _error,
