@@ -1452,8 +1452,14 @@ void main() {
         daemon.status.add(const ServiceState(ServicePhase.started));
         throw GrpcError.unknown('start service: address already in use; connected again through Старый (id 5)');
       };
+      await tester.tap(find.text('Настройки'));
+      await settle(tester);
+      final page = tester.state(find.byType(SettingsScreen));
       controller.configChanged();
       await tester.pump(ConnectionController.settle);
+      await settle(tester);
+      expect(tester.state(find.byType(SettingsScreen)), same(page), reason: 'the page stays as it was scrolled');
+      await tester.tap(find.text('Главная'));
       await settle(tester);
       const said = 'С этим изменением подключиться не вышло: соединение работает как раньше';
       expect(find.text('Подключено'), findsOneWidget);

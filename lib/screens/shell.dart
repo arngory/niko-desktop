@@ -372,20 +372,21 @@ class _NikoShellState extends State<NikoShell> {
   // Settings and Rules, where a change is made: why the connection did not take it, above them
   Widget _withFailure(NikoStrings strings, Widget section) {
     final state = widget.controller, failure = state.failure;
-    if (!state.failed || failure == null || !failure.connect) return section;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(NikoSpace.s8, NikoSpace.s4, NikoSpace.s8, 0),
-          child: NikoBanner(
-            icon: NikoIcons.alert,
-            title: failure.kept ? strings.changeNotTaken : strings.connectFailure(failure.code),
-            text: failure.message,
-            danger: true,
+        if (state.failed && failure != null && failure.connect)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(NikoSpace.s8, NikoSpace.s4, NikoSpace.s8, 0),
+            child: NikoBanner(
+              icon: NikoIcons.alert,
+              title: failure.kept ? strings.changeNotTaken : strings.connectFailure(failure.code),
+              text: failure.message,
+              danger: true,
+            ),
           ),
-        ),
-        Expanded(child: section),
+        // the same element with the words above it and without: the page stays where it was scrolled to
+        Expanded(key: const ValueKey('section'), child: section),
       ],
     );
   }
