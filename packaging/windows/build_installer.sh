@@ -13,6 +13,9 @@
 # with the extended key usage codeSigning; not the update's proof of origin, which is SHA256SUMS' signature. Its key is
 # read from the file by osslsigncode alone: never an argument.
 #
+# NIKO_SETUP_DAEMON: another nikod.exe for the installer's own use of the daemon's commands than the one it installs. For
+# the test's version whose service does not start (ci.yml).
+#
 # Needs NSIS 3.11 or newer (niko.nsi says why) and osslsigncode: Debian 13 has both. MAKENSIS, OSSLSIGNCODE: other ones.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -63,8 +66,14 @@ if find "$tree" -type l | grep -q .; then echo "a link in the tree: the daemon r
 
 sign "$tree/niko.exe"
 sign "$tree/resources/daemon/niko-daemon.exe"
+tool="$tree/resources/daemon/niko-daemon.exe"
+if [ -n "${NIKO_SETUP_DAEMON:-}" ]; then
+  tool="$work/niko-daemon.exe"
+  cp "$NIKO_SETUP_DAEMON" "$tool"
+  sign "$tool"
+fi
 installer="$output/Niko-$version-x64-setup.exe"
-"$makensis" -V2 -WX -INPUTCHARSET UTF8 "-DVERSION=$version" "-DSOURCE=$tree" "-DOUTPUT=$installer" \
+"$makensis" -V2 -WX -INPUTCHARSET UTF8 "-DVERSION=$version" "-DSOURCE=$tree" "-DTOOL=$tool" "-DOUTPUT=$installer" \
   "-DICON=$root/windows/runner/resources/app_icon.ico" "-DPICTURES=$here" \
   "-DSIGN=$here/build_installer.sh --sign" "$here/niko.nsi"
 sign "$installer"

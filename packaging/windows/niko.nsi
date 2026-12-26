@@ -2,8 +2,8 @@
 ; service installed by the daemon itself (`niko-daemon.exe service install`: LocalSystem, the installation's and the
 ; state's access control, the start with the system), the menu entry, the uninstaller.
 ;
-; Built by build_installer.sh, which gives VERSION (1.2.3), SOURCE (the tree to install), OUTPUT and SIGN (the command
-; that signs the uninstaller). NSIS 3.11 or newer: before it, an installer run as SYSTEM, as the daemon's InstallUpdate
+; Built by build_installer.sh, which gives VERSION (1.2.3), SOURCE (the tree to install), TOOL (the daemon whose commands
+; it uses itself), OUTPUT and SIGN (the command that signs the uninstaller). NSIS 3.11 or newer: before it, an installer run as SYSTEM, as the daemon's InstallUpdate
 ; runs this one, took plug-ins from a directory another user could write in (CVE-2025-43715).
 ;
 ;   Niko-setup.exe /S [/NOSERVICE] [/D=C:\folder\Niko]
@@ -44,6 +44,10 @@ Var Tool
 Var HadService
 ; 1: started by the daemon's InstallUpdate, with --force-run where a window asked for it
 Var ByService
+; 1: the folder is known to be administrators' alone. Until then nothing in it is touched, whatever marks it has
+Var Ours
+; 1: the folder was there when the installer began
+Var FolderWas
 
 Name "Niko"
 OutFile "${OUTPUT}"
@@ -169,14 +173,20 @@ Function un.StopNiko
   ${EndIf}
 FunctionEnd
 
-; Inside $INSTDIR, as administrators' alone as it. .unfinished: what is there is no whole installation, from the first
-; file written until the last one, and while PutBack takes one away; an installer cut short after the last file leaves a
-; whole Niko, which may well run. .previous: the version before, until the new one's service runs
+; Inside $INSTDIR, as administrators' alone as it, .previous: the version before, until the new one's service runs. Two
+; marks say where a whole version is, for this installer and for the next one where this was cut short:
+;   none          in the folder; .previous is what an installer cut short after its last file left, and may go
+;   .moving       partly in the folder, partly in .previous, nothing in both, on its way there or back
+;   .unfinished   in .previous (none at a first installation); what is in the folder is a piece of another, and may go.
+;                 With .moving beside it too: the move is whole
+; Nothing is deleted that the marks do not say may go
 !define UNFINISHED "$INSTDIR\.unfinished"
+!define MOVING "$INSTDIR\.moving"
 !define PREVIOUS "$INSTDIR\.previous"
 
-; Everything in FROM but the installer's own goes to TO; $0: 1 when all of it did, else what went is back. The folder
-; itself stays: a program that only stands in it (a console, a browser started from Niko) keeps Windows from renaming it
+; Everything in FROM but the installer's own goes to TO; $0: 1 when all of it did. What did stays there: the next try
+; is for the rest. The folder itself stays: a program that only stands in it (a console, a browser started from Niko)
+; keeps Windows from renaming it
 !macro MoveAll NAME FROM TO
 Function ${NAME}
   StrCpy $0 1
@@ -186,11 +196,11 @@ Function ${NAME}
     ${AndIf} $R6 != ".."
     ${AndIf} $R6 != ".previous"
     ${AndIf} $R6 != ".unfinished"
+    ${AndIf} $R6 != ".moving"
       ClearErrors
       Rename "${FROM}\$R6" "${TO}\$R6"
       ${If} ${Errors}
         StrCpy $0 0
-        ${ExitDo}
       ${EndIf}
     ${EndIf}
     FindNext $R5 $R6
@@ -201,15 +211,19 @@ FunctionEnd
 !insertmacro MoveAll MoveAside "$INSTDIR" "${PREVIOUS}"
 !insertmacro MoveAll MoveBack "${PREVIOUS}" "$INSTDIR"
 
-; everything in $INSTDIR but the installer's own is deleted; $0: 1 when it is gone
-Function ClearFolder
+; Everything in $INSTDIR is deleted, but the installer's own where it is the installer that asks; $0: 1 when it is gone
+!macro ClearFolder un
+Function ${un}ClearFolder
   StrCpy $0 1
   FindFirst $R5 $R6 "$INSTDIR\*.*"
   ${DoWhile} $R6 != ""
     ${If} $R6 != "."
     ${AndIf} $R6 != ".."
+!if "${un}" == ""
     ${AndIf} $R6 != ".previous"
     ${AndIf} $R6 != ".unfinished"
+    ${AndIf} $R6 != ".moving"
+!endif
       ${If} ${FileExists} "$INSTDIR\$R6\*.*"
         RMDir /r "$INSTDIR\$R6"
       ${Else}
@@ -223,21 +237,58 @@ Function ClearFolder
   ${Loop}
   FindClose $R5
 FunctionEnd
+!macroend
+!insertmacro ClearFolder ""
+!insertmacro ClearFolder "un."
+
+!macro Mark FILE
+  FileOpen $0 "${FILE}" w
+  FileClose $0
+!macroend
+
+; What .moving says is on its way comes back, tried for ten seconds; $0: 1 when all is in its place
+Function TakeBack
+  StrCpy $0 1
+  ${IfNot} ${FileExists} "${MOVING}"
+    Return
+  ${EndIf}
+  StrCpy $R7 0
+  ${Do}
+    Call MoveBack
+    ${If} $0 == 1
+      RMDir "${PREVIOUS}"
+      Delete "${MOVING}"
+      Return
+    ${EndIf}
+    Sleep 500
+    IntOp $R7 $R7 + 1
+  ${LoopUntil} $R7 >= 20
+FunctionEnd
 
 ; The version there is set aside, tried for ten seconds: all of it or nothing. $0: 1 when nothing is in the way. The one
 ; set aside by an installer that was cut short stays, and what that installer left in its place goes: PutBack has it still
 Function SetAside
   StrCpy $R7 0
   ${Do}
+    StrCpy $0 1
     ${If} ${FileExists} "${UNFINISHED}"
       Call ClearFolder
     ${Else}
-      RMDir /r "${PREVIOUS}"
-      CreateDirectory "${PREVIOUS}"
-      Call MoveAside
-      ${If} $0 != 1
-        Call MoveBack
-        StrCpy $0 0
+      ${IfNot} ${FileExists} "${MOVING}"
+        RMDir /r "${PREVIOUS}"
+        ${If} ${FileExists} "${PREVIOUS}\*.*"
+          StrCpy $0 0
+        ${Else}
+          CreateDirectory "${PREVIOUS}"
+          !insertmacro Mark "${MOVING}"
+          StrCpy $0 1
+          ${IfNot} ${FileExists} "${MOVING}"
+            StrCpy $0 0
+          ${EndIf}
+        ${EndIf}
+      ${EndIf}
+      ${If} $0 == 1
+        Call MoveAside
       ${EndIf}
     ${EndIf}
     ${If} $0 == 1
@@ -246,26 +297,41 @@ Function SetAside
     Sleep 500
     IntOp $R7 $R7 + 1
   ${LoopUntil} $R7 >= 20
+  ${IfNot} ${FileExists} "${UNFINISHED}"
+    Call TakeBack
+  ${EndIf}
+  StrCpy $0 0
 FunctionEnd
 
 ; Up to 0.2.1 the installer set the version before aside as $INSTDIR.old, in Program Files alone: one that was cut short
-; is put back first
+; is put back first, tried for ten seconds, and goes only where the folder has a whole version. $0: 1 when it is done
 Function OldLeftovers
+  StrCpy $0 1
   ${If} $INSTDIR != "$PROGRAMFILES64\Niko"
     Return
   ${EndIf}
-  ${If} ${FileExists} "$INSTDIR.unfinished"
-  ${AndIf} ${FileExists} "$INSTDIR.old\*.*"
-    RMDir /r "$INSTDIR"
-    Rename "$INSTDIR.old" "$INSTDIR"
+  ${If} ${FileExists} "$INSTDIR.old\*.*"
+  ${AndIfNot} ${FileExists} "${PREVIOUS}\*.*"
+    ${If} ${FileExists} "$INSTDIR.unfinished"
+    ${OrIfNot} ${FileExists} "$INSTDIR\niko.exe"
+      StrCpy $R7 0
+      ${Do}
+        RMDir /r "$INSTDIR"
+        ClearErrors
+        Rename "$INSTDIR.old" "$INSTDIR"
+        ${IfNot} ${Errors}
+          Delete "$INSTDIR.unfinished"
+          Return
+        ${EndIf}
+        Sleep 500
+        IntOp $R7 $R7 + 1
+      ${LoopUntil} $R7 >= 20
+      StrCpy $0 0
+      Return
+    ${EndIf}
   ${EndIf}
-  Delete "$INSTDIR.unfinished"
   RMDir /r "$INSTDIR.old"
-FunctionEnd
-
-Function MarkUnfinished
-  FileOpen $0 "${UNFINISHED}" w
-  FileClose $0
+  Delete "$INSTDIR.unfinished"
 FunctionEnd
 
 ; the version there runs on, as its own service: `service install` sets what StopNiko took from it
@@ -282,37 +348,53 @@ FunctionEnd
 ; running. A first installation leaves nothing. The programs alone, not the profiles: the first version that raises the
 ; store's schema has to see to them (niko's libcore/nikostore/schema.go says what is missing)
 Function PutBack
-  Call MarkUnfinished
   SetOutPath "$TEMP"
   Call StopNiko
-  StrCpy $R7 0
-  ${Do}
-    Call ClearFolder
-    ${If} $0 == 1
-      Call MoveBack
-    ${EndIf}
-    ${If} $0 == 1
-      RMDir "${PREVIOUS}"
-      Delete "${UNFINISHED}"
-      ${If} $VersionBefore != ""
-        WriteRegStr HKLM "${UNINSTALL_KEY}" "DisplayVersion" "$VersionBefore"
+  ${IfNot} ${FileExists} "${MOVING}"
+  ${OrIf} ${FileExists} "${UNFINISHED}"
+    !insertmacro Mark "${UNFINISHED}"
+    StrCpy $R7 0
+    ${Do}
+      Call ClearFolder
+      ${If} $0 == 1
+        ${ExitDo}
       ${EndIf}
-      Call StartAgain
-      ; empty: there was no version before
-      RMDir "$INSTDIR"
+      Sleep 500
+      IntOp $R7 $R7 + 1
+    ${LoopUntil} $R7 >= 20
+    ${If} $0 != 1
       Return
     ${EndIf}
-    Sleep 500
-    IntOp $R7 $R7 + 1
-  ${LoopUntil} $R7 >= 20
+    !insertmacro Mark "${MOVING}"
+    ${IfNot} ${FileExists} "${MOVING}"
+      Return
+    ${EndIf}
+    Delete "${UNFINISHED}"
+  ${EndIf}
+  Call TakeBack
+  ${If} $0 != 1
+    Return
+  ${EndIf}
+  StrCpy $Ours 0
+  ${If} $VersionBefore != ""
+    WriteRegStr HKLM "${UNINSTALL_KEY}" "DisplayVersion" "$VersionBefore"
+  ${EndIf}
+  Call StartAgain
+  ; empty: there was no version before
+  ${If} $FolderWas != 1
+    RMDir "$INSTDIR"
+  ${EndIf}
 FunctionEnd
 
 ; Every way a started installation fails comes here (Abort; a file that cannot be unpacked, a full disk, which ends the
-; section where it stands with no error to ask for). Without the mark there is nothing to undo: the version before was
-; not touched, or is back
+; section where it stands with no error to ask for). Without a mark there is nothing to undo: the version before was
+; not touched, or is back. In a folder that was refused the marks are somebody else's
 Function .onInstFailed
-  ${If} ${FileExists} "${UNFINISHED}"
-    Call PutBack
+  ${If} $Ours == 1
+    ${If} ${FileExists} "${UNFINISHED}"
+    ${OrIf} ${FileExists} "${MOVING}"
+      Call PutBack
+    ${EndIf}
   ${EndIf}
   Call OpenAgain
 FunctionEnd
@@ -351,17 +433,28 @@ Function UnpackTool
   ${If} $Tool == ""
     InitPluginsDir
     SetOutPath "$PLUGINSDIR"
-    File "${SOURCE}/resources/daemon/niko-daemon.exe"
+    File "/oname=niko-daemon.exe" "${TOOL}"
     StrCpy $Tool "$PLUGINSDIR\niko-daemon.exe"
     SetOutPath "$TEMP"
   ${EndIf}
 FunctionEnd
 
-; an update stays where Niko is
+; An update stays where Niko is, unless that folder fits no more: then it is a first installation, elsewhere
 Function FolderPageShown
-  ${If} $Installed == 1
+  ${If} $Installed != 1
+    Return
+  ${EndIf}
+  Banner::show "$(Checking)"
+  Call UnpackTool
+  !insertmacro PrepareFolder "--check"
+  Banner::destroy
+  ${If} $0 == 0
     Abort
   ${EndIf}
+  MessageBox MB_OK|MB_ICONEXCLAMATION "$INSTDIR$\r$\n$\r$\n$R3"
+  StrCpy $Installed 0
+  StrCpy $VersionBefore ""
+  StrCpy $INSTDIR "$PROGRAMFILES64\Niko"
 FunctionEnd
 
 ; Niko's folder is its own: all in it is Niko's, and goes with it
@@ -425,13 +518,21 @@ Section "$(Program)" ProgramSection
     Call OwnFolder
   ${EndIf}
   Call UnpackTool
-  Call OldLeftovers
+  ${If} ${FileExists} "$INSTDIR\*.*"
+    StrCpy $FolderWas 1
+  ${EndIf}
   ; before anything stops: a folder that does not fit is no reason to
   !insertmacro PrepareFolder ""
   ${If} $0 != 0
     !insertmacro Fail "$R3"
   ${EndIf}
+  StrCpy $Ours 1
   Call StopNiko
+  Call OldLeftovers
+  ${If} $0 != 1
+    Call StartAgain
+    !insertmacro Fail "$(InUse)"
+  ${EndIf}
   ; nothing of the version before stays: the folder is administrators' alone, and all of it is Niko's
   ${Do}
     Call SetAside
@@ -453,15 +554,23 @@ Section "$(Program)" ProgramSection
       StrCpy $R3 "$R3 $(HeldBy)"
     ${EndIf}
     MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$R3$\r$\n$\r$\n$(CloseThem)" /SD IDCANCEL IDRETRY again
-    RMDir "${PREVIOUS}"
-    Call StartAgain
+    ; with a mark there: .onInstFailed tries once more
+    ${IfNot} ${FileExists} "${UNFINISHED}"
+    ${AndIfNot} ${FileExists} "${MOVING}"
+      Call StartAgain
+    ${EndIf}
     SetErrorLevel 2
     !insertmacro KeepWhy "$R3"
     Abort "$R3"
     again:
   ${Loop}
 
-  Call MarkUnfinished
+  !insertmacro Mark "${UNFINISHED}"
+  ${IfNot} ${FileExists} "${UNFINISHED}"
+    Call PutBack
+    !insertmacro Fail "$(NotCopied)"
+  ${EndIf}
+  Delete "${MOVING}"
   ClearErrors
   SetOverwrite on
   SetOutPath "$INSTDIR"
@@ -564,13 +673,22 @@ Function .onInit
     Quit
   ${EndIf}
   ReadRegStr $R1 HKLM "${UNINSTALL_KEY}" "DisplayVersion"
-  StrCpy $VersionBefore $R1
-  ; administrators alone write there: Niko is updated where it is
+  ; administrators alone write there: Niko is updated where it is. Where it is no more (its drive was taken away, its
+  ; folder deleted), this is a first installation
   ReadRegStr $R2 HKLM "${UNINSTALL_KEY}" "InstallLocation"
   ${If} $R1 != ""
   ${AndIf} $R2 != ""
-    StrCpy $Installed 1
-    StrCpy $INSTDIR "$R2"
+    ${If} ${FileExists} "$R2\niko.exe"
+    ${OrIf} ${FileExists} "$R2\.previous\*.*"
+    ${OrIf} ${FileExists} "$R2.old\niko.exe"
+      StrCpy $Installed 1
+      StrCpy $INSTDIR "$R2"
+    ${EndIf}
+  ${EndIf}
+  ${If} $Installed == 1
+    StrCpy $VersionBefore $R1
+  ${Else}
+    StrCpy $R1 ""
   ${EndIf}
   ReadRegStr $R2 HKLM "SYSTEM\CurrentControlSet\Services\niko-daemon" "ImagePath"
   ${If} $R2 != ""
@@ -621,7 +739,14 @@ Section "un.$(UnProgram)" UnProgramSection
     !insertmacro Fail "$(InUse)"
   ${EndIf}
   !insertmacro RemoveFirewallRule
-  RMDir /r "$INSTDIR"
+  Call un.ClearFolder
+  ; Another user's start with the system and links name niko.exe here still. In Program Files nobody but an administrator
+  ; can put another in its place; anywhere else the folder stays, empty and administrators' alone, to keep it so
+  StrLen $1 "$PROGRAMFILES64\"
+  StrCpy $0 "$INSTDIR" $1
+  ${If} $0 == "$PROGRAMFILES64\"
+    RMDir "$INSTDIR"
+  ${EndIf}
   Delete "$SMPROGRAMS\Niko.lnk"
   Delete "$DESKTOP\Niko.lnk"
   DeleteRegKey HKLM "${UNINSTALL_KEY}"

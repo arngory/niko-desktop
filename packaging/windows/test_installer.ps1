@@ -30,7 +30,9 @@ function Install($name) {
 
 function Test-Installed($name) {
   if (Test-Path "$install\.previous") { throw "the version before stayed ($name)" }
-  if (Test-Path "$install\.unfinished") { throw "the mark of an unfinished installation stayed ($name)" }
+  foreach ($left in "$install\.unfinished", "$install\.moving", "$install.old", "$install.unfinished") {
+    if (Test-Path $left) { throw "$left stayed ($name)" }
+  }
   if ((Get-Service niko-daemon).Status -ne 'Running') { throw "the service does not run ($name)" }
   # one rule for the service, however often it was installed over itself, and for link-local addresses alone
   $rules = @(Get-NetFirewallRule -DisplayName $rule -ErrorAction SilentlyContinue)
@@ -68,11 +70,15 @@ function Test-Refused($name, $installer) {
 # for
 function Uninstall($name, $arguments) {
   Start-Process -FilePath "$install\uninstall.exe" -ArgumentList $arguments -Wait
+  # outside Program Files the folder stays, empty: other users' start with the system names a program in it
+  $stays = -not $install.StartsWith("$env:ProgramFiles\")
+  $gone = { if ($stays) { -not (Test-Path "$install\*") } else { -not (Test-Path $install) } }
   foreach ($i in 1..120) {
-    if (-not (Test-Path $install) -and -not (Test-Path $key) -and -not (Get-Process 'Un', 'Un_*' -ErrorAction SilentlyContinue)) { break }
+    if ((& $gone) -and -not (Test-Path $key) -and -not (Get-Process 'Un', 'Un_*' -ErrorAction SilentlyContinue)) { break }
     Start-Sleep -Milliseconds 500
   }
-  if (Test-Path $install) { Get-ChildItem -Recurse $install | Write-Host; throw "files stayed ($name)" }
+  if ($stays -ne (Test-Path $install)) { throw "the folder is there: $(-not $stays) ($name)" }
+  if (-not (& $gone)) { Get-ChildItem -Recurse $install | Write-Host; throw "files stayed ($name)" }
   if (Test-Path $key) { throw "still in the list of programs ($name)" }
   if (Get-Service niko-daemon -ErrorAction SilentlyContinue) { throw "the service stayed ($name)" }
   if (Get-NetFirewallRule -DisplayName $rule -ErrorAction SilentlyContinue) { throw "the firewall rule stayed ($name)" }
@@ -133,12 +139,12 @@ Test-Refused 'a service that does not start' $Broken
 Test-Installed 'after a service that does not start'
 
 # an installer cut short in the middle: a piece in the place of the version set aside, which is what stays
-function Set-VersionAside {
+function Set-VersionAside($names = '*') {
   Stop-Service niko-daemon
   Get-Process niko-daemon -ErrorAction SilentlyContinue | Wait-Process -Timeout 20
   New-Item -ItemType Directory "$install\.previous" | Out-Null
   # Windows lets go of the files of a program that has just ended a moment later
-  foreach ($entry in Get-ChildItem $install -Exclude '.previous') {
+  foreach ($entry in Get-ChildItem $install -Exclude '.previous' | Where-Object Name -Like $names) {
     foreach ($i in 1..40) {
       try { Move-Item $entry.FullName "$install\.previous\"; break } catch { if ($i -eq 40) { throw }; Start-Sleep -Milliseconds 500 }
     }
@@ -152,6 +158,40 @@ if ($process.ExitCode -ne 2) { throw "over a piece of an installation: exit $($p
 if (Test-Path "$install\piece.dll") { throw 'the piece of an installation stayed' }
 Test-Installed 'after an installer cut short'
 if (-not (Get-ItemProperty $key).LastError) { throw 'the installer left no word of why it failed' }
+
+# cut short while the version before was on its way aside: a part of it there, a part here
+$before = (Get-ChildItem -Recurse -File $install).Count
+Set-VersionAside 'd*'
+Set-Content "$install\.moving" ''
+$process = Start-Process -FilePath $Broken -ArgumentList '/S' -Wait -PassThru
+$after = (Get-ChildItem -Recurse -File $install).Count
+if ($process.ExitCode -ne 2 -or $after -ne $before) { throw "cut short while moving: exit $($process.ExitCode), $after files of $before" }
+Test-Installed 'after an installer cut short while moving'
+
+# a file held for a moment on its way back
+$holder = Start-Job -ArgumentList "$install\.previous\data\app.so" -ScriptBlock {
+  param($file)
+  foreach ($i in 1..6000) {
+    try { $held = [IO.File]::Open($file, 'Open', 'Read', 'Read'); Start-Sleep -Seconds 4; $held.Close(); return 'held' } catch { Start-Sleep -Milliseconds 20 }
+  }
+}
+Test-Refused 'a file held on its way back' $Broken
+if ((Receive-Job $holder -Wait -AutoRemoveJob) -ne 'held') { throw 'nothing was held' }
+Test-Installed 'after a file held on its way back'
+
+# up to 0.2.1 the version before was set aside beside the folder: cut short there, it is what stays
+Stop-Service niko-daemon
+Get-Process niko-daemon -ErrorAction SilentlyContinue | Wait-Process -Timeout 20
+foreach ($i in 1..40) {
+  try { Rename-Item $install 'Niko.old'; break } catch { if ($i -eq 40) { throw }; Start-Sleep -Milliseconds 500 }
+}
+New-Item -ItemType Directory $install | Out-Null
+Set-Content "$install\piece.dll" 'x'
+Set-Content "$install.unfinished" ''
+$process = Start-Process -FilePath $Broken -ArgumentList '/S' -Wait -PassThru
+$after = (Get-ChildItem -Recurse -File $install).Count
+if ($process.ExitCode -ne 2 -or $after -ne $before) { throw "cut short by 0.2.1: exit $($process.ExitCode), $after files of $before" }
+Test-Installed 'after an update by 0.2.1 cut short'
 
 # cut short later, its files all written: what is in the place runs, and is what stays, not the one set aside before it
 New-Item -ItemType Directory "$install\.previous" | Out-Null
@@ -228,12 +268,42 @@ if (Test-Path $state) { throw 'the profiles stayed after /PURGE' }
 $refused = Join-Path $env:USERPROFILE 'Niko'
 $process = Start-Process -FilePath $Setup -ArgumentList '/S', "/D=$refused" -Wait -PassThru
 if ($process.ExitCode -ne 2 -or (Test-Path $refused) -or (Test-Path $key)) { throw "installed into ${refused}: $($process.ExitCode)" }
+# refused with an installer's marks and a link in it, both somebody's: nothing there or behind the link is touched
+$victim = Join-Path $temp 'victim'
+New-Item -ItemType Directory $victim, "$refused\.previous\data" -Force | Out-Null
+Set-Content "$victim\keep.txt" 'x'
+New-Item -ItemType Junction "$refused\link" -Target $victim | Out-Null
+foreach ($mark in '.unfinished', '.moving') {
+  Set-Content "$refused\$mark" ''
+  $process = Start-Process -FilePath $Setup -ArgumentList '/S', "/D=$refused" -Wait -PassThru
+  if ($process.ExitCode -ne 2 -or -not (Test-Path "$victim\keep.txt") -or -not (Test-Path "$refused\link") -or
+    -not (Test-Path "$refused\$mark") -or -not (Test-Path "$refused\.previous\data")) {
+    throw "a refused folder with ${mark} was touched: exit $($process.ExitCode)"
+  }
+  Remove-Item "$refused\$mark"
+}
+(Get-Item "$refused\link").Delete()
+Remove-Item -Recurse $refused, $victim
 $install = "$env:SystemDrive\Niko"
 $process = Start-Process -FilePath $Setup -ArgumentList '/S', "/D=$install" -Wait -PassThru
 if ($process.ExitCode -ne 0) { throw "setup into ${install}: exit $($process.ExitCode)" }
 Test-Installed 'in a folder of the user''s choice'
 Install 'over itself there'
 Uninstall 'from there' '/S', '/PURGE'
+if ((Get-Acl $install).Access | Where-Object { $_.IdentityReference -notmatch 'Administrators|SYSTEM' -and
+    $_.FileSystemRights -match 'Write|Modify|FullControl|Delete|Create|Append' }) { throw "the folder left at $install can be written" }
+
+# and there once more; its folder gone since, the next one is a first installation in the usual place
+$process = Start-Process -FilePath $Setup -ArgumentList '/S', "/D=$install" -Wait -PassThru
+if ($process.ExitCode -ne 0) { throw "setup into ${install} again: exit $($process.ExitCode)" }
+Stop-Service niko-daemon
+Get-Process niko-daemon -ErrorAction SilentlyContinue | Wait-Process -Timeout 20
+foreach ($i in 1..40) {
+  try { Remove-Item -Recurse -Force $install; break } catch { if ($i -eq 40) { throw }; Start-Sleep -Milliseconds 500 }
+}
+$install = Join-Path $env:ProgramFiles 'Niko'
+Install 'its folder gone'
+Uninstall 'after that' '/S', '/PURGE'
 
 # without the service, and still without it after an update
 $install = Join-Path $env:ProgramFiles 'Niko'
