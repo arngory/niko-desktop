@@ -1174,7 +1174,7 @@ void main() {
     expect(daemon.connected, isEmpty);
     await tester.pump(ConnectionController.settle);
     await settle();
-    expect(daemon.connected, [0]);
+    expect(daemon.connected, [1]);
     expect(daemon.connectModes, [ConnectMode.vpn]);
 
     // what the core does not hold, and what the daemon refused: nothing

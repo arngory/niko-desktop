@@ -376,11 +376,16 @@ class ConnectionController extends ChangeNotifier {
   // The daemon ends a Connect on its own terms: its start is not bound to the call (the core is made in the daemon's
   // own context) and takes the daemon's lifecycle lock, so a call given up leaves the start going. The window waits
   // for the answer (GrpcDaemon.connectDeadline is above all the daemon takes) and has Disconnect to cancel with.
-  Future<void> _connectProfile(ConnectMode? mode) async {
+  // [profile]: 0 for the selected one
+  Future<void> _connectProfile(ConnectMode? mode, {int profile = 0}) async {
+    // the core reads the settings and the rules as it starts: what has changed until now needs no start of its own
+    _applyTimer?.cancel();
+    _applyTimer = null;
     _connecting = true;
+    _startingMode = mode;
     _connectFailed = false;
     try {
-      await _daemon!.connect(0, mode: mode);
+      await _daemon!.connect(profile, mode: mode);
       startedMode = mode;
     } catch (_) {
       _connectFailed = true;
@@ -431,8 +436,13 @@ class ConnectionController extends ChangeNotifier {
   }
 
   /// The mode chosen while the core runs with the selected profile: started again in it, as Connect reloads the core
-  /// (D-NAV-02); nothing otherwise, the next press takes it.
+  /// (D-NAV-02); nothing otherwise, the next press takes it. One chosen while a Connect is on its way is taken after it.
   Future<void> switchMode(ConnectMode mode) async {
+    if (busy) {
+      // the settings' feed says the same mode once more: the one it starts in is no other
+      if (connectsProfile && _connecting && !cancelling) _nextMode = mode == _startingMode ? null : mode;
+      return;
+    }
     final running = service.phase == ServicePhase.starting || service.phase == ServicePhase.started;
     if (!connectsProfile || !running || mode == startedMode) return;
     await _act(() => _connectProfile(mode));
@@ -441,8 +451,8 @@ class ConnectionController extends ChangeNotifier {
   /// [profileId] was selected: the user's running connection goes over to it, in the mode it runs in. Nothing where none
   /// runs (the next press takes the selection), where it runs through that profile already, or where the core runs what
   /// the daemon does not name: another user's profile. One selected while a Connect is on its way is connected after it,
-  /// the last one of several.
-  Future<void> switchProfile(int profileId) async {
+  /// the last one of several. [mode]: another one than it runs in.
+  Future<void> switchProfile(int profileId, {ConnectMode? mode}) async {
     if (!connectsProfile) return;
     if (busy) {
       if (_connecting && !cancelling) _next = profileId;
@@ -450,11 +460,14 @@ class ConnectionController extends ChangeNotifier {
     }
     final now = connection;
     if (now == null || !now.named || now.profileId == profileId) return;
-    await _act(() => _connectProfile(now.connectMode));
+    await _act(() => _connectProfile(mode ?? now.connectMode));
   }
 
-  // the profile selected while a Connect was on its way
+  // the profile selected and the mode chosen while a Connect was on its way
   int? _next;
+  ConnectMode? _nextMode;
+  // the mode of the Connect on its way
+  ConnectMode? _startingMode;
 
   /// The settings or the rules the core was started with have changed: the core reads them when it starts alone, so the
   /// user's running connection is started again with them, in its mode, once [settle] has passed without another change.
@@ -470,8 +483,11 @@ class ConnectionController extends ChangeNotifier {
       // a Connect or a stop on its way: after it, if a connection still runs
       if (busy) return configChanged();
       final now = connection;
-      if (now == null || !now.named) return;
-      unawaited(_act(() => _connectProfile(now.connectMode)));
+      // the core's own state as well: what ran may have been stopped by another client a moment ago
+      final running = service.phase == ServicePhase.starting || service.phase == ServicePhase.started;
+      if (now == null || !now.named || !running) return;
+      // the profile that runs, which is not the selected one after a Connect to that has failed
+      unawaited(_act(() => _connectProfile(now.connectMode, profile: now.profileId)));
     });
   }
 
@@ -507,10 +523,16 @@ class ConnectionController extends ChangeNotifier {
     if (_disposed) return;
     busy = false;
     final next = _cancelled ? null : _next;
+    final nextMode = _cancelled ? null : _nextMode;
     _next = null;
+    _nextMode = null;
     _cancelled = false;
     notifyListeners();
-    if (next != null) unawaited(switchProfile(next));
+    if (next != null && next != connection?.profileId) {
+      unawaited(switchProfile(next, mode: nextMode));
+    } else if (nextMode != null) {
+      unawaited(switchMode(nextMode));
+    }
   }
 
   @override
