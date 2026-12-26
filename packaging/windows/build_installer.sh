@@ -65,6 +65,7 @@ sign "$tree/niko.exe"
 sign "$tree/resources/daemon/niko-daemon.exe"
 installer="$output/Niko-$version-x64-setup.exe"
 "$makensis" -V2 -WX -INPUTCHARSET UTF8 "-DVERSION=$version" "-DSOURCE=$tree" "-DOUTPUT=$installer" \
-  "-DICON=$root/windows/runner/resources/app_icon.ico" "-DSIGN=$here/build_installer.sh --sign" "$here/niko.nsi"
+  "-DICON=$root/windows/runner/resources/app_icon.ico" "-DPICTURES=$here" \
+  "-DSIGN=$here/build_installer.sh --sign" "$here/niko.nsi"
 sign "$installer"
 echo "$installer"

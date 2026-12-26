@@ -29,8 +29,8 @@ function Install($name) {
 }
 
 function Test-Installed($name) {
-  if (Test-Path "$install.old") { throw "the version before stayed ($name)" }
-  if (Test-Path "$install.unfinished") { throw "the mark of an unfinished installation stayed ($name)" }
+  if (Test-Path "$install\.previous") { throw "the version before stayed ($name)" }
+  if (Test-Path "$install\.unfinished") { throw "the mark of an unfinished installation stayed ($name)" }
   if ((Get-Service niko-daemon).Status -ne 'Running') { throw "the service does not run ($name)" }
   # one rule for the service, however often it was installed over itself, and for link-local addresses alone
   $rules = @(Get-NetFirewallRule -DisplayName $rule -ErrorAction SilentlyContinue)
@@ -72,7 +72,6 @@ function Uninstall($name, $arguments) {
     if (-not (Test-Path $install) -and -not (Test-Path $key) -and -not (Get-Process 'Un', 'Un_*' -ErrorAction SilentlyContinue)) { break }
     Start-Sleep -Milliseconds 500
   }
-  if (Test-Path "$install.old") { throw "a version set aside stayed ($name)" }
   if (Test-Path $install) { Get-ChildItem -Recurse $install | Write-Host; throw "files stayed ($name)" }
   if (Test-Path $key) { throw "still in the list of programs ($name)" }
   if (Get-Service niko-daemon -ErrorAction SilentlyContinue) { throw "the service stayed ($name)" }
@@ -96,11 +95,14 @@ if ((Get-ItemProperty $key).DisplayVersion -ne $version.FileVersion.Trim()) { th
 # over itself: a window open, a file of another version left behind
 Set-Content "$install\left-behind.dll" 'x'
 $window = Start-Process -FilePath "$install\niko.exe" -PassThru
+# a program that only stands in the folder keeps Windows from renaming it, and an update from nothing
+$stands = Start-Process -FilePath cmd.exe -ArgumentList '/k' -WorkingDirectory $install -PassThru
 Start-Sleep -Seconds 5
 if ($window.HasExited) { throw "the window did not stay open: exit $($window.ExitCode)" }
 Install 'over itself'
 if (-not $window.WaitForExit(5000)) { throw 'the old window outlived the update' }
 if (Test-Path "$install\left-behind.dll") { throw 'a file of the version before stayed' }
+Stop-Process $stands
 
 # a file another program holds open: refused, all of the version before in its place and its service running
 $held = [IO.File]::Open("$install\niko.exe", 'Open', 'Read', 'Read')
@@ -131,23 +133,29 @@ Test-Refused 'a service that does not start' $Broken
 Test-Installed 'after a service that does not start'
 
 # an installer cut short in the middle: a piece in the place of the version set aside, which is what stays
-Stop-Service niko-daemon
-Get-Process niko-daemon -ErrorAction SilentlyContinue | Wait-Process -Timeout 20
-# Windows lets go of the files of a program that has just ended a moment later
-foreach ($i in 1..40) {
-  try { Rename-Item $install "$install.old"; break } catch { if ($i -eq 40) { throw }; Start-Sleep -Milliseconds 500 }
+function Set-VersionAside {
+  Stop-Service niko-daemon
+  Get-Process niko-daemon -ErrorAction SilentlyContinue | Wait-Process -Timeout 20
+  New-Item -ItemType Directory "$install\.previous" | Out-Null
+  # Windows lets go of the files of a program that has just ended a moment later
+  foreach ($entry in Get-ChildItem $install -Exclude '.previous') {
+    foreach ($i in 1..40) {
+      try { Move-Item $entry.FullName "$install\.previous\"; break } catch { if ($i -eq 40) { throw }; Start-Sleep -Milliseconds 500 }
+    }
+  }
 }
-New-Item -ItemType Directory $install | Out-Null
+Set-VersionAside
 Set-Content "$install\piece.dll" 'x'
-Set-Content "$install.unfinished" ''
+Set-Content "$install\.unfinished" ''
 $process = Start-Process -FilePath $Broken -ArgumentList '/S' -Wait -PassThru
 if ($process.ExitCode -ne 2) { throw "over a piece of an installation: exit $($process.ExitCode)" }
 if (Test-Path "$install\piece.dll") { throw 'the piece of an installation stayed' }
 Test-Installed 'after an installer cut short'
+if (-not (Get-ItemProperty $key).LastError) { throw 'the installer left no word of why it failed' }
 
 # cut short later, its files all written: what is in the place runs, and is what stays, not the one set aside before it
-New-Item -ItemType Directory "$install.old" | Out-Null
-Set-Content "$install.old\niko.exe" 'x'
+New-Item -ItemType Directory "$install\.previous" | Out-Null
+Set-Content "$install\.previous\niko.exe" 'x'
 Test-Refused 'over a whole version with an older one set aside' $Broken
 Test-Installed 'after an installer cut short at its service'
 
@@ -197,7 +205,7 @@ if ($window.HasExited -or $window.MainWindowHandle -eq 0) { throw 'the window di
 # the installer ends the windows and stops the service: what this one said may be cut, but not a refusal
 if ((Ask-Update $Newer) -match 'notNewer|anotherSigner') { throw 'the service refused the update' }
 foreach ($i in 1..240) {
-  if ((Get-ItemProperty $key).DisplayVersion -eq '9.9.8' -and -not (Test-Path "$install.old") -and
+  if ((Get-ItemProperty $key).DisplayVersion -eq '9.9.8' -and -not (Test-Path "$install\.previous") -and
     (Get-Service niko-daemon -ErrorAction SilentlyContinue).Status -eq 'Running') { break }
   Start-Sleep -Milliseconds 500
 }
@@ -215,4 +223,24 @@ if ((Get-Item $run).GetValue('Niko')) { throw 'the start with the system stayed'
 Install 'after a removal'
 Uninstall 'with the profiles' '/S', '/PURGE'
 if (Test-Path $state) { throw 'the profiles stayed after /PURGE' }
-Write-Host 'the installer: installed, updated, removed, purged'
+
+# a folder the user chose: refused where the user could change it, taken in a drive's root
+$refused = Join-Path $env:USERPROFILE 'Niko'
+$process = Start-Process -FilePath $Setup -ArgumentList '/S', "/D=$refused" -Wait -PassThru
+if ($process.ExitCode -ne 2 -or (Test-Path $refused) -or (Test-Path $key)) { throw "installed into ${refused}: $($process.ExitCode)" }
+$install = "$env:SystemDrive\Niko"
+$process = Start-Process -FilePath $Setup -ArgumentList '/S', "/D=$install" -Wait -PassThru
+if ($process.ExitCode -ne 0) { throw "setup into ${install}: exit $($process.ExitCode)" }
+Test-Installed 'in a folder of the user''s choice'
+Install 'over itself there'
+Uninstall 'from there' '/S', '/PURGE'
+
+# without the service, and still without it after an update
+$install = Join-Path $env:ProgramFiles 'Niko'
+foreach ($arguments in @('/S', '/NOSERVICE'), @('/S')) {
+  $process = Start-Process -FilePath $Setup -ArgumentList $arguments -Wait -PassThru
+  if ($process.ExitCode -ne 0) { throw "setup $arguments without the service: exit $($process.ExitCode)" }
+  if (Get-Service niko-daemon -ErrorAction SilentlyContinue) { throw "the service is there ($arguments)" }
+}
+Uninstall 'without the service' '/S'
+Write-Host 'the installer: installed, updated, removed, purged, put elsewhere, without the service'

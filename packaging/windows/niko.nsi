@@ -6,11 +6,16 @@
 ; that signs the uninstaller). NSIS 3.11 or newer: before it, an installer run as SYSTEM, as the daemon's InstallUpdate
 ; runs this one, took plug-ins from a directory another user could write in (CVE-2025-43715).
 ;
-;   Niko-setup.exe /S          silent: exit code 0, or 2 where it did not install
+;   Niko-setup.exe /S [/NOSERVICE] [/D=C:\folder\Niko]
+;                              silent: exit code 0, or 2 where it did not install. /D= is the last and has no quotes
 ;   uninstall.exe /S [/PURGE]  silent; /PURGE: every user's profiles, settings and keys as well
 ;
-; The place is always Program Files\Niko: the daemon takes no installation an ordinary user can write in, so there is
-; nothing to choose (and /D= is not taken).
+; The place is Program Files\Niko or one the user chose for the first installation; an update stays where Niko is. The
+; service runs from it as the system, so a folder is taken only where no ordinary user can change it or one above it:
+; the daemon says so (`service prepare-folder`), and makes it with an access of its own.
+;
+; All the installer keeps for itself while it works lies inside that folder: what is beside it, other users may be able
+; to write.
 
 Unicode true
 ManifestDPIAware true
@@ -31,11 +36,21 @@ CRCCheck force
 
 ; the version the list of programs had when the installer began
 Var VersionBefore
+; 1: Niko is installed, in $INSTDIR
+Var Installed
+; the daemon this installer brings, for its commands about an installation
+Var Tool
+; 1: the service was installed when the installer began
+Var HadService
+; 1: started by the daemon's InstallUpdate, with --force-run where a window asked for it
+Var ByService
 
 Name "Niko"
 OutFile "${OUTPUT}"
 BrandingText "Niko ${VERSION}"
 InstallDir "$PROGRAMFILES64\Niko"
+; D:\ is taken for D:\Niko
+AllowRootDirInstall true
 ShowInstDetails nevershow
 ShowUninstDetails nevershow
 
@@ -56,7 +71,15 @@ VIAddVersionKey "LegalCopyright" "Copyright (C) 2026 io.niko"
 ; the installer is an administrator's: the window is started by the user's own Explorer, without those rights
 !define MUI_FINISHPAGE_RUN
 !define MUI_FINISHPAGE_RUN_FUNCTION StartWindow
+!define MUI_WELCOMEFINISHPAGE_BITMAP "${PICTURES}/side.bmp"
+!define MUI_UNWELCOMEFINISHPAGE_BITMAP "${PICTURES}/side.bmp"
+!define MUI_COMPONENTSPAGE_SMALLDESC
+!define MUI_WELCOMEPAGE_TEXT "$(Welcome)"
 !insertmacro MUI_PAGE_WELCOME
+!insertmacro MUI_PAGE_COMPONENTS
+!define MUI_PAGE_CUSTOMFUNCTION_PRE FolderPageShown
+!define MUI_PAGE_CUSTOMFUNCTION_LEAVE FolderPageLeft
+!insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_COMPONENTS
@@ -68,16 +91,46 @@ LangString NeedsSystem ${LANG_ENGLISH} "Niko needs 64-bit (x64) Windows 10 1809 
 LangString NeedsSystem ${LANG_RUSSIAN} "Niko нужна 64-разрядная (x64) Windows 10 1809 или новее."
 LangString NewerThere ${LANG_ENGLISH} "A newer Niko is installed ($R1). Its profiles may be unreadable for version ${VERSION}. Install the older version anyway?"
 LangString NewerThere ${LANG_RUSSIAN} "Установлена более новая версия Niko ($R1). Версия ${VERSION} может не прочитать её профили. Всё равно поставить старую?"
+LangString Welcome ${LANG_ENGLISH} "This installs Niko ${VERSION}.$\r$\n$\r$\nAn open Niko closes by itself. The profiles, settings and node keys of an installed version stay, and the connection comes back after the update."
+LangString Welcome ${LANG_RUSSIAN} "Будет установлена Niko ${VERSION}.$\r$\n$\r$\nОткрытая Niko закроется сама. Профили, настройки и ключи узлов установленной версии останутся, соединение после обновления вернётся."
+LangString Checking ${LANG_ENGLISH} "Checking the folder..."
+LangString Checking ${LANG_RUSSIAN} "Проверяем папку..."
 LangString Closing ${LANG_ENGLISH} "Closing Niko and stopping its service..."
 LangString Closing ${LANG_RUSSIAN} "Закрываем Niko и останавливаем службу..."
-LangString InUse ${LANG_ENGLISH} "Niko's files are in use and cannot be replaced. Close Niko, or restart the computer, and try again."
-LangString InUse ${LANG_RUSSIAN} "Файлы Niko заняты, заменить их нельзя. Закройте Niko или перезагрузите компьютер и попробуйте снова."
+LangString InUse ${LANG_ENGLISH} "Niko's files are in use and cannot be replaced."
+LangString InUse ${LANG_RUSSIAN} "Файлы Niko заняты, заменить их нельзя."
+LangString HeldBy ${LANG_ENGLISH} "They are held by: $R4."
+LangString HeldBy ${LANG_RUSSIAN} "Их держит: $R4."
+LangString CloseThem ${LANG_ENGLISH} "Close it and press Retry. Cancel leaves the installed version as it was."
+LangString CloseThem ${LANG_RUSSIAN} "Закройте эту программу и нажмите «Повтор». «Отмена» оставит установленную версию как была."
+LangString Replaceable ${LANG_ENGLISH} "This folder does not fit: it, or a folder above it, can be changed without an administrator's rights, and the Niko service runs from it with the system's. Choose a folder in Program Files, or directly in the root of a drive."
+LangString Replaceable ${LANG_RUSSIAN} "Эта папка не подходит: её или папку над ней можно изменить без прав администратора, а служба Niko работает из неё с правами системы. Выберите папку в Program Files или прямо в корне диска."
+LangString NotLocal ${LANG_ENGLISH} "This folder does not fit: a fixed drive of this computer with NTFS is needed, not a network or removable one."
+LangString NotLocal ${LANG_RUSSIAN} "Эта папка не подходит: нужен постоянный диск этого компьютера с NTFS, не сетевой и не съёмный."
+LangString NotEmpty ${LANG_ENGLISH} "There are other files in $INSTDIR already. Niko needs a folder of its own."
+LangString NotEmpty ${LANG_RUSSIAN} "В папке $INSTDIR уже есть другие файлы. Niko нужна своя папка."
+LangString NoFolder ${LANG_ENGLISH} "The folder $INSTDIR could not be made:"
+LangString NoFolder ${LANG_RUSSIAN} "Не удалось создать папку $INSTDIR:"
 LangString NotCopied ${LANG_ENGLISH} "Niko's files could not be written."
 LangString NotCopied ${LANG_RUSSIAN} "Не удалось записать файлы Niko."
 LangString Installing ${LANG_ENGLISH} "Installing the service..."
 LangString Installing ${LANG_RUSSIAN} "Устанавливаем службу..."
 LangString NoService ${LANG_ENGLISH} "The Niko service was not installed or did not start:"
 LangString NoService ${LANG_RUSSIAN} "Служба Niko не установилась или не запустилась:"
+LangString WithoutService ${LANG_ENGLISH} "Niko is installed and works without the service: as a proxy for programs, with no VPN for the whole computer."
+LangString WithoutService ${LANG_RUSSIAN} "Niko установлена и работает без службы: как прокси для программ, без VPN на весь компьютер."
+LangString Program ${LANG_ENGLISH} "Niko"
+LangString Program ${LANG_RUSSIAN} "Niko"
+LangString ProgramText ${LANG_ENGLISH} "The program itself."
+LangString ProgramText ${LANG_RUSSIAN} "Сама программа."
+LangString Service ${LANG_ENGLISH} "The service: VPN for the whole computer"
+LangString Service ${LANG_RUSSIAN} "Служба: VPN на весь компьютер"
+LangString ServiceText ${LANG_ENGLISH} "Without it Niko works as a proxy only. It can be added later by this installer."
+LangString ServiceText ${LANG_RUSSIAN} "Без неё Niko работает только как прокси. Добавить её можно позже этим же установщиком."
+LangString Desktop ${LANG_ENGLISH} "A shortcut on the desktop"
+LangString Desktop ${LANG_RUSSIAN} "Ярлык на рабочем столе"
+LangString DesktopText ${LANG_ENGLISH} "For every user of the computer."
+LangString DesktopText ${LANG_RUSSIAN} "Для всех пользователей компьютера."
 LangString UnProgram ${LANG_ENGLISH} "Niko and its service"
 LangString UnProgram ${LANG_RUSSIAN} "Niko и служба"
 LangString UnData ${LANG_ENGLISH} "Profiles, settings and node keys of every user"
@@ -85,62 +138,129 @@ LangString UnData ${LANG_RUSSIAN} "Профили, настройки и клю�
 LangString UnDataText ${LANG_ENGLISH} "Cannot be undone: a node's access kept only here is lost. Not removed: %LOCALAPPDATA%\Niko of each user."
 LangString UnDataText ${LANG_RUSSIAN} "Вернуть нельзя: доступ, который хранится только здесь, пропадёт. Останется %LOCALAPPDATA%\Niko каждого пользователя."
 
-; WHY goes to a window, or with /S nowhere: the exit code is 2
+!macro KeepWhy WHY
+  ${If} $VersionBefore != ""
+    WriteRegStr HKLM "${UNINSTALL_KEY}" "LastError" "${WHY}"
+  ${EndIf}
+!macroend
+
+; WHY goes to a window; with /S the exit code is 2, and Niko's next window reads it from the list of programs
 !macro Fail WHY
   SetErrorLevel 2
+  !insertmacro KeepWhy "${WHY}"
   MessageBox MB_OK|MB_ICONSTOP "${WHY}" /SD IDOK
   Abort "${WHY}"
 !macroend
 
-; Every open window of this installation ends (in the sessions of other users too), its worker with it, and the service
-; stops. By the file's path: another program's niko.exe is not this one. The 64-bit PowerShell, the only one that sees a
-; 64-bit program's path
-!macro StopNiko un
-Function ${un}StopNiko
+; The service stops and stays so until `service install`; every open window of this installation ends (in the sessions
+; of other users too), its worker with it. By the file's path: another program's niko.exe is not this one
+Function StopNiko
   DetailPrint "$(Closing)"
-  ${If} ${FileExists} "$INSTDIR\resources\daemon\niko-daemon.exe"
-    nsExec::ExecToLog '"$INSTDIR\resources\daemon\niko-daemon.exe" service stop'
-    Pop $0
-  ${EndIf}
-  nsExec::ExecToLog `"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -Command "Get-Process -Name niko, niko-daemon -ErrorAction SilentlyContinue | Where-Object { $$_.Path -like '$INSTDIR\*' } | Stop-Process -Force -ErrorAction SilentlyContinue"`
+  nsExec::ExecToLog '"$Tool" service release "$INSTDIR"'
   Pop $0
 FunctionEnd
-!macroend
-!insertmacro StopNiko ""
-!insertmacro StopNiko "un."
 
-; $INSTDIR.unfinished: what is in $INSTDIR is no whole installation, from the first file written until the last one, and
-; while PutBack takes one away. An installer cut short after the last file leaves a whole Niko, which may well run.
-; Beside the directory, as administrators' alone as it: one that lies in it goes with it
-!define UNFINISHED "$INSTDIR.unfinished"
-
-; An installation there is set aside whole, tried for ten seconds: a directory with a file open in it cannot be renamed,
-; so either all of it moves or nothing is touched. $0: 1 when nothing is in the way. The one set aside by an installer
-; that was cut short stays, and what that installer left in its place goes: PutBack has it still
-Function SetAside
-  ${If} ${FileExists} "$INSTDIR\*.*"
-  ${AndIfNot} ${FileExists} "${UNFINISHED}"
-    RMDir /r "$INSTDIR.old"
+; the uninstaller brings no daemon of its own: the installed one ends every program but itself
+Function un.StopNiko
+  DetailPrint "$(Closing)"
+  ${If} ${FileExists} "$INSTDIR\resources\daemon\niko-daemon.exe"
+    nsExec::ExecToLog '"$INSTDIR\resources\daemon\niko-daemon.exe" service release "$INSTDIR"'
+    Pop $0
   ${EndIf}
+FunctionEnd
+
+; Inside $INSTDIR, as administrators' alone as it. .unfinished: what is there is no whole installation, from the first
+; file written until the last one, and while PutBack takes one away; an installer cut short after the last file leaves a
+; whole Niko, which may well run. .previous: the version before, until the new one's service runs
+!define UNFINISHED "$INSTDIR\.unfinished"
+!define PREVIOUS "$INSTDIR\.previous"
+
+; Everything in FROM but the installer's own goes to TO; $0: 1 when all of it did, else what went is back. The folder
+; itself stays: a program that only stands in it (a console, a browser started from Niko) keeps Windows from renaming it
+!macro MoveAll NAME FROM TO
+Function ${NAME}
   StrCpy $0 1
-  StrCpy $1 0
-  ${While} ${FileExists} "$INSTDIR\*.*"
-    ClearErrors
+  FindFirst $R5 $R6 "${FROM}\*.*"
+  ${DoWhile} $R6 != ""
+    ${If} $R6 != "."
+    ${AndIf} $R6 != ".."
+    ${AndIf} $R6 != ".previous"
+    ${AndIf} $R6 != ".unfinished"
+      ClearErrors
+      Rename "${FROM}\$R6" "${TO}\$R6"
+      ${If} ${Errors}
+        StrCpy $0 0
+        ${ExitDo}
+      ${EndIf}
+    ${EndIf}
+    FindNext $R5 $R6
+  ${Loop}
+  FindClose $R5
+FunctionEnd
+!macroend
+!insertmacro MoveAll MoveAside "$INSTDIR" "${PREVIOUS}"
+!insertmacro MoveAll MoveBack "${PREVIOUS}" "$INSTDIR"
+
+; everything in $INSTDIR but the installer's own is deleted; $0: 1 when it is gone
+Function ClearFolder
+  StrCpy $0 1
+  FindFirst $R5 $R6 "$INSTDIR\*.*"
+  ${DoWhile} $R6 != ""
+    ${If} $R6 != "."
+    ${AndIf} $R6 != ".."
+    ${AndIf} $R6 != ".previous"
+    ${AndIf} $R6 != ".unfinished"
+      ${If} ${FileExists} "$INSTDIR\$R6\*.*"
+        RMDir /r "$INSTDIR\$R6"
+      ${Else}
+        Delete "$INSTDIR\$R6"
+      ${EndIf}
+      ${If} ${FileExists} "$INSTDIR\$R6"
+        StrCpy $0 0
+      ${EndIf}
+    ${EndIf}
+    FindNext $R5 $R6
+  ${Loop}
+  FindClose $R5
+FunctionEnd
+
+; The version there is set aside, tried for ten seconds: all of it or nothing. $0: 1 when nothing is in the way. The one
+; set aside by an installer that was cut short stays, and what that installer left in its place goes: PutBack has it still
+Function SetAside
+  StrCpy $R7 0
+  ${Do}
     ${If} ${FileExists} "${UNFINISHED}"
-      RMDir /r "$INSTDIR"
+      Call ClearFolder
     ${Else}
-      Rename "$INSTDIR" "$INSTDIR.old"
+      RMDir /r "${PREVIOUS}"
+      CreateDirectory "${PREVIOUS}"
+      Call MoveAside
+      ${If} $0 != 1
+        Call MoveBack
+        StrCpy $0 0
+      ${EndIf}
     ${EndIf}
-    ${IfNot} ${Errors}
-      Return
-    ${EndIf}
-    ${If} $1 >= 20
-      StrCpy $0 0
+    ${If} $0 == 1
       Return
     ${EndIf}
     Sleep 500
-    IntOp $1 $1 + 1
-  ${EndWhile}
+    IntOp $R7 $R7 + 1
+  ${LoopUntil} $R7 >= 20
+FunctionEnd
+
+; Up to 0.2.1 the installer set the version before aside as $INSTDIR.old, in Program Files alone: one that was cut short
+; is put back first
+Function OldLeftovers
+  ${If} $INSTDIR != "$PROGRAMFILES64\Niko"
+    Return
+  ${EndIf}
+  ${If} ${FileExists} "$INSTDIR.unfinished"
+  ${AndIf} ${FileExists} "$INSTDIR.old\*.*"
+    RMDir /r "$INSTDIR"
+    Rename "$INSTDIR.old" "$INSTDIR"
+  ${EndIf}
+  Delete "$INSTDIR.unfinished"
+  RMDir /r "$INSTDIR.old"
 FunctionEnd
 
 Function MarkUnfinished
@@ -148,41 +268,43 @@ Function MarkUnfinished
   FileClose $0
 FunctionEnd
 
+; the version there runs on, as its own service: `service install` sets what StopNiko took from it
 Function StartAgain
   ${If} ${FileExists} "$INSTDIR\resources\daemon\niko-daemon.exe"
-    nsExec::ExecToLog '"$INSTDIR\resources\daemon\niko-daemon.exe" service start'
+  ${AndIf} $HadService == 1
+    nsExec::ExecToLog '"$INSTDIR\resources\daemon\niko-daemon.exe" service install'
     Pop $0
   ${EndIf}
 FunctionEnd
 
 ; An update that fails, SYSTEM's with nobody to see it above all, leaves no computer without Niko: the version before in
 ; its place, in the list of programs, and its service installed anew by it (the failed one may have changed it) and
-; running. Does nothing where no version was set aside. The programs alone, not the profiles: the first version that
-; raises the store's schema has to see to them (niko's libcore/nikostore/schema.go says what is missing)
+; running. A first installation leaves nothing. The programs alone, not the profiles: the first version that raises the
+; store's schema has to see to them (niko's libcore/nikostore/schema.go says what is missing)
 Function PutBack
-  ${IfNot} ${FileExists} "$INSTDIR.old\*.*"
-    Return
-  ${EndIf}
   Call MarkUnfinished
   SetOutPath "$TEMP"
   Call StopNiko
-  StrCpy $1 0
+  StrCpy $R7 0
   ${Do}
-    RMDir /r "$INSTDIR"
-    ClearErrors
-    Rename "$INSTDIR.old" "$INSTDIR"
-    ${IfNot} ${Errors}
+    Call ClearFolder
+    ${If} $0 == 1
+      Call MoveBack
+    ${EndIf}
+    ${If} $0 == 1
+      RMDir "${PREVIOUS}"
       Delete "${UNFINISHED}"
       ${If} $VersionBefore != ""
         WriteRegStr HKLM "${UNINSTALL_KEY}" "DisplayVersion" "$VersionBefore"
       ${EndIf}
-      nsExec::ExecToLog '"$INSTDIR\resources\daemon\niko-daemon.exe" service install'
-      Pop $0
+      Call StartAgain
+      ; empty: there was no version before
+      RMDir "$INSTDIR"
       Return
     ${EndIf}
     Sleep 500
-    IntOp $1 $1 + 1
-  ${LoopUntil} $1 >= 20
+    IntOp $R7 $R7 + 1
+  ${LoopUntil} $R7 >= 20
 FunctionEnd
 
 ; Every way a started installation fails comes here (Abort; a file that cannot be unpacked, a full disk, which ends the
@@ -191,6 +313,78 @@ FunctionEnd
 Function .onInstFailed
   ${If} ${FileExists} "${UNFINISHED}"
     Call PutBack
+  ${EndIf}
+  Call OpenAgain
+FunctionEnd
+
+; the window that asked the service for the update was closed: it opens again, whatever came of the update
+Function OpenAgain
+  ${If} $ByService == 1
+    nsExec::ExecToLog '"$Tool" service open-window "$INSTDIR"'
+    Pop $0
+  ${EndIf}
+FunctionEnd
+
+Function .onInstSuccess
+  Call OpenAgain
+FunctionEnd
+
+; The folder in $INSTDIR, made (FLAG empty) or only tried (--check). $0: 0, or the daemon's code; $R3: its words
+!macro PrepareFolder FLAG
+  nsExec::ExecToStack '"$Tool" service prepare-folder ${FLAG} "$INSTDIR"'
+  Pop $0
+  Pop $R3
+  ${Select} $0
+  ${Case} 0
+  ${Case} 11
+    StrCpy $R3 "$(Replaceable)"
+  ${Case} 12
+    StrCpy $R3 "$(NotLocal)"
+  ${Case} 13
+    StrCpy $R3 "$(NotEmpty)"
+  ${CaseElse}
+    StrCpy $R3 "$(NoFolder)$\r$\n$R3"
+  ${EndSelect}
+!macroend
+
+Function UnpackTool
+  ${If} $Tool == ""
+    InitPluginsDir
+    SetOutPath "$PLUGINSDIR"
+    File "${SOURCE}/resources/daemon/niko-daemon.exe"
+    StrCpy $Tool "$PLUGINSDIR\niko-daemon.exe"
+    SetOutPath "$TEMP"
+  ${EndIf}
+FunctionEnd
+
+; an update stays where Niko is
+Function FolderPageShown
+  ${If} $Installed == 1
+    Abort
+  ${EndIf}
+FunctionEnd
+
+; Niko's folder is its own: all in it is Niko's, and goes with it
+Function OwnFolder
+  ${GetFileName} "$INSTDIR" $0
+  ${If} $0 != "Niko"
+    StrCpy $0 "$INSTDIR" 1 -1
+    ${If} $0 == "\"
+      StrCpy $INSTDIR "$INSTDIR" -1
+    ${EndIf}
+    StrCpy $INSTDIR "$INSTDIR\Niko"
+  ${EndIf}
+FunctionEnd
+
+Function FolderPageLeft
+  Call OwnFolder
+  Banner::show "$(Checking)"
+  Call UnpackTool
+  !insertmacro PrepareFolder "--check"
+  Banner::destroy
+  ${If} $0 != 0
+    MessageBox MB_OK|MB_ICONEXCLAMATION "$R3"
+    Abort
   ${EndIf}
 FunctionEnd
 
@@ -215,37 +409,6 @@ FunctionEnd
 !macroend
 !insertmacro RemovePrograms "un."
 
-Function .onInit
-  StrCpy $INSTDIR "$PROGRAMFILES64\Niko"
-  SetRegView 64
-  SetShellVarContext all
-  ; the daemon's InstallUpdate starts the installer as SYSTEM with --updated: with no window, which would be SYSTEM's
-  ${GetParameters} $R0
-  ClearErrors
-  ${GetOptions} $R0 "--updated" $R2
-  ${IfNot} ${Errors}
-    SetSilent silent
-  ${EndIf}
-  ${IfNot} ${IsNativeAMD64}
-  ${OrIfNot} ${AtLeastWin10}
-  ${OrIfNot} ${AtLeastBuild} 17763
-    MessageBox MB_OK|MB_ICONSTOP "$(NeedsSystem)" /SD IDOK
-    SetErrorLevel 2
-    Quit
-  ${EndIf}
-  ReadRegStr $R1 HKLM "${UNINSTALL_KEY}" "DisplayVersion"
-  StrCpy $VersionBefore $R1
-  ${If} $R1 != ""
-    ${VersionCompare} "$R1" "${VERSION}" $R2
-    ${If} $R2 == 1
-      MessageBox MB_YESNO|MB_ICONEXCLAMATION|MB_DEFBUTTON2 "$(NewerThere)" /SD IDNO IDYES older
-      SetErrorLevel 2
-      Quit
-      older:
-    ${EndIf}
-  ${EndIf}
-FunctionEnd
-
 Function StartWindow
   Exec '"$WINDIR\explorer.exe" "$INSTDIR\niko.exe"'
 FunctionEnd
@@ -256,14 +419,47 @@ FunctionEnd
   Pop $0
 !macroend
 
-Section "Niko"
-  Call StopNiko
-  ; nothing of the version before stays: the directory is administrators' alone, and all of it is Niko's
-  Call SetAside
-  ${If} $0 != 1
-    Call StartAgain
-    !insertmacro Fail "$(InUse)"
+Section "$(Program)" ProgramSection
+  SectionIn RO
+  ${If} $Installed != 1
+    Call OwnFolder
   ${EndIf}
+  Call UnpackTool
+  Call OldLeftovers
+  ; before anything stops: a folder that does not fit is no reason to
+  !insertmacro PrepareFolder ""
+  ${If} $0 != 0
+    !insertmacro Fail "$R3"
+  ${EndIf}
+  Call StopNiko
+  ; nothing of the version before stays: the folder is administrators' alone, and all of it is Niko's
+  ${Do}
+    Call SetAside
+    ${If} $0 == 1
+      ${ExitDo}
+    ${EndIf}
+    ; who it is, in UTF-16: the plug-in reads a program's output in the system's code page
+    nsExec::ExecToLog '"$Tool" service holders "$INSTDIR" "$PLUGINSDIR\holders.txt"'
+    Pop $0
+    StrCpy $R4 ""
+    ClearErrors
+    FileOpen $1 "$PLUGINSDIR\holders.txt" r
+    ${IfNot} ${Errors}
+      FileReadUTF16LE $1 $R4
+      FileClose $1
+    ${EndIf}
+    StrCpy $R3 "$(InUse)"
+    ${If} $R4 != ""
+      StrCpy $R3 "$R3 $(HeldBy)"
+    ${EndIf}
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$R3$\r$\n$\r$\n$(CloseThem)" /SD IDCANCEL IDRETRY again
+    RMDir "${PREVIOUS}"
+    Call StartAgain
+    SetErrorLevel 2
+    !insertmacro KeepWhy "$R3"
+    Abort "$R3"
+    again:
+  ${Loop}
 
   Call MarkUnfinished
   ClearErrors
@@ -278,6 +474,7 @@ Section "Niko"
   Delete "${UNFINISHED}"
 
   ; in the list of programs before the service: an installation that ends here can be removed
+  DeleteRegValue HKLM "${UNINSTALL_KEY}" "LastError"
   WriteRegStr HKLM "${UNINSTALL_KEY}" "DisplayName" "Niko"
   WriteRegStr HKLM "${UNINSTALL_KEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKLM "${UNINSTALL_KEY}" "DisplayIcon" "$INSTDIR\niko.exe"
@@ -292,23 +489,116 @@ Section "Niko"
   WriteRegDWORD HKLM "${UNINSTALL_KEY}" "EstimatedSize" $0
   CreateShortcut "$SMPROGRAMS\Niko.lnk" "$INSTDIR\niko.exe"
 
+SectionEnd
+
+Section "$(Service)" ServiceSection
   DetailPrint "$(Installing)"
   nsExec::ExecToStack '"$INSTDIR\resources\daemon\niko-daemon.exe" service install'
   Pop $0
-  Pop $1
+  Pop $R3
   ${If} $0 != 0
-    StrCpy $R3 $1
-    Call PutBack
-    !insertmacro Fail "$(NoService)$\r$\n$R3"
+    ${If} ${FileExists} "${PREVIOUS}\niko.exe"
+      Call PutBack
+      !insertmacro Fail "$(NoService)$\r$\n$R3"
+    ${EndIf}
+    ; a first installation: what works without the service stays
+    SetErrorLevel 2
+    MessageBox MB_OK|MB_ICONEXCLAMATION "$(NoService)$\r$\n$R3$\r$\n$\r$\n$(WithoutService)" /SD IDOK
+    nsExec::ExecToLog '"$INSTDIR\resources\daemon\niko-daemon.exe" service uninstall'
+    Pop $0
+  ${Else}
+    ; the user's devices in a trusted home network link to the service directly (the setting lan_direct, off by
+    ; default), over IPv6 link-local addresses alone: Windows asks nobody about a service and drops what comes in.
+    ; Without the rule the devices still meet through the node, so an installation does not fail for it
+    !insertmacro RemoveFirewallRule
+    nsExec::ExecToLog '"$WINDIR\Sysnative\netsh.exe" advfirewall firewall add rule name="${FIREWALL_RULE}" dir=in action=allow profile=any remoteip=fe80::/10 program="$INSTDIR\resources\daemon\niko-daemon.exe"'
+    Pop $0
   ${EndIf}
-  ; the user's devices in a trusted home network link to the service directly (the setting lan_direct, off by default),
-  ; over IPv6 link-local addresses alone: Windows asks nobody about a service and drops what comes in. Without the rule
-  ; the devices still meet through the node, so an installation does not fail for it
-  !insertmacro RemoveFirewallRule
-  nsExec::ExecToLog '"$WINDIR\Sysnative\netsh.exe" advfirewall firewall add rule name="${FIREWALL_RULE}" dir=in action=allow profile=any remoteip=fe80::/10 program="$INSTDIR\resources\daemon\niko-daemon.exe"'
-  Pop $0
-  RMDir /r "$INSTDIR.old"
 SectionEnd
+
+Section /o "$(Desktop)" DesktopSection
+  CreateShortcut "$DESKTOP\Niko.lnk" "$INSTDIR\niko.exe"
+SectionEnd
+
+; what was not chosen goes, and so does the version before
+Section "-"
+  ${IfNot} ${SectionIsSelected} ${ServiceSection}
+  ${AndIf} $HadService == 1
+    nsExec::ExecToLog '"$INSTDIR\resources\daemon\niko-daemon.exe" service uninstall'
+    Pop $0
+    !insertmacro RemoveFirewallRule
+  ${EndIf}
+  ${IfNot} ${SectionIsSelected} ${DesktopSection}
+    Delete "$DESKTOP\Niko.lnk"
+  ${EndIf}
+  RMDir /r "${PREVIOUS}"
+SectionEnd
+
+!insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
+  !insertmacro MUI_DESCRIPTION_TEXT ${ProgramSection} "$(ProgramText)"
+  !insertmacro MUI_DESCRIPTION_TEXT ${ServiceSection} "$(ServiceText)"
+  !insertmacro MUI_DESCRIPTION_TEXT ${DesktopSection} "$(DesktopText)"
+!insertmacro MUI_FUNCTION_DESCRIPTION_END
+
+; after the sections: it names two of them
+Function .onInit
+  SetRegView 64
+  SetShellVarContext all
+  ; the daemon's InstallUpdate starts the installer as SYSTEM with --updated: with no window, which would be SYSTEM's
+  ${GetParameters} $R0
+  ClearErrors
+  ${GetOptions} $R0 "--updated" $R2
+  ${IfNot} ${Errors}
+    SetSilent silent
+    ClearErrors
+    ${GetOptions} $R0 "--force-run" $R2
+    ${IfNot} ${Errors}
+      StrCpy $ByService 1
+    ${EndIf}
+  ${EndIf}
+  ${IfNot} ${IsNativeAMD64}
+  ${OrIfNot} ${AtLeastWin10}
+  ${OrIfNot} ${AtLeastBuild} 17763
+    MessageBox MB_OK|MB_ICONSTOP "$(NeedsSystem)" /SD IDOK
+    SetErrorLevel 2
+    Quit
+  ${EndIf}
+  ReadRegStr $R1 HKLM "${UNINSTALL_KEY}" "DisplayVersion"
+  StrCpy $VersionBefore $R1
+  ; administrators alone write there: Niko is updated where it is
+  ReadRegStr $R2 HKLM "${UNINSTALL_KEY}" "InstallLocation"
+  ${If} $R1 != ""
+  ${AndIf} $R2 != ""
+    StrCpy $Installed 1
+    StrCpy $INSTDIR "$R2"
+  ${EndIf}
+  ReadRegStr $R2 HKLM "SYSTEM\CurrentControlSet\Services\niko-daemon" "ImagePath"
+  ${If} $R2 != ""
+    StrCpy $HadService 1
+  ${EndIf}
+  ; what was chosen for the version there
+  ${If} $Installed == 1
+  ${AndIf} $HadService != 1
+    !insertmacro UnselectSection ${ServiceSection}
+  ${EndIf}
+  ${If} ${FileExists} "$DESKTOP\Niko.lnk"
+    !insertmacro SelectSection ${DesktopSection}
+  ${EndIf}
+  ClearErrors
+  ${GetOptions} $R0 "/NOSERVICE" $R2
+  ${IfNot} ${Errors}
+    !insertmacro UnselectSection ${ServiceSection}
+  ${EndIf}
+  ${If} $R1 != ""
+    ${VersionCompare} "$R1" "${VERSION}" $R2
+    ${If} $R2 == 1
+      MessageBox MB_YESNO|MB_ICONEXCLAMATION|MB_DEFBUTTON2 "$(NewerThere)" /SD IDNO IDYES older
+      SetErrorLevel 2
+      Quit
+      older:
+    ${EndIf}
+  ${EndIf}
+FunctionEnd
 
 !macro RemoveScheme NAME
   ReadRegStr $0 HKCU "Software\Classes\${NAME}" "NikoLinks"
@@ -332,9 +622,8 @@ Section "un.$(UnProgram)" UnProgramSection
   ${EndIf}
   !insertmacro RemoveFirewallRule
   RMDir /r "$INSTDIR"
-  RMDir /r "$INSTDIR.old"
-  Delete "${UNFINISHED}"
   Delete "$SMPROGRAMS\Niko.lnk"
+  Delete "$DESKTOP\Niko.lnk"
   DeleteRegKey HKLM "${UNINSTALL_KEY}"
 
   ; what the window wrote for this user, where it is still this installation's: the start with the system, the links
@@ -361,9 +650,17 @@ SectionEnd
 
 ; after the sections: it names one of them
 Function un.onInit
-  StrCpy $INSTDIR "$PROGRAMFILES64\Niko"
   SetRegView 64
   SetShellVarContext all
+  ; where the installer put Niko, whatever folder this was started with
+  ReadRegStr $0 HKLM "${UNINSTALL_KEY}" "InstallLocation"
+  ${If} $0 != ""
+    StrCpy $INSTDIR "$0"
+  ${EndIf}
+  ${IfNot} ${FileExists} "$INSTDIR\uninstall.exe"
+    SetErrorLevel 2
+    Quit
+  ${EndIf}
   ${GetParameters} $R0
   ClearErrors
   ${GetOptions} $R0 "/PURGE" $R2
