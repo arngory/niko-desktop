@@ -2496,8 +2496,8 @@ void main() {
     expect(find.textContaining('нужно новое приглашение'), findsWidgets);
     // the node offers it no more: this computer can still be hidden, and not shown again
     await says(const NodeLan(show: true));
-    await tester.ensureVisible(find.text('Показывать этот компьютер'));
-    await settle();
+    // the dialog is shorter now: its scroll comes back to the top first
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Показывать этот компьютер'));
     await settle();
     expect(daemon.lanChoices.last, ('n1', false));

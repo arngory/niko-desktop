@@ -104,27 +104,38 @@ class _NikoDialogState extends State<NikoDialog> {
                           color: colors.surface1,
                           borderRadius: BorderRadius.circular(NikoRadius.md),
                         ),
-                        child: SingleChildScrollView(
+                        child: Padding(
                           padding: const EdgeInsets.all(NikoSpace.s6),
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              Semantics(
-                                header: true,
-                                child: Text(widget.title, style: NikoType.headline.style(colors.ink)),
-                              ),
-                              const SizedBox(height: NikoSpace.s5),
-                              widget.body,
-                              if (widget.error.isNotEmpty) ...[
-                                NikoBanner(
-                                  icon: NikoIcons.alert,
-                                  title: widget.errorTitle,
-                                  text: widget.error,
-                                  danger: true,
+                              // what does not fit scrolls; the buttons stay in sight
+                              Flexible(
+                                child: SingleChildScrollView(
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                                    children: [
+                                      Semantics(
+                                        header: true,
+                                        child: Text(widget.title, style: NikoType.headline.style(colors.ink)),
+                                      ),
+                                      const SizedBox(height: NikoSpace.s5),
+                                      widget.body,
+                                      if (widget.error.isNotEmpty) ...[
+                                        NikoBanner(
+                                          icon: NikoIcons.alert,
+                                          title: widget.errorTitle,
+                                          text: widget.error,
+                                          danger: true,
+                                        ),
+                                        const SizedBox(height: NikoSpace.s4),
+                                      ],
+                                    ],
+                                  ),
                                 ),
-                                const SizedBox(height: NikoSpace.s4),
-                              ],
+                              ),
                               Row(
                                 mainAxisAlignment: MainAxisAlignment.end,
                                 children: [
