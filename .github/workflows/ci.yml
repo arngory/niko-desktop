@@ -585,7 +585,8 @@ jobs:
               printf "%s\n" "Unicode true" "RequestExecutionLevel user" "SilentInstall silent" \
                 "OutFile /tmp/broken/daemon/nikod.exe" Section "SetErrorLevel 3" SectionEnd > /tmp/broken/fails.nsi
               makensis -V2 /tmp/broken/fails.nsi
-              /tmp/broken/packaging/windows/build_installer.sh /t/parts/niko-window-Windows /tmp/broken/daemon /t/broken
+              NIKO_SETUP_DAEMON=/t/parts/daemon/windows-amd64/nikod.exe \
+                /tmp/broken/packaging/windows/build_installer.sh /t/parts/niko-window-Windows /tmp/broken/daemon /t/broken
               # a newer version that works, for the service to install (InstallUpdate)
               sed -i "s/^version: .*/version: 9.9.8/" /tmp/broken/pubspec.yaml
               /tmp/broken/packaging/windows/build_installer.sh /t/parts/niko-window-Windows /t/parts/daemon/windows-amd64 /t/broken

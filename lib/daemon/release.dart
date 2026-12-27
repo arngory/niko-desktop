@@ -237,18 +237,33 @@ class WindowsWorker {
   ];
 
   /// The worker that runs, started if none does; one that did not start is tried again at the next call.
-  Future<RunningWorker> ensure() => _running ??= _start().then(
-    (running) => running,
-    onError: (Object error, StackTrace stackTrace) {
-      _running = null;
-      Error.throwWithStackTrace(error, stackTrace);
-    },
-  );
+  Future<RunningWorker> ensure() {
+    final running = _running;
+    if (running != null) return running;
+    late final Future<RunningWorker> mine;
+    mine = _start().then(
+      (running) => running,
+      onError: (Object error, StackTrace stackTrace) {
+        // stopped meanwhile, another may be on its way
+        if (identical(_running, mine)) _running = null;
+        Error.throwWithStackTrace(error, stackTrace);
+      },
+    );
+    return _running = mine;
+  }
+
+  // how often it was stopped: a start that was on its way then ends
+  var _stops = 0;
 
   Future<RunningWorker> _start() async {
+    final stops = _stops;
     final secret = _randomBytes(_secretSize);
     final socket = '$socketFolder$separator$parentPid-${_started++}.sock';
     final process = await Process.start(executable, arguments(socket));
+    if (stops != _stops) {
+      process.kill();
+      throw StateError('stopped before it started');
+    }
     _process = process;
     final errors = <String>[];
     process.stderr.transform(const Utf8Decoder(allowMalformed: true)).transform(const LineSplitter()).listen((line) {
@@ -292,6 +307,7 @@ class WindowsWorker {
 
   /// Stops the worker, if it runs.
   void stop() {
+    _stops++;
     _process?.kill();
     _process = null;
     _running = null;
@@ -346,13 +362,28 @@ class PrivateDaemon extends WindowsWorker {
     '$parentPid',
   ];
 
+  // the one stopped last, until it is gone
+  Future<void>? _ending;
+
+  /// One stopped holds the folder until its core is closed: another one started meanwhile would find it in use.
+  @override
+  Future<RunningWorker> _start() async {
+    final stops = _stops;
+    await _ending?.timeout(const Duration(seconds: 10), onTimeout: () {});
+    if (stops != _stops) throw StateError('stopped before it started');
+    return super._start();
+  }
+
   /// Ends the daemon by its stdin, as the window's end does: it stops the core and puts the system proxy back itself.
   @override
   void stop() {
+    _stops++;
     final process = _process;
     _process = null;
     _running = null;
-    if (process != null) unawaited(process.stdin.close().catchError((Object _) {}));
+    if (process == null) return;
+    _ending = process.exitCode.then((_) {});
+    unawaited(process.stdin.close().catchError((Object _) {}));
   }
 }
 
