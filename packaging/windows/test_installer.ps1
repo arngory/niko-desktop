@@ -55,7 +55,7 @@ function Test-Installed($name) {
 
 # an update that has to fail: all of the version before in its place, in the list of programs, its service running
 function Test-Refused($name, $installer) {
-  $before = (Get-ChildItem -Recurse -File $install).Count
+  $before = @(Get-ChildItem -Recurse -File $install | Where-Object FullName -NotLike "$install\.previous\*").Count
   $listed = (Get-ItemProperty $key).DisplayVersion
   $process = Start-Process -FilePath $installer -ArgumentList '/S' -Wait -PassThru
   Write-Host "--- setup /S ($name): exit $($process.ExitCode)"
